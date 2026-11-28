@@ -1,55 +1,1527 @@
-/*v:0.1.6;b:Nuno Aguiar;Copyright 2025 Nuno Aguiar;*/
-var nLinq_USE_CASE=!1,nLinq=function(h,l){$$(h).isMap()&&(l=_$(l,"aKey").isString().default("_key"),h=Object.keys(h).map(a=>{$$(h[a]).isMap()&&(h[a][l]=a);return h[a]}));var f=h,m="",e=nLinq_USE_CASE,g=!1,p=!1,t=0,w=0,H=!1,x=[],E=0,K=function(a,b){if(a===null||a===void 0||b===null||b===void 0)return a===b;if(a.constructor!==b.constructor)return!1;if(a instanceof Function||a instanceof RegExp)return a===b;if(a===b||a.valueOf()===b.valueOf())return!0;if(Array.isArray(a)&&a.length!==b.length||a instanceof
-Date||!(a instanceof Object)||!(b instanceof Object))return!1;var d=Object.keys(a),k=Object.keys(b);if(d.length!=k.length)return!1;for(var n in a)if(d=a[n],$$(b[n]).isUnDef()||!K(d,b[n]))return!1;return!0},L=function(a,b,d){_$(a).isArray().$_();var k,n=!1;for(k=0;k<a.length&&!n;k++){var r=$$(d).isFunction()?d(a[k]):a[k];K(b,r)&&(n=!0)}return n?k-1:-1},A=function(a){if(!$$(a).isMap())return a;var b={};Object.keys(a).sort().forEach(d=>{b[d]=$$(a[d]).isMap()?A(a[d]):a[d]});return b},M=function(a,b){var d=
-new Set;b.forEach(k=>d.add(JSON.stringify(A(k),void 0,"")));return a.filter(k=>!d.has(JSON.stringify(A(k),void 0,"")))},N=function(a,b){var d=new Set;b.forEach(k=>d.add(JSON.stringify(A(k),void 0,"")));return a.filter(k=>d.has(JSON.stringify(A(k),void 0,"")))},O=function(a,b){var d=new Set;a.forEach(k=>d.add(JSON.stringify(A(k),void 0,"")));return a.concat(b.filter(k=>!d.has(JSON.stringify(A(k),void 0,""))))},P=function(a,b){return a.map(d=>b.map(k=>isMap(k)?merge(d,k):[d,k])).reduce((d,k)=>d.concat(k))},
-u=(a,b,d)=>{$$(a).isFunction()&&(a=a());$$(a).isArray()||(a=[a]);if(!$$(a).isUnDef()){if(E>0)if(d)for(d=0;d<E;d++)m+=")";else return a;if(m.length==0){if(H)return[];w!=0&&(a=a.slice(w));return t!=0?a.slice(t<0?t:0,t>0?t:void 0):a}m=m.replace(/;/g," ");var k=$$(b).isFunction()?b:new Function("r","whereFn","return $$(r).isDef() ? ("+m+") : void 0");f=a.filter(n=>H?!k(n,x):k(n,x));w!=0&&(f=f.slice(w));t!=0&&(f=f.slice(t<0?t:0,t>0?t:void 0));return f}},Q=a=>{if($$(a).isString()&&a.replace(/^[^a-zA-Z_$]|[^\w\[\]\.$]/g,
-"")==a)return a;if($$(a).isDef())throw"'"+a+"' is not a valid key.";},I=a=>{$$(a).isNumber()||$$(a).isBoolean()||($$(a).isString()&&(a=e?a:a.toLowerCase()),a=JSON.stringify(a,void 0,""));return a},R=a=>{var b=(k,n,r)=>{var v=Object.keys(k);_$(n,"aFunc").isFunction().$_();r=_$(r).isString().default("");for(var y in v)$$(k[v[y]]).isMap()||$$(k[v[y]]).isArray()?b(k[v[y]],n,(r==""?"":r+".")+v[y]):n(v[y],k[v[y]],r,k)},d={};b(a,(k,n,r,v)=>{d[r+(r==""?"":".")+k]=n});return d},q=(a,b,d,k,n,r)=>{if($$(r).isUnDef()&&
-$$(a).isMap()){var v=R(a);Object.keys(v).forEach(B=>{q(B,v[B],d,k)})}else{var y=!0;if(n){n=$$(r).isDef();var J=b;b=I(n?b:a);r=I(n?r:J)}else{n=$$(b).isDef();b=I(n?b:a);try{a=n?Q(a):void 0}catch(B){if(String(B).indexOf("is not a valid key")>0)y=!1;else throw B;}}d.indexOf("{ki}")>=0&&(d=d.replace(/{ki}/g,$$(b).isString()&&!e?".toLowerCase()":""));d.indexOf("{ski}")>=0&&(d=d.replace(/{ski}/g,$$(b).isString()&&!e?"String(":""));d.indexOf("{eki}")>=0&&(d=d.replace(/{eki}/g,$$(b).isString()&&!e?").toLowerCase()":
-""));d=n?d.replace(/{k}/g,y?"r."+a:"$$$$(r).get("+JSON.stringify(a)+")"):d.replace(/{k}/g,"r");$$(b).isString()&&(b=b.replace(/\$/g,"$$$"));$$(r).isDef()?($$(r).isString()&&(r=r.replace(/\$/g,"$$$")),r=I(r),d=d.replace(/{v}/g,b).replace(/{v2}/g,r)):d=d.replace(/{v}/g,b);F(d,k)}},F=(a,b)=>{b=_$(b).default(g);m.trim().length>0&&!m.trim().endsWith("(")&&(m=b?"("+m+") || ":m+" && ");m+="("+a+")"},c={_setState:a=>{_$(a,"map").isMap().$_();m=a.where;e=a.useCase;g=a.useOr;p=a.useNot;t=a.alimit;w=a.askip;
-H=a.negative;x=a.whereFn;return c},_getState:()=>({where:m,useCase:e,useOr:g,useNot:p,alimit:t,askip:w,negative:H,whereFn:x}),useCase:a=>{e=!(!$$(a).isUnDef()&&!a);return c},ignoreCase:a=>{e=!($$(a).isUnDef()||a);return c},limit:a=>{$$(a).isNumber()&&(t=a);return c},head:a=>{c.limit(a);return c},tail:a=>{$$(a).isNumber()&&(t=-a);return c},or:()=>{g=!0;return c},and:()=>{g=!1;return c},not:()=>{p=!0;return c},andNot:()=>{g=!1;p=!0;return c},orNot:()=>{p=g=!0;return c},setWhere:a=>{F(a,!1);return c},
-where:a=>{g?p?c.orNotWhere(a):c.orWhere(a):p?c.andNotWhere(a):c.andWhere(a);return c},orWhere:a=>{_$(a,"fn").isFunction().$_();x.push(a);F("whereFn["+(x.length-1)+"](r)",!0);return c},andWhere:a=>{_$(a,"fn").isFunction().$_();x.push(a);F("whereFn["+(x.length-1)+"](r)",!1);return c},notWhere:a=>{g?c.orNotWhere(a):c.andNotWhere(a);return c},andNotWhere:a=>{_$(a,"fn").isFunction().$_();x.push(a);F("!whereFn["+(x.length-1)+"](r)",!1);return c},orNotWhere:a=>{_$(a,"fn").isFunction().$_();x.push(a);F("!whereFn["+
-(x.length-1)+"](r)",!0);return c},begin:()=>{m+=(m.trim().length>0&&!m.trim().endsWith("(")?" && ":"")+"(";E++;return c},orBegin:()=>{m+=(m.trim().length>0&&!m.trim().endsWith("(")?" || ":"")+"(";E++;return c},andBegin:()=>c.begin(),end:()=>{E>0&&(m+=")",E--);return c},starts:(a,b)=>{g?p?c.orNotStarts(a,b):c.orStarts(a,b):p?c.andNotStarts(a,b):c.andStarts(a,b);return c},ends:(a,b)=>{g?p?c.orNotEnds(a,b):c.orEnds(a,b):p?c.andNotEnds(a,b):c.andEnds(a,b);return c},equals:(a,b)=>{g?p?c.orNotEquals(a,
-b):c.orEquals(a,b):p?c.andNotEquals(a,b):c.andEquals(a,b);return c},greater:(a,b)=>{g?p?c.orNotGreater(a,b):c.orGreater(a,b):p?c.andNotGreater(a,b):c.andGreater(a,b);return c},less:(a,b)=>{g?p?c.orNotLess(a,b):c.orLess(a,b):p?c.andNotLess(a,b):c.andLess(a,b);return c},greaterEquals:(a,b)=>{g?p?c.orNotGreaterEquals(a,b):c.orGreaterEquals(a,b):p?c.andNotGreaterEquals(a,b):c.andGreaterEquals(a,b);return c},lessEquals:(a,b)=>{g?p?c.orNotLessEquals(a,b):c.orLessEquals(a,b):p?c.andNotLessEquals(a,b):c.andLessEquals(a,
-b);return c},contains:(a,b)=>{g?p?c.orNotContains(a,b):c.orContains(a,b):p?c.andNotContains(a,b):c.andContains(a,b);return c},empty:(a,b)=>{g?p?c.orNotEmpty(a,b):c.orEmpty(a,b):p?c.andNotEmpty(a,b):c.andEmpty(a,b);return c},match:(a,b)=>{g?p?c.orNotMatch(a,b):c.orMatch(a,b):p?c.andNotMatch(a,b):c.andMatch(a,b);return c},type:(a,b)=>{g?p?c.orNotType(a,b):c.orType(a,b):p?c.andNotType(a,b):c.andType(a,b);return c},between:(a,b,d)=>{g?p?c.orNotBetween(a,b,d):c.orBetween(a,b,d):p?c.andNotBetween(a,b,d):
-c.andBetween(a,b,d);return c},betweenEquals:(a,b,d)=>{g?p?c.orNotBetweenEquals(a,b,d):c.orBetweenEquals(a,b,d):p?c.andNotBetweenEquals(a,b,d):c.andBetweenEquals(a,b,d);return c},is:a=>{g?p?c.orNotIs(a):c.orIs(a):p?c.andNotIs(a):c.andIs(a);return c},andStarts:(a,b)=>{q(a,b,"String({k}){ki}.startsWith({v})",!1);return c},andEnds:(a,b)=>{q(a,b,"String({k}){ki}.endsWith({v})",!1);return c},andEquals:(a,b)=>{q(a,b,"{ski}{k}{eki} == {v}",!1);return c},andGreater:(a,b)=>{q(a,b,"{ski}{k}{eki} > {v}",!1);
-return c},andLess:(a,b)=>{q(a,b,"{ski}{k}{eki} < {v}",!1);return c},andGreaterEquals:(a,b)=>{q(a,b,"{ski}{k}{eki} >= {v}",!1);return c},andLessEquals:(a,b)=>{q(a,b,"{ski}{k}{eki} <= {v}",!1);return c},andContains:(a,b)=>{q(a,b,"String({k}){ki}.indexOf({v}) >= 0",!1);return c},andEmpty:(a,b)=>{q(a,"","($$({k}).isUnDef() || String({k}){ki}.length == 0)",!1);return c},andMatch:(a,b)=>{q(a,b,"String({k}){ki}.match({v})",!1);return c},andType:(a,b)=>{q(a,b,"typeof {k} == {v}",!1);return c},andBetween:(a,
-b,d)=>{q(a,b,"({ski}{k}{eki} > {v} && {ski}{k}{eki} < {v2})",!1,!0,d);return c},andBetweenEquals:(a,b,d)=>{q(a,b,"({ski}{k}{eki} >= {v} && {ski}{k}{eki} <= {v2})",!1,!0,d);return c},andIs:a=>{q(a,"","{k} != null && {k}",!1);return c},notStarts:(a,b)=>{g?c.orNotStarts(a,b):c.andNotStarts(a,b);return c},notEnds:(a,b)=>{g?c.orNotEnds(a,b):c.andNotEnds(a,b);return c},notEquals:(a,b)=>{g?c.orNotEquals(a,b):c.andNotEquals(a,b);return c},notGreater:(a,b)=>{g?c.orNotGreater(a,b):c.andNotGreater(a,b);return c},
-notLess:(a,b)=>{g?c.orNotLess(a,b):c.andNotLess(a,b);return c},notGreaterEquals:(a,b)=>{g?c.orNotGreaterEquals(a,b):c.andNotGreaterEquals(a,b);return c},notLessEquals:(a,b)=>{g?c.orNotLessEquals(a,b):c.andNotLessEquals(a,b);return c},notContains:(a,b)=>{g?c.orNotContains(a,b):c.andNotContains(a,b);return c},notEmpty:(a,b)=>{g?c.orNotEmpty(a,b):c.andNotEmpty(a,b);return c},notMatch:(a,b)=>{g?c.orNotMatch(a,b):c.andNotMatch(a,b);return c},notType:(a,b)=>{g?c.orNotType(a,b):c.andNotType(a,b);return c},
-notBetween:(a,b,d)=>{g?c.orNotBetween(a,b,d):c.andNotBetween(a,b,d);return c},notBetweenEquals:(a,b,d)=>{g?c.orNotBetweenEquals(a,b,d):c.andNotBetweenEquals(a,b,d);return c},notIs:a=>{g?c.orNotIs(a):c.andNotIs(a);return c},andNotStarts:(a,b)=>{q(a,b,"!(String({k}){ki}.startsWith({v}))",!1);return c},andNotEnds:(a,b)=>{q(a,b,"!(String({k}){ki}.endsWith({v}))",!1);return c},andNotEquals:(a,b)=>{q(a,b,"{ski}{k}{eki} != {v}",!1);return c},andNotGreater:(a,b)=>{q(a,b,"{ski}{k}{eki} <= {v}",!1);return c},
-andNotLess:(a,b)=>{q(a,b,"{ski}{k}{eki} >= {v}",!1);return c},andNotGreaterEquals:(a,b)=>{q(a,b,"{ski}{k}{eki} < {v}",!1);return c},andNotLessEquals:(a,b)=>{q(a,b,"{ski}{k}{eki} > {v}",!1);return c},andNotContains:(a,b)=>{q(a,b,"String({k}){ki}.indexOf({v}) < 0",!1);return c},andNotEmpty:(a,b)=>{q(a,"","($$({k}).isDef() && String({k}){ki}.length != 0)",!1);return c},andNotMatch:(a,b)=>{q(a,b,"!(String({k}){ki}.match({v}))",!1);return c},andNotType:(a,b)=>{q(a,b,"typeof {k} != {v}",!1);return c},andNotBetween:(a,
-b,d)=>{q(a,b,"({ski}{k}{eki} < {v} || {ski}{k}{eki} > {v2})",!1,!0,d);return c},andNotBetweenEquals:(a,b,d)=>{q(a,b,"({ski}{k}{eki} <= {v} || {ski}{k}{eki} >= {v2})",!1,!0,d);return c},andNotIs:a=>{q(a,"","{k} == null || !({k})",!1);return c},orStarts:(a,b)=>{q(a,b,"String({k}){ki}.startsWith({v})",!0);return c},orEnds:(a,b)=>{q(a,b,"String({k}){ki}.endsWith({v})",!0);return c},orEquals:(a,b)=>{q(a,b,"{ski}{k}{eki} == {v}",!0);return c},orGreater:(a,b)=>{q(a,b,"{ski}{k}{eki} > {v}",!0);return c},
-orLess:(a,b)=>{q(a,b,"{ski}{k}{eki} < {v}",!0);return c},orGreaterEquals:(a,b)=>{q(a,b,"{ski}{k}{eki} >= {v}",!0);return c},orLessEquals:(a,b)=>{q(a,b,"{ski}{k}{eki} <= {v}",!0);return c},orContains:(a,b)=>{q(a,b,"String({k}){ki}.indexOf({v}) >= 0",!0);return c},orEmpty:(a,b)=>{q(a,"","($$({k}).isUnDef() || String({k}){ki}.length == 0)",!0);return c},orMatch:(a,b)=>{q(a,b,"String({k}){ki}.match({v})",!0);return c},orType:(a,b)=>{q(a,b,"typeof {k} == {v}",!0);return c},orBetween:(a,b,d)=>{q(a,b,"({ski}{k}{eki} > {v} && {ski}{k}{eki} < {v2})",
-!0,d);return c},orBetweenEquals:(a,b,d)=>{q(a,b,"({ski}{k}{eki} >= {v} && {ski}{k}{eki} <= {v2})",!0,d);return c},orIs:a=>{q(a,"","{k} != null && {k}",!0);return c},orNotStarts:(a,b)=>{q(a,b,"!(String({k}){ki}.startsWith({v}))",!0);return c},orNotEnds:(a,b)=>{q(a,b,"!(String({k}){ki}.endsWith({v}))",!0);return c},orNotEquals:(a,b)=>{q(a,b,"{ski}{k}{eki} != {v}",!0);return c},orNotGreater:(a,b)=>{q(a,b,"{ski}{k}{eki} <= {v}",!0);return c},orNotLess:(a,b)=>{q(a,b,"{ski}{k}{eki} >= {v}",!0);return c},
-orNotGreaterEquals:(a,b)=>{q(a,b,"{ski}{k}{eki} < {v}",!0);return c},orNotLessEquals:(a,b)=>{q(a,b,"{ski}{k}{eki} > {v}",!0);return c},orNotContains:(a,b)=>{q(a,b,"String({k}){ki}.indexOf({v}) < 0",!0);return c},orNotEmpty:(a,b)=>{q(a,"","($$({k}).isDef() && String({k}){ki}.length != 0)",!0);return c},orNotMatch:(a,b)=>{q(a,b,"!(String({k}){ki}.match({v}))",!0);return c},orNotType:(a,b)=>{q(a,b,"typeof {k} != {v}",!0);return c},orNotBetween:(a,b,d)=>{q(a,b,"({ski}{k}{eki} < {v} || {ski}{k}{eki} > {v2})",
-!1,!0,d);return c},orNotBetweenEquals:(a,b,d)=>{q(a,b,"({ski}{k}{eki} <= {v} || {ski}{k}{eki} >= {v2})",!1,!0,d);return c},orNotIs:a=>{q(a,"","{k} == null || !({k})",!0);return c},min:a=>{a=_$(a).isString().default(void 0);var b;c.select(d=>{var k=$$(a).isDef()?Number($$(d).get(a)):Number(d);k!=null&&$$(k).isNumber()&&($$(b).isUnDef()?b=d:($$(a).isDef()&&$$(b).get(a)>k&&(b=d),$$(a).isUnDef()&&b>k&&(b=d)))});return b},max:a=>{a=_$(a).isString().default(void 0);var b;c.select(d=>{var k=$$(a).isDef()?
-Number($$(d).get(a)):Number(d);k!=null&&$$(k).isNumber()&&($$(b).isUnDef()?b=d:($$(a).isDef()&&$$(b).get(a)<k&&(b=d),$$(a).isUnDef()&&b<k&&(b=d)))});return b},average:a=>{a=_$(a).isString().default(void 0);var b=0,d=0;c.select(k=>{k=$$(a).isDef()?Number($$(k).get(a)):Number(k);k!=null&&$$(k).isNumber()&&(d++,b+=k)});return d>0?b/d:void 0},sum:a=>{a=_$(a).isString().default(void 0);var b=0;c.select(d=>{d=$$(a).isDef()?Number($$(d).get(a)):Number(d);d!=null&&$$(d).isNumber()&&(b+=d)});return b},distinct:a=>
-{a=_$(a).isString().default(void 0);var b=[];c.select(d=>{d=$$(a).isDef()?$$(d).get(a):d;b.indexOf(d)<0&&b.push(d)});return b},group:a=>{a=_$(a).isString().default(void 0);var b={};c.select(d=>{var k=$$(a).isDef()?$$(d).get(a):d;Object.prototype.hasOwnProperty.call(b,k)?b[k].push(d):Object.defineProperty(b,k,{value:[d],enumerable:!0,writable:!0,configurable:!0})});return b},groupBy:a=>{a=_$(a).isString().default("key");var b=a.split(",");a={};var d=(k,n,r)=>{Object.keys(k).forEach((v,y)=>{Object.defineProperty(r,
-v,{value:{},enumerable:!0,writable:!0,configurable:!0});n+1<b.length&&d(nLinq(k[v]).group(b[n+1]),n+1,r[v]);b.length==n+1&&(r[v]=k[v])})};return b.length>0?(d(c.group(b[0]),0,a),a):[]},minBy:(a,b,d,k)=>c.fnBy(a,n=>$$(nLinq(n).min(b)).get(b),_$(d).default("_min"),k),maxBy:(a,b,d,k)=>c.fnBy(a,n=>$$(nLinq(n).max(b)).get(b),_$(d).default("_max"),k),averageBy:(a,b,d,k)=>c.fnBy(a,n=>nLinq(n).average(b),_$(d).default("_avg"),k),sumBy:(a,b,d,k)=>c.fnBy(a,n=>nLinq(n).sum(b),_$(d).default("_sum"),k),countBy:(a,
-b,d)=>c.fnBy(a,k=>nLinq(k).count(),_$(b).default("_count"),d),fnBy:(a,b,d,k)=>{a=_$(a).isString().default("key");b=_$(b).isFunction().default(B=>B.length);d=_$(d).isString().default("_result");k=_$(k).isString().default(a);var n=a.split(","),r=k.split(","),v=[],y=typeof clone==="function"?clone:function C(z){if(!Array.isArray(z)&&!$$(z).isMap())return z;var D=Array.isArray(z)?Array(z.length):{};Object.keys(z).forEach(G=>{Object.defineProperty(D,G,{value:C(z[G]),enumerable:!0,writable:!0,configurable:!0})});
-return D},J=(z,C,D)=>{Object.keys(z).forEach((G,S)=>{D[r[C]]=G;C+1<n.length&&J(nLinq(z[G]).group(n[C+1]),C+1,D);n.length==C+1&&(D[d]=b(z[G]),v.push(y(D)))})};return n.length>0?(J(c.group(n[0]),0,{}),v):[]},at:a=>{_$(a,"index").isNumber().$_();f=u(f,void 0,!0);return f[Number(a)]},all:a=>{f=u(f,void 0,!0);return $$(f).isArray()?f.length==h.length:a},count:()=>{f=u(f,void 0,!0);return f.length},first:a=>{f=u(f,void 0,!0);return f.length>0?f[0]:a},last:a=>{f=u(f,void 0,!0);return f.length>0?f[f.length-
-1]:a},any:()=>{f=u(f,void 0,!0);return f.length>0},none:()=>{f=u(f,void 0,!0);return f.length==0},reverse:()=>{f=u(f,void 0,!0);return f.reverse()},each:a=>{_$(a,"each function").isFunction().$_();c.select(a);return c},intersect:a=>{_$(a,"intersect param").isArray().$_();f=u(f);f=N(f,a);return c},except:a=>{_$(a,"except param").isArray().$_();f=u(f);f=M(f,a);return c},union:a=>{_$(a,"union param").isArray().$_();f=u(f);f=O(f,a);return c},cartesian:a=>{_$(a,"cartesian param").isArray().$_();f=u(f);
-f=P(f,a);return c},attach:(a,b)=>{_$(a,"key").$_();_$(b,"value").$_();f=u(f);f=$$(b).isFunction()?f.map(d=>{$$(d).set(a,b(d));return d}):f.map(d=>{$$(d).set(a,b);return d});return c},attachBy:(a,b,d,k)=>{_$(a,"newkey").isString().$_();_$(b,"key").isString().$_();_$(d,"value").$_();_$(k,"class").$_();f=u(f);f=f.map(n=>{d==$$(n).get(b)&&$$(n).set(a,k);return n});return c},attachNotBy:(a,b,d,k)=>{_$(a,"newkey").isString().$_();_$(b,"key").isString().$_();_$(d,"value").$_();_$(k,"class").$_();f=u(f);
-f=f.map(n=>{d!=$$(n).get(b)&&$$(n).set(a,k);return n});return c},attachByEmpty:(a,b)=>{_$(a,"newkey").isString().$_();_$(b,"class").$_();f=u(f);f=f.map(d=>{($$(d).get(a)==null||$$($$(d).get(a)).isUnDef())&&$$(d).set(a,b);return d});return c},detach:a=>{_$(a,"key").$_();f=u(f);f=f.map(b=>{$$(b).unset(a);return b});return c},toDate:a=>{_$(a,"key").$_();f=u(f);f.forEach(b=>{try{var d=$$(b).get(a);($$(d).isString()||$$(d).isNumber())&&$$(b).set(a,new Date(d))}catch(k){}});return c},filter:a=>{_$(a,"value").$_();
-f=u(f);f=f.filter(b=>{var d=!0;$$(a).isMap()&&$$(b).isMap()&&Object.keys(a).forEach(k=>{K(a[k],b[k])||(d=!1)});$$(b).isArray()&&L(b,a)<0&&(d=!1);$$(a).isFunction()&&!a(b)&&(d=!1);($$(a).isNumber()||$$(a).isString())&&($$(b).isNumber()||$$(b).isString())&&b!=a&&(d=!1);return d});return c},sort:function(){var a="";f=u(f);for(var b=0;b<arguments.length;b++){var d=arguments[b],k=!1;d.startsWith("-")&&(k=!0,d=d.substr(1,d.length-1));a=a.length>0?a+" || ":"return ";a=k?a+(' ($$(a).get("'+d+'") > $$(b).get("'+
-d+'") ? -1 : ($$(a).get("'+d+'") < $$(b).get("'+d+'") ? 1 : 0)) '):a+(' ($$(a).get("'+d+'") > $$(b).get("'+d+'") ? 1 : ($$(a).get("'+d+'") < $$(b).get("'+d+'") ? -1 : 0)) ')}f=f.sort(new Function("a","b",a));return c},assign:(a,b,d,k,n)=>{f=u(f);f.forEach(r=>{r[b]=nLinq(a).equals(k,$$(r).get(d)).first(n)});return c},join:(a,b,d,k)=>{f=u(f);f.forEach(n=>{n[b]=nLinq(a).equals(k,$$(n).get(d)).select()});return c},skip:a=>{_$(a).isNumber().$_();w=a;return c},skipWhile:a=>{_$(a,"skip function").isFunction().$_();
-c.notWhere(a);return c},takeWhile:a=>{_$(a,"take function").isFunction().$_();c.where(a);return c},take:a=>{_$(a).isNumber().$_();return c.limit(a)},skipTake:(a,b)=>{_$(a).isNumber().$_();return c.skip(a).take(b)},apply:a=>{a=_$(a,"aMap").isMap().default({});a.where=_$(a.where,"where").isArray().default([]);a.select=_$(a.select,"select").default(void 0);a.transform=_$(a.transform,"transform").isArray().default([]);a.selector=_$(a.selector,"selector").isMap().default(void 0);a.where.forEach(d=>{$$(d.cond).isString()&&
-(c=c[d.cond].apply(c,d.args))});a.transform.forEach(d=>{$$(d.func).isString()&&(c=c[d.func].apply(c,d.args))});var b;$$(a.select).isString()&&(b=c.tselect(new Function("elem","index","array",a.select)));$$(a.select).isMap()&&(b=c.select(a.select));$$(b).isUnDef()&&$$(a.selector).isMap()&&(b=$$(a.selector.func).isString()?$$({}).set(a.selector.func,c[a.selector.func].apply(c,a.selector.args)):b);$$(b).isUnDef()&&$$(a.select).isUnDef()&&(b=c.select());return b},select:a=>{f=u(f,void 0,!0);if($$(a).isUnDef())return f;
-if($$(a).isFunction())return f.map(a);if($$(a).isArray()){var b={};a.forEach(k=>{if($$(k).isString())if(k.indexOf(":")>0){var n=k.substring(0,k.indexOf(":"));k=k.substring(k.indexOf(":")+1);b[n]=k}else b[k]=k});return f.map(k=>{var n={};Object.keys(b).forEach(r=>$$(n).set(r,$$(k).get(b[r])));return n})}if($$(a).isMap()){var d=Object.keys(a);return f.map(k=>{var n={};d.forEach(r=>{$$($$(k).get(r)).isDef()?$$(n).set(r,$$(k).get(r)):$$(n).set(r,$$(a).get(r))});return n})}},mselect:(a,b,d)=>{a=c.select(a);
-b=_$(b,"aKey").isString().default("_key");d=_$(d,"dontRemove").isBoolean().default(!0);var k={},n;for(n in a){var r=a[n];if($$(b).isDef()&&$$(r[b]).isDef()){var v=r[b];k[v]=r;d||delete k[v][b]}else k["row"+n]=r}return k},define:a=>{f=c.select(a);return c},removed:a=>{H=!0;f=c.select(a);return c},stream:a=>{var b=t>0?t:1;a=c.streamFn(a);do a(),t>0&&b--;while($$(f).isDef()&&b>0)},streamFn:a=>()=>{var b=c.select(a);f=$$(h).isFunction()?h():h;return b},query:a=>{a=_$(a,"aMap").isMap().default({});a.where=
-_$(a.where,"where").isArray().default([]);a.select=_$(a.select,"select").default(void 0);a.transform=_$(a.transform,"transform").isArray().default([]);a.selector=_$(a.selector,"selector").isMap().default(void 0);a.where.forEach(d=>{$$(d.cond).isString()&&(c=c[d.cond].apply(c,d.args))});a.transform.forEach(d=>{$$(d.func).isString()&&(c=c[d.func].apply(c,d.args))});var b;$$(a.select).isString()&&(b=c.tselect(newFn("elem","index","array",a.select)));$$(a.select).isMap()&&(b=c.select(a.select));$$(b).isUnDef()&&
-$$(a.selector).isMap()&&(b=$$(a.selector.func).isString()?c[a.selector.func].apply(c,a.selector.args):b);$$(b).isUnDef()&&$$(a.select).isUnDef()&&(b=c.select());return b}};return c},$from=nLinq;typeof isJavaObject!="defined"&&(isJavaObject=()=>!1);
-const $$=function(h){return{get:l=>{if($$(h).isObject()){l=l.replace(/\[(\w+)\]/g,".$1");l=l.replace(/^\./,"");l=l.split(".");for(var f=0,m=l.length;f<m;++f){var e=l[f];if(e in h)h=h[e];else return}return h}},getI:l=>{if($$(h).isObject()){l=l.replace(/\[(\w+)\]/g,".$1");l=l.replace(/^\./,"");l=l.split(".");for(var f=0,m=l.length;f<m;++f){var e=l[f];if($$(h).isMap()){var g={};e=String(e).toUpperCase();Object.keys(h).forEach(p=>g[p.toUpperCase()]=p);if(e in g)h=h[g[e]];else return}else if(e in h)h=
-h[e];else return}return h}},set:(l,f)=>{if($$(h).isObject()){var m=h;l=l.replace(/\[(\w+)\]/g,".$1");l=l.replace(/^\./,"");l=l.split(".");for(var e,g,p=0,t=l.length;p<t;++p){var w=l[p];e=h;g=w;w in h||(h[w]={});h=h[w]}e[g]=f;return m}},unset:l=>{if($$(h).isObject()){var f=h;l=l.replace(/\[(\w+)\]/g,".$1");l=l.replace(/^\./,"");l=l.split(".");for(var m,e,g=0,p=l.length;g<p;++g){var t=l[g];m=h;e=t;t in h||(h[t]={});h=h[t]}delete m[e];return f}},isDef:()=>!(!isJavaObject(h)&&typeof h=="undefined"),isUnDef:()=>
-!(isJavaObject(h)||typeof h!="undefined"),isJavaObject:()=>isJavaObjecta(h),isArray:()=>Array.isArray(h),isMap:()=>Object.prototype.toString.call(h)=="[object Object]",isObject:()=>{var l=typeof h;return l==="function"||l==="object"&&!!h},isFunction:()=>typeof h=="function"||!1,isString:()=>typeof h=="string"||!1,isNumber:()=>!isNaN(parseFloat(h))&&isFinite(h),isTNumber:()=>typeof h=="number"||!1,isBoolean:()=>typeof h=="boolean"||!1,isNull:()=>null==h||!1,isDate:()=>null!=h&&!isNaN(h)&&"undefined"!==
-typeof h.getDate,isRegExp:()=>h instanceof RegExp,isUUID:()=>!!h.match(/^\b[0-9a-f]{8}\b-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-\b[0-9a-f]{12}\b$/),isSchema:(l,f)=>{if(typeof Ajv=="undefined")if(typeof loadAjv!="undefined")loadAjv();else throw"Ajv library not loaded.";ow.loadObj();return ow.obj.schemaValidate(l,h,f)}}},_$=function(h,l){l=$$(l).isDef()?l+" ":"";var f=!!$$(h).isDef();var m={default:e=>f?h:e,$_:e=>{$$(e).isUnDef()&&(e=l+"not defined or assigned");if(!f)throw e;return h},isNumber:e=>{$$(e).isUnDef()&&
-(e=l+"is not a number");if(f&&!$$(h).isNumber())throw e;return m},toNumber:e=>{$$(e).isUnDef()&&(e=l+"can't be converted to number");if(f)try{h=Number(h)}catch(g){throw e;}return m},isTNumber:e=>{$$(e).isUnDef()&&(e=l+"is not a number type");if(f&&!$$(h).isTNumber())throw e;return m},isString:e=>{$$(e).isUnDef()&&(e=l+"is not a string");if(f&&!$$(h).isString())throw e;return m},toString:e=>{$$(e).isUnDef()&&(e=l+"can't be converted to string");if(f)try{h=String(h)}catch(g){throw e;}return m},isBoolean:e=>
-{$$(e).isUnDef()&&(e=l+"is not boolean");if(f&&typeof h!=="boolean")throw e;return m},toBoolean:e=>{$$(e).isUnDef()&&(e=l+"can't be converted to a boolean");if(f)try{$$(h).isNumber()&&(h=!!h),$$(h).isString()&&(h=h.trim().toLowerCase()=="true")}catch(g){throw e;}return m},isArray:e=>{$$(e).isUnDef()&&(e=l+"is not an array");if(f&&!$$(h).isArray())throw e;return m},toArray:e=>{$$(e).isUnDef()&&(e=l+"can't be converted to an array");if(f)try{h=String(h).split(",").map(g=>g.trim())}catch(g){throw e;
-}return m},isMap:e=>{$$(e).isUnDef()&&(e=l+"is not a map");if(f&&!$$(h).isMap())throw e;return m},toMap:e=>{$$(e).isUnDef()&&(e=l+"can't be converted to a map");if(f)try{var g=h;h=$$(global.jsonParse).isFunction()?global.jsonParse(g,!0):JSON.parse(g)}catch(p){throw e;}return m},isObject:e=>{$$(e).isUnDef()&&(e=l+"is not an object");if(f&&!$$(h).isObject())throw e;return m},isDate:e=>{$$(e).isUnDef()&&(e=l+"is not a date");if(f&&!$$(h).isDate())throw e;return m},toDate:e=>{$$(e).isUnDef()&&(e=l+"can't be converted to date");
-if(f)try{h=new Date(h)}catch(g){throw e;}return m},isRegExp:e=>{$$(e).isUnDef()&&(e=l+"is not a RegExp");if(f&&!$$(h).isRegExp())throw e;return m},isFunction:e=>{$$(e).isUnDef()&&(e=l+"is not a function");if(f&&!$$(h).isFunction())throw e;return m},isJavaObject:e=>{$$(e).isUnDef()&&(e=l+"is not a java object");if(f&&!isJavaObject(h))throw e;return m},isInstanceOf:(e,g)=>{$$(g).isUnDef()&&(g=l+"is not an instance of "+e);if(f&&!(h instanceof e))throw g;return m},isNotNull:e=>{$$(e).isUnDef()&&(e=l+
-"is null");if(f&&h==null)throw e;return m},isUUID:e=>{$$(e).isUnDef()&&(e=l+"is not an UUID");if(f&&(!$$(h).isString()||h.match(/^\b[0-9a-f]{8}\b-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-\b[0-9a-f]{12}\b$/)))throw e;return m},isSchema:(e,g,p)=>{if(typeof Ajv=="undefined")if(typeof loadAjv!="undefined")loadAjv();else throw"Ajv library not loaded.";ow.loadObj();try{ow.obj.schemaValidate(e,h,p)}catch(t){throw $$(g).isUnDef()&&(g=l+" "+String(t)),g;}return m},check:(e,g)=>{if(!$$(e).isFunction()&&!$$(e).isString())throw"please provide a function to check";
-e=$$(e).isFunction()?e(h):newFn("v","return "+e)(h);$$(g).isUnDef()&&(g=l+"is not ok");if(f&&!e)throw g;return m},expr:(e,g)=>{if(!$$(e).isString())throw"please provide an expression";e=af.eval(templify(e,{v:h}));$$(g).isUnDef()&&(g=l+"is not ok");if(f&&!e)throw g;return m},equals:(e,g)=>{$$(g).isUnDef()&&(g=l+"is equals to "+e);if(f&&h==e)throw g;return m},notEquals:(e,g)=>{$$(g).isUnDef()&&(g=l+"is not equals to "+e);if(f&&h!=e)throw g;return m},anyOf:(e,g)=>{if(!$$(e).isArray())throw"please provide an array of values";
-$$(g).isUnDef()&&(g=l+"has a value not in "+JSON.stringify(e));f&&$$(h).isArray()&&h.forEach(p=>{if(e.indexOf(p)<0)throw g;});return m},oneOf:(e,g)=>{if(!$$(e).isArray())throw"please provide an array of values";$$(g).isUnDef()&&(g=l+"is not one of "+JSON.stringify(e));if(f&&!$$(h).isArray()&&e.indexOf(h)<0)throw g;return m},between:(e,g,p)=>{$$(p).isUnDef()&&(p=l+"is not between "+e+" and "+g);if(f&&(h>=g||h<=e))throw p;},betweenEquals:(e,g,p)=>{$$(p).isUnDef()&&(p=l+"is not between "+e+" and "+g);
-if(f&&(h>g||h<e))throw p;},less:(e,g)=>{$$(g).isUnDef()&&(g=l+"is less than "+e);if(f&&h>=e)throw g;return m},lessEquals:(e,g)=>{$$(g).isUnDef()&&(g=l+"is less or equals than "+e);if(f&&h>e)throw g;return m},greater:(e,g)=>{$$(g).isUnDef()&&(g=l+"is greater than "+e);if(f&&h<=e)throw g;return m},greaterEquals:(e,g)=>{$$(g).isUnDef()&&(g=l+"is greater or equals than "+e);if(f&&h<e)throw g;return m},notEmpty:e=>{$$(e).isUnDef()&&(e=l+"is empty");if(f&&String(h)=="")throw e;return m},empty:e=>{$$(e).isUnDef()&&
-(e=l+"is not empty");if(f&&String(h)!="")throw e;return m},contains:(e,g)=>{if(!$$(e).isString())throw"please provide a string to check if contains";$$(g).isUnDef()&&(g=l+"doesn't contain "+e);if(f&&String(h).indexOf(e)<0)throw g;return m},notContains:(e,g)=>{if(!$$(e).isString())throw"please provide a string to check if not contains";$$(g).isUnDef()&&(g=l+"contains "+e);if(f&&String(h).indexOf(e)>=0)throw g;return m},starts:(e,g)=>{if(!$$(e).isString())throw"please provide a string to check if it starts with";
-$$(g).isUnDef()&&(g=l+"doesn't start with '"+e+"'");if(f&&!h.startsWith(aValu))throw g;return m},ends:(e,g)=>{if(!$$(e).isString())throw"please provide a string to check if it ends with";$$(g).isUnDef()&&(g=l+"doesn't end with '"+e+"'");if(f&&!h.endsWith(e))throw g;return m},notStarts:(e,g)=>{if(!$$(e).isString())throw"please provide a string to check if it not starts with";$$(g).isUnDef()&&(g=l+"starts with '"+e+"'");if(f&&h.startsWith(aValu))throw g;return m},notEnds:(e,g)=>{if(!$$(e).isString())throw"please provide a string to check if it not ends with";
-$$(g).isUnDef()&&(g=l+"ends with '"+e+"'");if(f&&h.endsWith(e))throw g;return m},regexp:(e,g)=>{$$(g).isUnDef()&&(g=l+"doesn't match '"+e+"'");if(!(e instanceof RegExp))throw"is not a regular expression ("+e+")";if(f&&!e.test(h))throw g;return m},javaRegexp:(e,g,p)=>{if($$(e).isUnDef()||!$$(e).isString())throw"please provide a regular expression string";$$(p).isUnDef()&&(p=l+"doesn't match '"+e+"'");if(f&&!javaRegExp(h).test(e,g))throw p;return m}};return m};
+// nlinq.js
+//
+
+// Version: 0.1.6
+// Copyright 2025 Nuno Aguiar
+
+var nLinq_USE_CASE = false;
+var nLinq = function(anObject, aK) {
+    // Verify input
+    if ($$(anObject).isMap()) {
+        aK = _$(aK, "aKey").isString().default("_key")
+        anObject = Object.keys(anObject).map(k => {
+            if ($$(anObject[k]).isMap()) anObject[k][aK] = k;
+            return anObject[k];
+        });
+    }
+
+    //_$(anObject).isArray().$_(); 
+    var res = anObject, where = "", useCase = nLinq_USE_CASE, useOr = false, useNot = false, alimit = 0, askip = 0, negative = false, whereFn = [], block = 0;
+
+    // Auxiliary functions
+
+    var aCompare = function(x, y) {
+        'use strict';
+    
+        if (x === null || x === undefined || y === null || y === undefined) { return x === y; }
+        if (x.constructor !== y.constructor) { return false; }
+        if (x instanceof Function) { return x === y; }
+        if (x instanceof RegExp) { return x === y; }
+        if (x === y || x.valueOf() === y.valueOf()) { return true; }
+        if (Array.isArray(x) && x.length !== y.length) { return false; }
+        if (x instanceof Date) { return false; }
+        if (!(x instanceof Object)) { return false; }
+        if (!(y instanceof Object)) { return false; }
+    
+        var p = Object.keys(x), q = Object.keys(y);
+        if (p.length != q.length) return false;
+        for(var k in x) { 
+            var v = x[k];
+            if ($$(y[k]).isUnDef() || (!aCompare(v, y[k]))) return false;
+        }
+        
+        return true;
+    }
+
+    var aArrayContains = function(anArray, aObj, aPreFilter) {
+        _$(anArray).isArray().$_();
+    
+        var ii, found = false;
+        for(ii = 0; ii < anArray.length && !found; ii++) {
+            var o = ($$(aPreFilter).isFunction()) ? aPreFilter(anArray[ii]) : anArray[ii];
+            if (aCompare(aObj, o)) found = true;
+        }
+    
+        return (found ? ii-1 : -1);
+    }
+
+    var aSortMap = function(aMap) {
+        if (!$$(aMap).isMap()) return aMap;
+
+        var rrr = {}, ks = Object.keys(aMap).sort();
+        ks.forEach(k => {
+            rrr[k] = ($$(aMap[k]).isMap() ? aSortMap(aMap[k]) : aMap[k]);
+        });
+        return rrr;
+    }
+    
+    var aException = function(aArrayA, aArrayB) {
+        var cb = new Set()
+        aArrayB.forEach(r => cb.add(JSON.stringify(aSortMap(r), void 0, "")))
+        return aArrayA.filter(r => !cb.has(JSON.stringify(aSortMap(r), void 0, "")))
+    }
+    
+    var aIntersection = function(aArrayA, aArrayB) {
+        var cb = new Set()
+        aArrayB.forEach(r => cb.add(JSON.stringify(aSortMap(r), void 0, "")))
+        return aArrayA.filter(r => cb.has(JSON.stringify(aSortMap(r), void 0, "")))
+    }
+    
+    var aUnion = function(aArrayA, aArrayB) {
+        var ca = new Set()
+        aArrayA.forEach(r => ca.add(JSON.stringify(aSortMap(r), void 0, "")))
+        return aArrayA.concat(aArrayB.filter(r => !ca.has(JSON.stringify(aSortMap(r), void 0, ""))))
+    }
+
+    var aCartesian = function(aArrayA, aArrayB) {
+        return aArrayA.map(n => aArrayB.map(m => isMap(m) ? merge(n, m) : [n, m])).reduce((a, v) => a.concat(v));
+    }
+
+    // Auxiliary functions - apply query conditions
+    var applyConditions = (aOrig, aFunc, isEnd) => {
+        if ($$(aOrig).isFunction()) aOrig = aOrig();
+        if (!$$(aOrig).isArray()) aOrig = [ aOrig ];
+        if ($$(aOrig).isUnDef()) return void 0;
+
+        if (block > 0) {
+            if (isEnd) {
+                for(var i = 0; i < block; i++) {
+                    where += ")"
+                }
+            } else {
+                return aOrig
+            }
+        }
+
+        if (where.length == 0) {
+            if (negative) return [];
+
+            if (askip != 0) {
+                aOrig = aOrig.slice(askip);
+            }
+            if (alimit != 0) {
+                return aOrig.slice(alimit < 0 ? alimit : 0, alimit > 0 ? alimit : void 0);
+            } else {
+                return aOrig;
+            }
+        }
+
+        where = where.replace(/\;/g, " ");
+        var f;
+        if ($$(aFunc).isFunction()) {
+            f = aFunc;
+        } else {
+            f = new Function("r", "whereFn", "return $$(r).isDef() ? (" + where + ") : void 0");
+        }
+        res = aOrig.filter(r => negative ? !f(r, whereFn) : f(r, whereFn))
+        if (askip != 0) {
+            res = res.slice(askip);
+        }
+        if (alimit != 0) {
+            res = res.slice(alimit < 0 ? alimit : 0, alimit > 0 ? alimit : void 0)
+        }
+        return res;
+    };
+
+    // Auxiliary functions - verify the provided key
+    var vKey = (aKey) => {
+        if ($$(aKey).isString() && aKey.replace(/^[^a-zA-Z_$]|[^\w\[\]\.$]/g, "") == aKey) {
+            return aKey;
+        } else {
+            if ($$(aKey).isDef()) throw "'" + aKey + "' is not a valid key."; else return void 0;
+        }
+    };
+
+    // Auxiliary functions - verify the provided value
+    var vValue = aValue => {
+        if (!($$(aValue).isNumber() || $$(aValue).isBoolean())) { 
+            if ($$(aValue).isString()) aValue = (!useCase ? aValue.toLowerCase() : aValue); 
+            aValue = JSON.stringify(aValue, void 0, "");
+        }
+        return aValue;
+    };
+
+    var flatObj = aObj => {
+        var _t = (aMap, aFunc, aParent) => {
+            var keys = Object.keys(aMap)
+            _$(aFunc, "aFunc").isFunction().$_()
+            var aParent = _$(aParent).isString().default("")
+        
+            for(var i in keys) {
+                if ($$(aMap[keys[i]]).isMap() || $$(aMap[keys[i]]).isArray()) {
+                    var newParent = ((aParent == "") ? "" : aParent + ".") + keys[i]
+                    _t(aMap[keys[i]], aFunc, newParent)
+                } else {
+                    aFunc(keys[i], aMap[keys[i]], aParent, aMap)
+                }
+            }
+        }
+    
+        var _m = {}
+        _t(aObj, (aK, aV, aP, aO) => {
+            _m[aP + (aP == "" ? "" : ".") + aK] = aV
+        })
+        return _m
+    }
+
+    // Auxiliary functions - given a key, a value, a query template app change the current query
+    var applyWhere = (aKey, aValue, aTmpl, isOr, isTwoValues, aValue2) => {
+        // If aKey is a map perform multiple applies
+        if ($$(aValue2).isUnDef() && $$(aKey).isMap()) {
+            var _m = flatObj(aKey)
+            Object.keys(_m).forEach(k => {
+                applyWhere(k, _m[k], aTmpl, isOr)
+            })
+            return
+        }
+
+        var isM, useDot = true;
+        if (isTwoValues) {
+            isM = $$(aValue2).isDef();
+            var origValue = aValue;
+            aValue  = vValue(isM ? aValue : aKey);
+            aValue2 = vValue(isM ? aValue2 : origValue);
+        } else {
+            isM = $$(aValue).isDef();
+            aValue = vValue(isM ? aValue : aKey);
+            try {
+                aKey = isM ? vKey(aKey) : void 0;
+            } catch(e) {
+                if (String(e).indexOf("is not a valid key") > 0) {
+                    useDot = false;
+                } else {
+                    throw e;
+                }
+            }
+        }
+
+        if (aTmpl.indexOf("{ki}") >= 0) aTmpl = aTmpl.replace(/{ki}/g, ($$(aValue).isString() && !useCase ? ".toLowerCase()" : ""));
+        if (aTmpl.indexOf("{ski}") >= 0) aTmpl = aTmpl.replace(/{ski}/g, ($$(aValue).isString() && !useCase ? "String(" : ""));
+        if (aTmpl.indexOf("{eki}") >= 0) aTmpl = aTmpl.replace(/{eki}/g, ($$(aValue).isString() && !useCase ? ").toLowerCase()" : ""));
+        if (isM) aTmpl = aTmpl.replace(/{k}/g, (!useDot ? "$$$$(r).get(" + JSON.stringify(aKey) + ")" : "r." + aKey)); else aTmpl = aTmpl.replace(/{k}/g, "r");
+        
+        if ($$(aValue).isString()) aValue = aValue.replace(/\$/g, "$$$");
+        if ($$(aValue2).isDef()) {
+            if ($$(aValue2).isString()) aValue2 = aValue2.replace(/\$/g, "$$$");
+            aValue2 = vValue(aValue2);
+            aTmpl = aTmpl.replace(/{v}/g, aValue).replace(/{v2}/g, aValue2);
+        } else {
+            aTmpl = aTmpl.replace(/{v}/g, aValue);
+        }
+        applyWhereTmpl(aTmpl, isOr);
+    };
+
+    // Auxiliary functions - append a sub-query to the current query 
+    var applyWhereTmpl = (aTmpl, isOr) => {
+        isOr = _$(isOr).default(useOr);
+
+        if (where.trim().length > 0 && !where.trim().endsWith("(")) {
+            if (!isOr) {
+                where += " && ";
+            } else {
+                where = "(" + where + ") || ";
+            }
+        }
+        where += "(" + aTmpl + ")";
+    };
+
+    var countRows = rows => rows.length;
+    var plainPath = /^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*$/;
+    var fieldReader = aKey => {
+        if (aKey === void 0) return null;
+        if (!plainPath.test(aKey)) return row => $$(row).get(aKey);
+        if (aKey.indexOf(".") < 0) {
+            return row => {
+                if (row === null || typeof row !== "object") return $$(row).get(aKey);
+                return aKey in row ? row[aKey] : void 0;
+            };
+        }
+        var parts = aKey.split(".");
+        return row => {
+            if (row === null || typeof row !== "object") return $$(row).get(aKey);
+            for (var i = 0; i < parts.length; i++) {
+                if (!(parts[i] in row)) return void 0;
+                row = row[parts[i]];
+            }
+            return row;
+        };
+    };
+
+    // Main code
+    var code = {
+        _setState    : aMap => {
+            _$(aMap, "map").isMap().$_();
+            where   = aMap.where;
+            useCase = aMap.useCase;
+            useOr   = aMap.useOr;
+            useNot  = aMap.useNot;
+            alimit  = aMap.alimit;
+            askip   = aMap.askip;
+            negative = aMap.negative;
+            whereFn  = aMap.whereFn;
+
+            return code;
+        },
+        _getState    : () => {
+            return {
+                where: where,
+                useCase: useCase,
+                useOr: useOr,
+                useNot: useNot,
+                alimit: alimit,
+                askip: askip,
+                negative: negative,
+                whereFn: whereFn
+            };
+        },
+        // Change default behaviour
+        useCase      : aTmpl => { useCase = ($$(aTmpl).isUnDef() || aTmpl ? true : false); return code; },
+        ignoreCase   : aTmpl => { useCase = ($$(aTmpl).isUnDef() || aTmpl ? false : true); return code; },
+        limit        : aNum  => { if ($$(aNum).isNumber()) { alimit = aNum; } return code; },
+        head         : aNum  => { code.limit(aNum); return code; },
+        tail         : aNum  => { if ($$(aNum).isNumber()) { alimit = -aNum; } return code; },
+        // TODO: Support remembering the previous key if none provided
+        or           : () => { useOr = true; return code; },
+        and          : () => { useOr = false; return code; },
+        not          : () => { useNot = true; return code; },
+        andNot       : () => { useOr = false; useNot = true; return code; },
+        orNot        : () => { useOr = true; useNot = true; return code; },
+
+        // WHEREs
+        setWhere     : aTmpl => { applyWhereTmpl(aTmpl, false); return code; },
+        where        : aFn   => { if (useOr) { if (useNot) code.orNotWhere(aFn); else code.orWhere(aFn); } else { if (useNot) code.andNotWhere(aFn); else code.andWhere(aFn); } return code; },
+        orWhere      : aFn   => {
+            _$(aFn, "fn").isFunction().$_();
+
+            whereFn.push(aFn);
+            applyWhereTmpl("whereFn[" + (whereFn.length-1) + "](r)", true);
+            return code;
+        },
+        andWhere     : aFn   => {
+            _$(aFn, "fn").isFunction().$_();
+
+            whereFn.push(aFn);
+            applyWhereTmpl("whereFn[" + (whereFn.length-1) + "](r)", false);
+            return code;
+        },
+        notWhere     : aFn   => { if (useOr) code.orNotWhere(aFn); else code.andNotWhere(aFn); return code; },
+        andNotWhere  : aFn   => {
+            _$(aFn, "fn").isFunction().$_();
+
+            whereFn.push(aFn);
+            applyWhereTmpl("!whereFn[" + (whereFn.length-1) + "](r)", false);
+            return code;
+        },
+        orNotWhere   : aFn   => {
+            _$(aFn, "fn").isFunction().$_();
+
+            whereFn.push(aFn);
+            applyWhereTmpl("!whereFn[" + (whereFn.length-1) + "](r)", true);
+            return code;
+        },
+
+        begin: () => {
+            where += (where.trim().length > 0 && !where.trim().endsWith("(") ? " && " : "") + "("
+            block++
+            return code
+        },
+
+        orBegin: () => {
+            where += (where.trim().length > 0 && !where.trim().endsWith("(") ? " || " : "") + "("
+            block++
+            return code
+        },
+
+        andBegin: () => {
+            return code.begin()
+        },
+
+        end  : () => {
+            if (block > 0) {
+                where += ")"
+                block--
+            }
+            return code
+        },
+
+        // Main queries
+        starts       : (aKey, aValue) => { if (useOr) { if (useNot) code.orNotStarts(aKey, aValue); else code.orStarts(aKey, aValue); } else { if (useNot) code.andNotStarts(aKey, aValue); else code.andStarts(aKey, aValue); } return code; },
+        ends         : (aKey, aValue) => { if (useOr) { if (useNot) code.orNotEnds(aKey, aValue); else code.orEnds(aKey, aValue); } else { if (useNot) code.andNotEnds(aKey, aValue); else code.andEnds(aKey, aValue); } return code; },
+        equals       : (aKey, aValue) => { if (useOr) { if (useNot) code.orNotEquals(aKey, aValue); else code.orEquals(aKey, aValue); } else { if (useNot) code.andNotEquals(aKey, aValue); else code.andEquals(aKey, aValue); } return code; },
+        greater      : (aKey, aValue) => { if (useOr) { if (useNot) code.orNotGreater(aKey, aValue); else code.orGreater(aKey, aValue); } else { if (useNot) code.andNotGreater(aKey, aValue); else code.andGreater(aKey, aValue); } return code; },
+        less         : (aKey, aValue) => { if (useOr) { if (useNot) code.orNotLess(aKey, aValue); else code.orLess(aKey, aValue); } else { if (useNot) code.andNotLess(aKey, aValue); else code.andLess(aKey, aValue); } return code; },
+        greaterEquals: (aKey, aValue) => { if (useOr) { if (useNot) code.orNotGreaterEquals(aKey, aValue); else code.orGreaterEquals(aKey, aValue); } else { if (useNot) code.andNotGreaterEquals(aKey, aValue); else code.andGreaterEquals(aKey, aValue); } return code; },
+        lessEquals   : (aKey, aValue) => { if (useOr) { if (useNot) code.orNotLessEquals(aKey, aValue); else code.orLessEquals(aKey, aValue); } else { if (useNot) code.andNotLessEquals(aKey, aValue); else code.andLessEquals(aKey, aValue); } return code; },
+        contains     : (aKey, aValue) => { if (useOr) { if (useNot) code.orNotContains(aKey, aValue); else code.orContains(aKey, aValue); } else { if (useNot) code.andNotContains(aKey, aValue); else code.andContains(aKey, aValue); } return code; },
+        empty        : (aKey, aValue) => { if (useOr) { if (useNot) code.orNotEmpty(aKey, aValue); else code.orEmpty(aKey, aValue); } else { if (useNot) code.andNotEmpty(aKey, aValue); else code.andEmpty(aKey, aValue); } return code; },
+        match        : (aKey, aValue) => { if (useOr) { if (useNot) code.orNotMatch(aKey, aValue); else code.orMatch(aKey, aValue); } else { if (useNot) code.andNotMatch(aKey, aValue); else code.andMatch(aKey, aValue); } return code; },
+        type         : (aKey, aValue) => { if (useOr) { if (useNot) code.orNotType(aKey, aValue); else code.orType(aKey, aValue); } else { if (useNot) code.andNotType(aKey, aValue); else code.andType(aKey, aValue); } return code; },
+        between      : (aKey, aV1, aV2) => { if (useOr) { if (useNot) code.orNotBetween(aKey, aV1, aV2); else code.orBetween(aKey, aV1, aV2); } else { if (useNot) code.andNotBetween(aKey, aV1, aV2); else code.andBetween(aKey, aV1, aV2); } return code; },
+        betweenEquals: (aKey, aV1, aV2) => { if (useOr) { if (useNot) code.orNotBetweenEquals(aKey, aV1, aV2); else code.orBetweenEquals(aKey, aV1, aV2); } else { if (useNot) code.andNotBetweenEquals(aKey, aV1, aV2); else code.andBetweenEquals(aKey, aV1, aV2); } return code; },
+        is           : (aKey) => { if (useOr) { if (useNot) code.orNotIs(aKey); else code.orIs(aKey); } else { if (useNot) code.andNotIs(aKey); else code.andIs(aKey); } return code; },
+
+        // Queries with and
+        andStarts       : (aKey, aValue) => { applyWhere(aKey, aValue, "String({k}){ki}.startsWith({v})", false); return code; },
+        andEnds         : (aKey, aValue) => { applyWhere(aKey, aValue, "String({k}){ki}.endsWith({v})", false); return code; },
+        andEquals       : (aKey, aValue) => { applyWhere(aKey, aValue, "{ski}{k}{eki} == {v}", false); return code; },
+        andGreater      : (aKey, aValue) => { applyWhere(aKey, aValue, "{ski}{k}{eki} > {v}", false); return code; },
+        andLess         : (aKey, aValue) => { applyWhere(aKey, aValue, "{ski}{k}{eki} < {v}", false); return code; },
+        andGreaterEquals: (aKey, aValue) => { applyWhere(aKey, aValue, "{ski}{k}{eki} >= {v}", false); return code; },
+        andLessEquals   : (aKey, aValue) => { applyWhere(aKey, aValue, "{ski}{k}{eki} <= {v}", false); return code; },
+        andContains     : (aKey, aValue) => { applyWhere(aKey, aValue, "String({k}){ki}.indexOf({v}) >= 0", false); return code; },
+        andEmpty        : (aKey, aValue) => { applyWhere(aKey, "", "($$({k}).isUnDef() || String({k}){ki}.length == 0)", false); return code; },
+        andMatch        : (aKey, aValue) => { applyWhere(aKey, aValue, "String({k}){ki}.match({v})", false); return code; },
+        andType         : (aKey, aValue) => { applyWhere(aKey, aValue, "typeof {k} == {v}", false); return code; },
+        andBetween      : (aKey, aV1, aV2) => { applyWhere(aKey, aV1, "({ski}{k}{eki} > {v} && {ski}{k}{eki} < {v2})", false, true, aV2); return code; },
+        andBetweenEquals: (aKey, aV1, aV2) => { applyWhere(aKey, aV1, "({ski}{k}{eki} >= {v} && {ski}{k}{eki} <= {v2})", false, true, aV2); return code; },
+        andIs           : (aKey) => { applyWhere(aKey, "", "{k} != null && {k}", false); return code; },
+
+        // Queries with not
+        notStarts       : (aKey, aValue) => { if (useOr) code.orNotStarts(aKey, aValue); else code.andNotStarts(aKey, aValue); return code; },
+        notEnds         : (aKey, aValue) => { if (useOr) code.orNotEnds(aKey, aValue); else code.andNotEnds(aKey, aValue); return code; },
+        notEquals       : (aKey, aValue) => { if (useOr) code.orNotEquals(aKey, aValue); else code.andNotEquals(aKey, aValue); return code; },
+        notGreater      : (aKey, aValue) => { if (useOr) code.orNotGreater(aKey, aValue); else code.andNotGreater(aKey, aValue); return code; },
+        notLess         : (aKey, aValue) => { if (useOr) code.orNotLess(aKey, aValue); else code.andNotLess(aKey, aValue); return code; },
+        notGreaterEquals: (aKey, aValue) => { if (useOr) code.orNotGreaterEquals(aKey, aValue); else code.andNotGreaterEquals(aKey, aValue); return code; },
+        notLessEquals   : (aKey, aValue) => { if (useOr) code.orNotLessEquals(aKey, aValue); else code.andNotLessEquals(aKey, aValue); return code; },
+        notContains     : (aKey, aValue) => { if (useOr) code.orNotContains(aKey, aValue); else code.andNotContains(aKey, aValue); return code; },
+        notEmpty        : (aKey, aValue) => { if (useOr) code.orNotEmpty(aKey, aValue); else code.andNotEmpty(aKey, aValue); return code; },
+        notMatch        : (aKey, aValue) => { if (useOr) code.orNotMatch(aKey, aValue); else code.andNotMatch(aKey, aValue); return code; },
+        notType         : (aKey, aValue) => { if (useOr) code.orNotType(aKey, aValue); else code.andNotType(aKey, aValue); return code; },
+        notBetween      : (aKey, aV1, aV2) => { if (useOr) code.orNotBetween(aKey, aV1, aV2); else code.andNotBetween(aKey, aV1, aV2); return code; },
+        notBetweenEquals: (aKey, aV1, aV2) => { if (useOr) code.orNotBetweenEquals(aKey, aV1, aV2); else code.andNotBetweenEquals(aKey, aV1, aV2); return code; },
+        notIs           : (aKey) => { if (useOr) code.orNotIs(aKey); else code.andNotIs(aKey); return code; },
+
+        // Queries with and & not
+        andNotStarts       : (aKey, aValue) => { applyWhere(aKey, aValue, "!(String({k}){ki}.startsWith({v}))", false); return code; },
+        andNotEnds         : (aKey, aValue) => { applyWhere(aKey, aValue, "!(String({k}){ki}.endsWith({v}))", false); return code; },
+        andNotEquals       : (aKey, aValue) => { applyWhere(aKey, aValue, "{ski}{k}{eki} != {v}", false); return code; },
+        andNotGreater      : (aKey, aValue) => { applyWhere(aKey, aValue, "{ski}{k}{eki} <= {v}", false); return code; },
+        andNotLess         : (aKey, aValue) => { applyWhere(aKey, aValue, "{ski}{k}{eki} >= {v}", false); return code; },
+        andNotGreaterEquals: (aKey, aValue) => { applyWhere(aKey, aValue, "{ski}{k}{eki} < {v}", false); return code; },
+        andNotLessEquals   : (aKey, aValue) => { applyWhere(aKey, aValue, "{ski}{k}{eki} > {v}", false); return code; },
+        andNotContains     : (aKey, aValue) => { applyWhere(aKey, aValue, "String({k}){ki}.indexOf({v}) < 0", false); return code; },
+        andNotEmpty        : (aKey, aValue) => { applyWhere(aKey, "", "($$({k}).isDef() && String({k}){ki}.length != 0)", false); return code; },
+        andNotMatch        : (aKey, aValue) => { applyWhere(aKey, aValue, "!(String({k}){ki}.match({v}))", false); return code; },
+        andNotType         : (aKey, aValue) => { applyWhere(aKey, aValue, "typeof {k} != {v}", false); return code; },
+        andNotBetween      : (aKey, aV1, aV2) => { applyWhere(aKey, aV1, "({ski}{k}{eki} < {v} || {ski}{k}{eki} > {v2})", false, true, aV2); return code; },
+        andNotBetweenEquals: (aKey, aV1, aV2) => { applyWhere(aKey, aV1, "({ski}{k}{eki} <= {v} || {ski}{k}{eki} >= {v2})", false, true, aV2); return code; },
+        andNotIs           : (aKey) => { applyWhere(aKey, "", "{k} == null || !({k})", false); return code; },
+
+        // Queries with or
+        orStarts       : (aKey, aValue) => { applyWhere(aKey, aValue, "String({k}){ki}.startsWith({v})", true); return code; },
+        orEnds         : (aKey, aValue) => { applyWhere(aKey, aValue, "String({k}){ki}.endsWith({v})", true); return code; },
+        orEquals       : (aKey, aValue) => { applyWhere(aKey, aValue, "{ski}{k}{eki} == {v}", true); return code; },
+        orGreater      : (aKey, aValue) => { applyWhere(aKey, aValue, "{ski}{k}{eki} > {v}", true); return code; },
+        orLess         : (aKey, aValue) => { applyWhere(aKey, aValue, "{ski}{k}{eki} < {v}", true); return code; },
+        orGreaterEquals: (aKey, aValue) => { applyWhere(aKey, aValue, "{ski}{k}{eki} >= {v}", true); return code; },
+        orLessEquals   : (aKey, aValue) => { applyWhere(aKey, aValue, "{ski}{k}{eki} <= {v}", true); return code; },
+        orContains     : (aKey, aValue) => { applyWhere(aKey, aValue, "String({k}){ki}.indexOf({v}) >= 0", true); return code; },
+        orEmpty        : (aKey, aValue) => { applyWhere(aKey, "", "($$({k}).isUnDef() || String({k}){ki}.length == 0)", true); return code; },
+        orMatch        : (aKey, aValue) => { applyWhere(aKey, aValue, "String({k}){ki}.match({v})", true); return code; },
+        orType         : (aKey, aValue) => { applyWhere(aKey, aValue, "typeof {k} == {v}", true); return code; },
+        orBetween      : (aKey, aV1, aV2) => { applyWhere(aKey, aV1, "({ski}{k}{eki} > {v} && {ski}{k}{eki} < {v2})", true, aV2); return code; },
+        orBetweenEquals: (aKey, aV1, aV2) => { applyWhere(aKey, aV1, "({ski}{k}{eki} >= {v} && {ski}{k}{eki} <= {v2})", true, aV2); return code; },
+        orIs           : (aKey) => { applyWhere(aKey, "", "{k} != null && {k}", true); return code; },
+
+        // Queries with or and not
+        orNotStarts       : (aKey, aValue) => { applyWhere(aKey, aValue, "!(String({k}){ki}.startsWith({v}))", true); return code; },
+        orNotEnds         : (aKey, aValue) => { applyWhere(aKey, aValue, "!(String({k}){ki}.endsWith({v}))", true); return code; },
+        orNotEquals       : (aKey, aValue) => { applyWhere(aKey, aValue, "{ski}{k}{eki} != {v}", true); return code; },
+        orNotGreater      : (aKey, aValue) => { applyWhere(aKey, aValue, "{ski}{k}{eki} <= {v}", true); return code; },
+        orNotLess         : (aKey, aValue) => { applyWhere(aKey, aValue, "{ski}{k}{eki} >= {v}", true); return code; },
+        orNotGreaterEquals: (aKey, aValue) => { applyWhere(aKey, aValue, "{ski}{k}{eki} < {v}", true); return code; },
+        orNotLessEquals   : (aKey, aValue) => { applyWhere(aKey, aValue, "{ski}{k}{eki} > {v}", true); return code; },
+        orNotContains     : (aKey, aValue) => { applyWhere(aKey, aValue, "String({k}){ki}.indexOf({v}) < 0", true); return code; },
+        orNotEmpty        : (aKey, aValue) => { applyWhere(aKey, "", "($$({k}).isDef() && String({k}){ki}.length != 0)", true); return code; },
+        orNotMatch        : (aKey, aValue) => { applyWhere(aKey, aValue, "!(String({k}){ki}.match({v}))", true); return code; },
+        orNotType         : (aKey, aValue) => { applyWhere(aKey, aValue, "typeof {k} != {v}", true); return code; },
+        orNotBetween      : (aKey, aV1, aV2) => { applyWhere(aKey, aV1, "({ski}{k}{eki} < {v} || {ski}{k}{eki} > {v2})", false, true, aV2); return code; },
+        orNotBetweenEquals: (aKey, aV1, aV2) => { applyWhere(aKey, aV1, "({ski}{k}{eki} <= {v} || {ski}{k}{eki} >= {v2})", false, true, aV2); return code; },
+        orNotIs           : (aKey) => { applyWhere(aKey, "", "{k} == null || !({k})", true); return code; },
+
+        // SELECTS
+
+        // Providing immediate result
+        min    : aKey => {
+            var readKey = fieldReader(_$(aKey).isString().default(void 0));
+            var min;
+
+            code.select().forEach(r => {
+                var v = Number(readKey === null ? r : readKey(r));
+                if (Number.isFinite(v) && (min === void 0 || (readKey === null ? min : readKey(min)) > v)) {
+                    min = r;
+                }
+            });
+
+            return min;
+        },
+        max    : aKey => {
+            var readKey = fieldReader(_$(aKey).isString().default(void 0));
+            var max;
+
+            code.select().forEach(r => {
+                var v = Number(readKey === null ? r : readKey(r));
+                if (Number.isFinite(v) && (max === void 0 || (readKey === null ? max : readKey(max)) < v)) {
+                    max = r;
+                }
+            });
+
+            return max;
+        },
+        average: aKey => {
+            var readKey = fieldReader(_$(aKey).isString().default(void 0));
+            var sum = 0, c = 0;
+
+            code.select().forEach(r => {
+                var v = Number(readKey === null ? r : readKey(r));
+                if (Number.isFinite(v)) {
+                    c++;
+                    sum += v;
+                }
+            });
+
+            return (c > 0 ? sum / c : void 0);
+        },
+        sum: aKey => {
+            var readKey = fieldReader(_$(aKey).isString().default(void 0));
+            var sum = 0;
+
+            code.select().forEach(r => {
+                var v = Number(readKey === null ? r : readKey(r));
+                if (Number.isFinite(v)) {
+                    sum += v;
+                }
+            });
+
+            return sum;
+        },
+        distinct: aKey => {
+            var readKey = fieldReader(_$(aKey).isString().default(void 0));
+            var vals = [], seen = new Set();
+
+            code.select().forEach(r => {
+                var v = readKey === null ? r : readKey(r);
+                // indexOf treats each NaN as distinct; retain the original value (including -0).
+                if (v !== v || !seen.has(v)) {
+                    vals.push(v);
+                    seen.add(v);
+                }
+            });
+
+            return vals;
+        },
+        group  : aKey => {
+            aKey = _$(aKey).isString().default(void 0);
+            var vals = {}, readKey = fieldReader(aKey);
+
+            code.select().forEach(r => {
+                var v = readKey === null ? r : readKey(r);
+                if (!Object.prototype.hasOwnProperty.call(vals, v)) {
+                    Object.defineProperty(vals, v, { value: [r], enumerable: true, writable: true, configurable: true })
+                } else {
+                    vals[v].push(r);
+                }
+            });
+
+            return vals
+        },
+        groupBy: (aKey) => {
+            var keys = _$(aKey).isString().default("key").split(",")
+            var nest = (groups, depth) => {
+                // groupBy historically exposes only the string keys returned by Object.keys.
+                Object.getOwnPropertySymbols(groups).forEach(key => { delete groups[key] })
+                if (depth < keys.length) {
+                    Object.keys(groups).forEach(key => {
+                        groups[key] = nest(nLinq(groups[key]).group(keys[depth]), depth + 1)
+                    })
+                }
+                return groups
+            }
+            return nest(code.group(keys[0]), 1)
+        },
+        minBy: (aKey, aField, aFnKey, aAltKey) => {
+            return code.fnBy(aKey, v=>$$(nLinq(v).min(aField)).get(aField), _$(aFnKey).default("_min"), aAltKey)
+        },
+        maxBy: (aKey, aField, aFnKey, aAltKey) => {
+            return code.fnBy(aKey, v=>$$(nLinq(v).max(aField)).get(aField), _$(aFnKey).default("_max"), aAltKey)
+        },
+        averageBy: (aKey, aField, aFnKey, aAltKey) => {
+            return code.fnBy(aKey, v=>nLinq(v).average(aField), _$(aFnKey).default("_avg"), aAltKey)
+        },
+        sumBy: (aKey, aField, aFnKey, aAltKey) => {
+            return code.fnBy(aKey, v=>nLinq(v).sum(aField), _$(aFnKey).default("_sum"), aAltKey)
+        },
+        countBy: (aKey, aFnKey, aAltKey) => {
+            return code.fnBy(aKey, countRows, _$(aFnKey).default("_count"), aAltKey)
+        },
+        fnBy: (aKey, aFn, aFnKey, aAltKey) => {
+            aKey      = _$(aKey).isString().default("key")
+            aFn       = _$(aFn).isFunction().default(countRows)
+            aFnKey    = _$(aFnKey).isString().default("_result")
+            aAltKey   = _$(aAltKey).isString().default(aKey)
+
+            var ks = aKey.split(",")
+            var aks = aAltKey.split(",")
+            var _fr = []
+            // Keep the runtime clone when available; browser results need independent containers too.
+            var copyResult = typeof clone === "function" ? clone : function copy(value) {
+                if (!Array.isArray(value) && !$$(value).isMap()) return value
+                var result = Array.isArray(value) ? new Array(value.length) : {}
+                Object.keys(value).forEach(key => {
+                    Object.defineProperty(result, key, {
+                        value: copy(value[key]), enumerable: true, writable: true, configurable: true
+                    })
+                })
+                return result
+            }
+
+            var fn = (_r, _i, m) => {
+                var _vs = Object.keys(_r)
+                _vs.forEach((v, _j) => {
+                    m[aks[_i]] = v
+                    if (_i + 1 < ks.length) {
+                        fn(nLinq(_r[v]).group(ks[_i + 1]), _i + 1, m)
+                    }
+                    if (ks.length == _i + 1) {
+                        m[aFnKey] = aFn(_r[v])
+                        _fr.push(copyResult(m))
+                    }
+                })
+            }
+
+            if (ks.length > 0) {
+                var groups
+                if (ks.length === 1 && aFn === countRows) {
+                    var readKey = fieldReader(ks[0])
+                    groups = Object.create(null)
+                    code.select().forEach(row => {
+                        var key = readKey(row)
+                        if (Object.prototype.hasOwnProperty.call(groups, key)) groups[key].length++
+                        else groups[key] = { length: 1 }
+                    })
+                } else {
+                    groups = code.group(ks[0])
+                }
+                fn(groups, 0, {})
+                return _fr
+            } else {
+                return []
+            }
+        },
+        /*countBy: (aKey, aCountKey, aAltKey) => {
+            aKey      = _$(aKey).isString().default("key")
+            aCountKey = _$(aCountKey).isString().default("_count")
+            aAltKey   = _$(aAltKey).isString().default(aKey)
+
+            var ks = aKey.split(",")
+            var aks = aAltKey.split(",")
+            var _fr = []
+
+            var fn = (_r, _i, m) => {
+                var _vs = Object.keys(_r)
+                _vs.forEach((v, _j) => {
+                    m[aks[_i]] = v
+                    if (_i + 1 < ks.length) {
+                        fn(nLinq(_r[v]).group(ks[_i + 1]), _i + 1, m)
+                    }
+                    if (ks.length == _i + 1) {
+                        m[aCountKey] = _r[v].length
+                        _fr.push(clone(m))
+                    }
+                })
+            }
+
+            if (ks.length > 0) {
+                fn(code.group(ks[0]), 0, {})
+                return _fr
+            } else {
+                return []
+            }
+        },*/
+        at     : aParam => {
+            _$(aParam, "index").isNumber().$_();
+
+            res = applyConditions(res, void 0, true);
+            return res[Number(aParam)];
+        },
+        all    : (aFallback) => { res = applyConditions(res, void 0, true); return $$(res).isArray() ? res.length == anObject.length : aFallback; },
+        count  : () => { res = applyConditions(res, void 0, true); return res.length; },
+        first  : (aFallback) => { res = applyConditions(res, void 0, true); return (res.length > 0 ? res[0] : aFallback); },
+        last   : (aFallback) => { res = applyConditions(res, void 0, true); return (res.length > 0 ? res[res.length-1] : aFallback); },
+        any    : () => { res = applyConditions(res, void 0, true); return (res.length > 0); },
+        none   : () => { res = applyConditions(res, void 0, true); return (res.length == 0); },
+        reverse: () => { res = applyConditions(res, void 0, true); return res.reverse(); },
+
+        // Applying to current result set
+        each   : aFn => {
+            _$(aFn, "each function").isFunction().$_();
+
+            code.select().forEach(aFn);
+
+            return code;
+        },
+        intersect: (aA2) => {
+            _$(aA2, "intersect param").isArray().$_();
+
+            res = applyConditions(res);
+            res = aIntersection(res, aA2);
+
+            return code;
+        },
+        except: (aA2) => {
+            _$(aA2, "except param").isArray().$_();
+
+            res = applyConditions(res);
+            res = aException(res, aA2);
+            
+            return code;
+        },
+        union: (aA2) => {
+            _$(aA2, "union param").isArray().$_();
+
+            res = applyConditions(res);
+            res = aUnion(res, aA2);
+            
+            return code;
+        },
+        cartesian: (aA2) => {
+            _$(aA2, "cartesian param").isArray().$_();
+
+            res = applyConditions(res);
+            res = aCartesian(res, aA2);
+
+            return code;
+        },
+        attach : (aKey, aValue) => {
+            _$(aKey, "key").$_();
+            _$(aValue, "value").$_(); 
+
+            res = applyConditions(res);
+
+            //aKey = vKey(aKey);
+            if ($$(aValue).isFunction()) {
+                res = res.map(r => { $$(r).set(aKey, aValue(r)); return r; });
+            } else {
+                res = res.map(r => { $$(r).set(aKey, aValue); return r; });
+            }
+
+            return code;
+        },
+        // Attach a new key to the result set based on an equal condition
+        //   aNewKey: the new key to be attached
+        //   aKey: the key to be compared
+        //   aValue: the value to be compared
+        //   aClass: the class value to be attached to aNewKey
+        attachBy: (aNewKey, aKey, aValue, aClass) => {
+            _$(aNewKey, "newkey").isString().$_()
+            _$(aKey, "key").isString().$_()
+            _$(aValue, "value").$_()
+            _$(aClass, "class").$_()
+
+            res = applyConditions(res)
+            res = res.map(r => {
+                if (aValue == $$(r).get(aKey)) {
+                    $$(r).set(aNewKey, aClass)
+                }   
+                return r
+            })
+
+            return code
+        },
+        // Attach a new key to the result set based on a negative equal condition
+        //   aNewKey: the new key to be attached
+        //   aKey: the key to be compared
+        //   aValue: the value to be compared
+        //   aClass: the class value to be attached to aNewKey
+        attachNotBy: (aNewKey, aKey, aValue, aClass) => {
+            _$(aNewKey, "newkey").isString().$_()
+            _$(aKey, "key").isString().$_()
+            _$(aValue, "value").$_()
+            _$(aClass, "class").$_()
+
+            res = applyConditions(res)
+            res = res.map(r => {
+                if (aValue != $$(r).get(aKey)) {
+                    $$(r).set(aNewKey, aClass)
+                }   
+                return r
+            })
+
+            return code
+        },
+        // Attach to an existing key the result set based on an empty condition
+        //   aNewKey: the key to check if empty
+        //   aClass: the class value to be attached to aNewKey
+        attachByEmpty: (aNewKey, aClass) => {
+            _$(aNewKey, "newkey").isString().$_()
+            _$(aClass, "class").$_()
+
+            res = applyConditions(res)
+            res = res.map(r => {
+                if ($$(r).get(aNewKey) == null || $$($$(r).get(aNewKey)).isUnDef()) {
+                    $$(r).set(aNewKey, aClass)
+                }
+                return r
+            })
+
+            return code
+        },
+        detach: aKey => {
+            _$(aKey, "key").$_()
+
+            res = applyConditions(res)
+            res = res.map(r => { $$(r).unset(aKey); return r; })
+
+            return code
+        },
+        toDate: aKey => {
+            _$(aKey, "key").$_()
+
+            res = applyConditions(res)
+            res.forEach(r => {
+                try {
+                    var v = $$(r).get(aKey)
+                    if ($$(v).isString() || $$(v).isNumber())
+                        $$(r).set(aKey, new Date(v))
+                } catch(e) {
+                }
+            })         
+            
+            return code
+        },
+        filter : aValue => {
+            _$(aValue, "value").$_();
+
+            res = applyConditions(res);
+            res = res.filter(r => {
+                var d = true;
+                
+                if ($$(aValue).isMap() && $$(r).isMap()) {
+                    Object.keys(aValue).forEach(rr => {
+                        if (!aCompare(aValue[rr], r[rr])) d = false;
+                    })
+                }
+                if ($$(r).isArray()) {
+                    if (aArrayContains(r, aValue) < 0) d = false;
+                }
+
+                if ($$(aValue).isFunction() && !aValue(r)) d = false;
+
+                if ($$(aValue).isNumber() || $$(aValue).isString()) {
+                    if ($$(r).isNumber() || $$(r).isString()) {
+                        if (r != aValue) d = false;
+                    }
+                }
+
+                return d;
+            });
+
+            return code;
+        },
+        sort   : function() {
+            res = applyConditions(res);
+
+            var readers = [], comparisons = [];
+            for (var i = 0; i < arguments.length; i++) {
+                var key = arguments[i];
+                var descending = key.startsWith("-");
+                if (descending) key = key.substr(1, key.length - 1);
+
+                var left, right;
+                if (typeof key === "string" && plainPath.test(key)) {
+                    var index = readers.length;
+                    readers.push(fieldReader(key));
+                    left = "readers[" + index + "](a)";
+                    right = "readers[" + index + "](b)";
+                } else {
+                    // Preserve the existing path syntax for complex keys.
+                    left = '$$(a).get("' + key + '")';
+                    right = '$$(b).get("' + key + '")';
+                }
+                var direction = descending ? -1 : 1;
+                comparisons.push("(" + left + " > " + right + " ? " + direction +
+                    " : (" + left + " < " + right + " ? " + -direction + " : 0))");
+            }
+
+            var compare = new Function("readers", "a", "b", "return " + comparisons.join(" || "));
+            res = res.sort(compare.bind(null, readers));
+            return code;
+        },
+        assign: (aSource, aAlias, aPK, aFK, aFallback) => {
+            res = applyConditions(res);
+            res.forEach(r => {
+                r[aAlias] = nLinq(aSource).equals(aFK, $$(r).get(aPK)).first(aFallback);
+            });
+            return code;
+        },
+        join: (aSource, aAlias, aPK, aFK) => {
+            res = applyConditions(res);
+            res.forEach(r => {
+                r[aAlias] = nLinq(aSource).equals(aFK, $$(r).get(aPK)).select();
+            });
+            return code;
+        },
+        skip: aSkip => {
+            _$(aSkip).isNumber().$_();
+
+            askip = aSkip;
+            return code;
+        },
+        skipWhile: aSkipFn => {
+            _$(aSkipFn, "skip function").isFunction().$_();
+
+            code.notWhere(aSkipFn);
+            return code;
+        },
+        takeWhile: aTakeFn => {
+            _$(aTakeFn, "take function").isFunction().$_();
+
+            code.where(aTakeFn);
+            return code;
+        },
+        take: aNum => {
+            _$(aNum).isNumber().$_();
+
+            return code.limit(aNum);
+        },
+        skipTake: (aSkip, aTake) => {
+            _$(aSkip).isNumber().$_();
+            
+            return code.skip(aSkip).take(aTake);
+        },
+        // Apply map
+        apply: aMap => {
+            aMap   = _$(aMap, "aMap").isMap().default({})
+        
+            aMap.where = _$(aMap.where, "where").isArray().default([])
+            aMap.select = _$(aMap.select, "select").default(void 0)
+            aMap.transform = _$(aMap.transform, "transform").isArray().default([])
+            aMap.selector = _$(aMap.selector, "selector").isMap().default(void 0)
+        
+            aMap.where.forEach(w => {
+                if ($$(w.cond).isString()) code = code[w.cond].apply(code, w.args)
+            })
+            aMap.transform.forEach(t => {
+                if ($$(t.func).isString()) {
+                    code = code[t.func].apply(code, t.args)
+                }
+            })
+        
+            var res
+            if ($$(aMap.select).isString()) res = code.select(new Function("elem", "index", "array", aMap.select))
+            if ($$(aMap.select).isMap()) res = code.select(aMap.select)
+        
+            if ($$(res).isUnDef() && $$(aMap.selector).isMap()) res = ($$(aMap.selector.func).isString() ? $$({}).set(aMap.selector.func, code[aMap.selector.func].apply(code, aMap.selector.args)) : res)
+            if ($$(res).isUnDef() && $$(aMap.select).isUnDef()) res = code.select()
+        
+            return res
+        },
+        // Main selector
+        select : aParam => {
+            res = applyConditions(res, void 0, true);
+            // no parameters
+            if ($$(aParam).isUnDef()) {
+                return res;
+            } else {
+                // function parameter
+                if ($$(aParam).isFunction()) {
+                    return res.map(aParam);
+                } else {
+                    // array parameter
+                    if ($$(aParam).isArray()) {
+                        var _c = {}
+                        aParam.forEach(r => {
+                            if ($$(r).isString()) {
+                                if (r.indexOf(":") > 0) {
+                                    var key = r.substring(0, r.indexOf(":"))
+                                    var mkey = r.substring(r.indexOf(":") + 1)
+                                    _c[key] = mkey
+                                } else {
+                                    _c[r] = r
+                                }
+                            }
+                        })
+                        return res.map(_r => {
+                            var _res = {}
+                            Object.keys(_c).forEach(r => $$(_res).set(r, $$(_r).get(_c[r])))
+                            return _res
+                        })
+                    }
+                    // map parameter
+                    if ($$(aParam).isMap()) {
+                        var keys = Object.keys(aParam);
+                        return res.map(r => {
+                            var nr = {};
+                            keys.forEach(k => {
+                                if ($$($$(r).get(k)).isDef()) {
+                                    $$(nr).set(k, $$(r).get(k));
+                                } else {
+                                    $$(nr).set(k, $$(aParam).get(k));
+                                }
+                            });
+                            return nr;
+                        });
+                    }
+                }
+            }
+        },
+        mselect: (aParam, aKey, dontRemove) => {
+            var anArray = code.select(aParam)
+            aKey        = _$(aKey, "aKey").isString().default("_key")
+            dontRemove  = _$(dontRemove, "dontRemove").isBoolean().default(true)
+
+            var res = {};
+            for(var i in anArray) {
+                var item = anArray[i]
+                if ($$(aKey).isDef() && $$(item[aKey]).isDef()) {
+                    var k = item[aKey]
+                    res[k] = item
+                    if (!dontRemove) delete res[k][aKey]
+                } else {
+                    res["row" + i] = item
+                }
+            }
+            return res
+        },
+        define : aParam => {
+            res = code.select(aParam);
+            return code;
+        },
+        removed: aParam => {
+            negative = true;
+            res = code.select(aParam);
+            return code;
+        },
+        stream : aParam => {
+            var c = (alimit > 0 ? alimit : 1);
+            var fn = code.streamFn(aParam);
+            do {
+                fn();
+                if (alimit > 0) c--;
+            } while ($$(res).isDef() && c > 0);
+        },
+        streamFn : aParam => {
+            return () => {
+                var r = code.select(aParam);
+                res = ($$(anObject).isFunction() ? anObject() : anObject);
+                return r;
+            };
+        },
+
+        // Map query
+        query: aMap => {
+            aMap = _$(aMap, "aMap").isMap().default({})
+        
+            aMap.where     = _$(aMap.where, "where").isArray().default([])
+            aMap.select    = _$(aMap.select, "select").default(void 0)
+            aMap.transform = _$(aMap.transform, "transform").isArray().default([])
+            aMap.selector  = _$(aMap.selector, "selector").isMap().default(void 0)
+        
+            var f = code
+        
+            aMap.where.forEach(w => {
+                if ($$(w.cond).isString()) code = code[w.cond].apply(code, w.args)
+            })
+            aMap.transform.forEach(t => {
+                if ($$(t.func).isString()) code = code[t.func].apply(code, t.args)
+            })
+        
+            var _res
+            if ($$(aMap.select).isString()) {
+                var compile = typeof newFn === "function" ? newFn : Function
+                _res = code.select(compile("elem", "index", "array", aMap.select))
+            }
+            if ($$(aMap.select).isMap()) _res = code.select(aMap.select)
+        
+            if ($$(_res).isUnDef() && $$(aMap.selector).isMap()) _res = ($$(aMap.selector.func).isString() ? code[aMap.selector.func].apply(code, aMap.selector.args) : _res)
+            if ($$(_res).isUnDef() && $$(aMap.select).isUnDef()) _res = code.select()
+        
+            return _res
+        },
+
+        /* --extend here-- */
+    };
+
+    return code;
+};
+
+var $from = nLinq;
+
+
+// openafsigil.js
+//
+
+// Version: 0.1.5
+// Copyright 2023 Nuno Aguiar
+if (!(typeof isJavaObject == 'defined')) isJavaObject = () => false
+const $$ = function(aObj) {
+	const _r = {
+		/**
+		 * <odoc>
+		 * <key>$$.get(aPath) : Object</key>
+		 * Given aObject it will try to parse the aPath and retrive the corresponding object under that path. Example:\
+		 * \
+		 * var a = { a : 1, b : { c: 2, d: [0, 1] } };\
+		 * \
+		 * print($$(a).get("b.c")); // 2\
+		 * sprint($$(a).get("b.d")); // [0, 1]\
+		 * print($$(a).get("b.d[0]")); // 0\
+		 * \
+		 * </odoc>
+		 */
+		get: (aPath) => {
+            if (!$$(aObj).isObject()) return void 0;
+
+			aPath = aPath.replace(/\[(\w+)\]/g, '.$1');
+			aPath = aPath.replace(/^\./, '');       
+
+			var a = aPath.split('.');
+			for (var i = 0, n = a.length; i < n; ++i) {
+				var k = a[i];
+				if (k in aObj) {
+					aObj = aObj[k];
+				} else {
+					return;
+				}
+			}
+            return aObj;
+		},
+		/**
+		 * <odoc>
+		 * <key>$$.getI(aPath) : Object</key>
+		 * Given aObject it will try to parse the aPath (in a case-insensitive way) and retrive the corresponding object under that path. Example:\
+		 * \
+		 * var a = { a : 1, b : { c: 2, d: [0, 1] } };\
+		 * \
+		 * print($$(a).getI("b.C")); // 2\
+		 * sprint($$(a).getI("B.d")); // [0, 1]\
+		 * print($$(a).getI("B.D[0]")); // 0\
+		 * \
+		 * </odoc>
+		 */
+        getI: aPath => {
+            if (!$$(aObj).isObject()) return void 0
+
+			aPath = aPath.replace(/\[(\w+)\]/g, '.$1')
+			aPath = aPath.replace(/^\./, '')
+
+			var a = aPath.split('.')
+			for (var i = 0, n = a.length; i < n; ++i) {
+				var k = a[i]
+
+                if ($$(aObj).isMap()) {
+                    var ks = {}, k2 = String(k).toUpperCase()
+                    Object.keys(aObj).forEach(r => ks[r.toUpperCase()] = r)
+                    
+                    if (k2 in ks) {
+                        aObj = aObj[ks[k2]]
+                    } else {
+                        return
+                    }
+                } else {
+                    if (k in aObj) {
+                        aObj = aObj[k];
+                    } else {
+                        return;
+                    }
+                }
+			}
+            return aObj
+        },
+		/**
+		 * <odoc>
+		 * <key>$$.set(aPath, aNewValue) : Object</key>
+		 * Given aObject it will try to parse the aPath and set the corresponding object under that path to aNewValue. Example:\
+		 * \
+		 * var a = { a : 1, b : { c: 2, d: [0, 1] } };\
+		 * \
+		 * sprint($$(a).set("b.c", 123)); // { a : 1, b : { c: 123, d: [0, 1] } }\
+		 * \
+		 * </odoc>
+		 */		
+		set: (aPath, aValue) => {
+			if (!$$(aObj).isObject()) return void 0;
+			var orig = aObj;
+		
+			aPath = aPath.replace(/\[(\w+)\]/g, '.$1');
+			aPath = aPath.replace(/^\./, '');       
+			
+			var a = aPath.split('.');
+			var prev, prevK;
+			for (var i = 0, n = a.length; i < n; ++i) {
+				var k = a[i];
+				prev = aObj;
+				prevK = k;
+				if (k in aObj) {
+					aObj = aObj[k];
+				} else {
+					aObj[k] = {};
+					aObj = aObj[k];
+				}
+			}
+			prev[prevK] = aValue;
+			return orig;
+        },
+		/**
+		 * <odoc>
+		 * <key>$$.unset(aPath) : Object</key>
+		 * Given aObject it will try to parse the aPath and unset the corresponding object under that path. Example:\
+		 * \
+		 * var a = { a : 1, b : { c: 2, d: [0, 1] } };\
+		 * \
+		 * sprint($$(a).set("b.c")); // { a : 1, b : { d: [0, 1] } }\
+		 * \
+		 * </odoc>
+		 */		
+        unset: aPath => {
+            if (!$$(aObj).isObject()) return void 0
+            var orig = aObj
+
+            aPath = aPath.replace(/\[(\w+)\]/g, '.$1')
+			aPath = aPath.replace(/^\./, '')
+
+            var a = aPath.split('.')
+            var prev, prevK
+            for (var i = 0, n = a.length; i < n; ++i) {
+				var k = a[i]
+				prev = aObj
+				prevK = k
+				if (k in aObj) {
+					aObj = aObj[k]
+				} else {
+					aObj[k] = {}
+					aObj = aObj[k]
+				}
+			}
+			delete prev[prevK]
+			return orig
+        },
+        isDef: () => { return (isJavaObject(aObj) || !(typeof aObj == 'undefined')) ? true : false },
+        isUnDef: () => { return (isJavaObject(aObj) || !(typeof aObj == 'undefined')) ? false : true },
+        isJavaObject: () => { return isJavaObjecta(aObj) },
+        isArray: () => { return Array.isArray(aObj); },
+        isMap: () => { return (Object.prototype.toString.call(aObj) == "[object Object]"); },
+        isObject: () => { var type = typeof aObj; return type === 'function' || type === 'object' && !!aObj; },
+        isFunction: () => { return typeof aObj == 'function' || false; },
+        isString: () => { return typeof aObj == 'string' || false; },
+        isNumber: () => { return !isNaN(parseFloat(aObj)) && isFinite(aObj); },
+        isTNumber: () => { return typeof aObj == 'number' || false; },
+        isBoolean: () => { return typeof aObj == 'boolean' || false; },
+        isNull: () => { return null == aObj || false; },
+        isDate: () => { return (null != aObj) && !isNaN(aObj) && ("undefined" !== typeof aObj.getDate); },
+        isRegExp: () => { return (aObj instanceof RegExp); },
+        isUUID: () => { return (aObj.match(/^\b[0-9a-f]{8}\b-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-\b[0-9a-f]{12}\b$/) ? true : false); },
+        isSchema: (aSchema, aOptions) => {
+            if (typeof Ajv == 'undefined') {
+                if (typeof loadAjv != 'undefined')
+                    loadAjv();
+                else
+                    throw "Ajv library not loaded.";
+            }
+
+            ow.loadObj();
+            return ow.obj.schemaValidate(aSchema, aObj, aOptions);
+        }
+	};
+	return _r;
+};
+
+
+const _$ = function(aValue, aPrefixMessage) {
+    var defined;
+    if ($$(aPrefixMessage).isDef()) aPrefixMessage += " "; else aPrefixMessage = "";
+    if ($$(aValue).isDef()) defined = true; else defined = false;
+
+    const __r = {
+        // Defaults
+        /**
+         * <odoc>
+         * <key>_$(aObject, anErrorMessagePrefix)</key>
+         * Shortcut to facilitate argument pre-validation and promote defensive programming.\
+         * \
+         * .default(aNewObject) : aObject\
+         * Checks if aObject is defined and returns aObject. If it's not defined it will return aNewObject (the default value).\
+         * \
+         * $_(aMessage) : aObject\
+         * Throws an exception with aMessage if aObject is not defined otherwise returns aObject.
+         * </odoc>
+         */
+        default : (aVal) => {
+            if (!defined) return aVal; else return aValue;
+        },
+        $_ : (aMessage) => {
+			if ($$(aMessage).isUnDef()) aMessage = aPrefixMessage + "not defined or assigned";
+			if (!defined) throw aMessage;
+			return aValue;
+		},
+		
+		// Type check and conversion
+        isNumber: (aMessage) => {
+            if ($$(aMessage).isUnDef()) aMessage = aPrefixMessage + "is not a number";
+            if (defined && !$$(aValue).isNumber()) throw aMessage;
+            return __r;
+        },
+        toNumber: (aMessage) => {
+            if ($$(aMessage).isUnDef()) aMessage = aPrefixMessage + "can't be converted to number"
+            if (defined) try { aValue = Number(aValue) } catch(e) { throw aMessage }
+            return __r
+        },
+        isTNumber: (aMessage) => {
+            if ($$(aMessage).isUnDef()) aMessage = aPrefixMessage + "is not a number type";
+            if (defined && !$$(aValue).isTNumber()) throw aMessage;
+            return __r;
+        },
+        isString: (aMessage) => {
+            if ($$(aMessage).isUnDef()) aMessage = aPrefixMessage + "is not a string";
+            if (defined && !$$(aValue).isString()) throw aMessage;
+            return __r;
+        },
+        toString: (aMessage) => {
+            if ($$(aMessage).isUnDef()) aMessage = aPrefixMessage + "can't be converted to string"
+            if (defined) try { aValue = String(aValue) } catch(e) { throw aMessage }
+            return __r
+        },
+        isBoolean: (aMessage) => {
+            if ($$(aMessage).isUnDef()) aMessage = aPrefixMessage + "is not boolean";
+            if (defined && (typeof aValue !== "boolean")) throw aMessage;
+            return __r;
+        },
+        toBoolean: (aMessage) => {
+            if ($$(aMessage).isUnDef()) aMessage = aPrefixMessage + "can't be converted to a boolean"
+            if (defined) try { 
+                if ($$(aValue).isNumber()) aValue = Boolean(aValue);
+                if ($$(aValue).isString()) aValue = (aValue.trim().toLowerCase() == 'true');
+            } catch(e) { throw aMessage }
+            return __r
+        },
+        isArray: (aMessage) => {
+            if ($$(aMessage).isUnDef()) aMessage = aPrefixMessage + "is not an array";
+            if (defined && !$$(aValue).isArray()) throw aMessage;
+            return __r;
+        },
+        toArray: (aMessage) => {
+            if ($$(aMessage).isUnDef()) aMessage = aPrefixMessage + "can't be converted to an array"
+            if (defined) try { aValue = String(aValue).split(",").map(r => r.trim()) } catch(e) { throw aMessage }
+            return __r
+        },  
+        isMap: (aMessage) => {
+            if ($$(aMessage).isUnDef()) aMessage = aPrefixMessage + "is not a map";
+            if (defined && !$$(aValue).isMap()) throw aMessage;
+            return __r;
+        }, 
+        toMap: (aMessage) => {
+            if ($$(aMessage).isUnDef()) aMessage = aPrefixMessage + "can't be converted to a map"
+            if (defined) 
+              try { 
+                var __f = j => { return ($$(global.jsonParse).isFunction() ? global.jsonParse(j, true) : JSON.parse(j)) }
+                aValue = __f(aValue) 
+              } catch(e) { throw aMessage }
+            return __r
+        },
+        isObject: (aMessage) => {
+            if ($$(aMessage).isUnDef()) aMessage = aPrefixMessage + "is not an object";
+            if (defined && !$$(aValue).isObject()) throw aMessage;
+            return __r;
+        },
+        isDate: (aMessage) => {
+            if ($$(aMessage).isUnDef()) aMessage = aPrefixMessage + "is not a date";
+            if (defined && !$$(aValue).isDate()) throw aMessage;
+            return __r;
+        },    
+        toDate: (aMessage) => {
+            if ($$(aMessage).isUnDef()) aMessage = aPrefixMessage + "can't be converted to date"
+            if (defined) try { aValue = new Date(aValue) } catch(e) { throw aMessage }
+            return __r
+        },
+        isRegExp: (aMessage) => {
+            if ($$(aMessage).isUnDef()) aMessage = aPrefixMessage + "is not a RegExp";
+            if (defined && !$$(aValue).isRegExp()) throw aMessage;
+            return __r;
+        },                    
+        isFunction: (aMessage) => {
+            if ($$(aMessage).isUnDef()) aMessage = aPrefixMessage + "is not a function";
+            if (defined && !$$(aValue).isFunction()) throw aMessage;
+            return __r;
+        },        
+		isJavaObject: (aMessage) => {
+            if ($$(aMessage).isUnDef()) aMessage = aPrefixMessage + "is not a java object";
+            if (defined && !isJavaObject(aValue)) throw aMessage;
+            return __r;
+		},
+		isInstanceOf: (aClass, aMessage) => {
+            if ($$(aMessage).isUnDef()) aMessage = aPrefixMessage + "is not an instance of " + aClass;
+            if (defined && !(aValue instanceof aClass)) throw aMessage;
+            return __r;
+        },
+        isNotNull: (aMessage) => {
+            if ($$(aMessage).isUnDef()) aMessage = aPrefixMessage + "is null";
+            if (defined && (aValue == null)) throw aMessage;
+            return __r;
+        },
+        isUUID: (aMessage) => {
+            if ($$(aMessage).isUnDef()) aMessage = aPrefixMessage + "is not an UUID";
+            if (defined && (!$$(aValue).isString() || aValue.match(/^\b[0-9a-f]{8}\b-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-\b[0-9a-f]{12}\b$/))) throw aMessage;
+            return __r;
+        },
+        isSchema: (aSchema, aMessage, aOptions) => {
+            if (typeof Ajv == 'undefined') {
+                if (typeof loadAjv != 'undefined')
+                    loadAjv();
+                else
+                    throw "Ajv library not loaded.";
+            }
+
+            ow.loadObj(); 
+            try { 
+                ow.obj.schemaValidate(aSchema, aValue, aOptions);
+            } catch(e) { 
+                if ($$(aMessage).isUnDef()) aMessage = aPrefixMessage + " " + String(e);
+                throw aMessage;
+            }
+            return __r;
+        },
+		// Generic validations
+        check: (aFunction, aMessage) => {
+			if (!$$(aFunction).isFunction() && !$$(aFunction).isString()) throw "please provide a function to check";
+            var res = ($$(aFunction).isFunction() ? aFunction(aValue) : (newFn('v', 'return ' + aFunction))(aValue));
+            if ($$(aMessage).isUnDef()) aMessage = aPrefixMessage + "is not ok";
+            if (defined && !res) throw aMessage;
+            return __r;
+        },
+        expr: (aEval, aMessage) => {
+			if (!$$(aEval).isString()) throw "please provide an expression";
+            var res = af.eval(templify(aEval, { v: aValue }));
+            if ($$(aMessage).isUnDef()) aMessage = aPrefixMessage + "is not ok";
+            if (defined && !res) throw aMessage;
+            return __r;
+		},
+		equals: (aVal, aMessage) => {
+            if ($$(aMessage).isUnDef()) aMessage = aPrefixMessage + "is equals to " + aVal;
+            if (defined && aValue == aVal) throw aMessage;
+            return __r;
+        }        ,
+        notEquals: (aVal, aMessage) => {
+            if ($$(aMessage).isUnDef()) aMessage = aPrefixMessage + "is not equals to " + aVal;
+            if (defined && aValue != aVal) throw aMessage;
+            return __r;
+		},
+		anyOf: (aVals, aMessage) => {
+			if (!$$(aVals).isArray()) throw "please provide an array of values";
+			if ($$(aMessage).isUnDef()) aMessage = aPrefixMessage + "has a value not in " + JSON.stringify(aVals);
+			if (defined && $$(aValue).isArray()) {
+				aValue.forEach((v) => { 
+					if (aVals.indexOf(v) < 0) throw aMessage;
+				});
+            }
+            return __r;
+		},
+		oneOf: (aVals, aMessage) => {
+			if (!$$(aVals).isArray()) throw "please provide an array of values";
+			if ($$(aMessage).isUnDef()) aMessage = aPrefixMessage + "is not one of " + JSON.stringify(aVals);
+            if (defined && !$$(aValue).isArray() && aVals.indexOf(aValue) < 0) throw aMessage;
+            return __r;
+		},
+		
+		// Numeric validations
+        between: (aValA, aValB, aMessage) => {
+            if ($$(aMessage).isUnDef()) aMessage = aPrefixMessage + "is not between " + aValA + " and " + aValB;
+            if (defined && (aValue >= aValB || aValue <= aValA)) throw aMessage;
+        },
+        betweenEquals: (aValA, aValB, aMessage) => {
+            if ($$(aMessage).isUnDef()) aMessage = aPrefixMessage + "is not between " + aValA + " and " + aValB;
+            if (defined && (aValue > aValB || aValue < aValA)) throw aMessage;
+        },        
+        less: (aVal, aMessage) => {
+            if ($$(aMessage).isUnDef()) aMessage = aPrefixMessage + "is less than " + aVal;
+            if (defined && aValue >= aVal) throw aMessage;
+            return __r;
+        },
+        lessEquals: (aVal, aMessage) => {
+            if ($$(aMessage).isUnDef()) aMessage = aPrefixMessage + "is less or equals than " + aVal;
+            if (defined && aValue > aVal) throw aMessage;
+            return __r;
+        },
+        greater: (aVal, aMessage) => {
+            if ($$(aMessage).isUnDef()) aMessage = aPrefixMessage + "is greater than " + aVal;
+            if (defined && aValue <= aVal) throw aMessage;
+            return __r;
+        },
+        greaterEquals: (aVal, aMessage) => {
+            if ($$(aMessage).isUnDef()) aMessage = aPrefixMessage + "is greater or equals than " + aVal;
+            if (defined && aValue < aVal) throw aMessage;
+            return __r;
+        },
+		
+		// String validations
+        notEmpty: (aMessage) => {
+            if ($$(aMessage).isUnDef()) aMessage = aPrefixMessage + "is empty";
+            if (defined && String(aValue) == "") throw aMessage;
+            return __r;
+        },
+        empty: (aMessage) => {
+            if ($$(aMessage).isUnDef()) aMessage = aPrefixMessage + "is not empty";
+            if (defined && String(aValue) != "") throw aMessage;
+            return __r;
+        },
+        contains: (aVal, aMessage) => {
+			if (!$$(aVal).isString()) throw "please provide a string to check if contains";
+            if ($$(aMessage).isUnDef()) aMessage = aPrefixMessage + "doesn't contain " + aVal;
+            if (defined && String(aValue).indexOf(aVal) < 0) throw aMessage;
+            return __r;
+        },
+        notContains: (aVal, aMessage) => {
+			if (!$$(aVal).isString()) throw "please provide a string to check if not contains";
+            if ($$(aMessage).isUnDef()) aMessage = aPrefixMessage + "contains " + aVal;
+            if (defined && String(aValue).indexOf(aVal) >= 0) throw aMessage;
+            return __r;
+        },
+        starts: (aVal, aMessage) => {
+			if (!$$(aVal).isString()) throw "please provide a string to check if it starts with";
+            if ($$(aMessage).isUnDef()) aMessage = aPrefixMessage + "doesn't start with '" + aVal + "'";
+            if (defined && !(aValue.startsWith(aValu))) throw aMessage;
+            return __r;
+        },
+        ends: (aVal, aMessage) => {
+			if (!$$(aVal).isString()) throw "please provide a string to check if it ends with";			
+            if ($$(aMessage).isUnDef()) aMessage = aPrefixMessage + "doesn't end with '" + aVal + "'";
+            if (defined && !(aValue.endsWith(aVal))) throw aMessage;
+            return __r;
+        },
+        notStarts: (aVal, aMessage) => {
+			if (!$$(aVal).isString()) throw "please provide a string to check if it not starts with";			
+            if ($$(aMessage).isUnDef()) aMessage = aPrefixMessage + "starts with '" + aVal + "'";
+            if (defined && (aValue.startsWith(aValu))) throw aMessage;
+            return __r;
+        },
+        notEnds: (aVal, aMessage) => {
+			if (!$$(aVal).isString()) throw "please provide a string to check if it not ends with";			
+            if ($$(aMessage).isUnDef()) aMessage = aPrefixMessage + "ends with '" + aVal + "'";
+            if (defined && (aValue.endsWith(aVal))) throw aMessage;
+            return __r;
+        },
+        regexp: (aRegExp, aMessage) => {
+            if ($$(aMessage).isUnDef()) aMessage = aPrefixMessage + "doesn't match '" + aRegExp + "'";
+            if (!(aRegExp instanceof RegExp)) throw "is not a regular expression (" + aRegExp + ")";
+            if (defined && !aRegExp.test(aValue)) throw aMessage;
+            return __r;
+        },
+        javaRegexp: (aRegExp, aMods, aMessage) => {
+			if ($$(aRegExp).isUnDef() || !$$(aRegExp).isString()) throw "please provide a regular expression string";
+            if ($$(aMessage).isUnDef()) aMessage = aPrefixMessage + "doesn't match '" + aRegExp + "'";
+            if (defined && !javaRegExp(aValue).test(aRegExp, aMods)) throw aMessage;
+            return __r;
+        }
+    };
+    return __r;
+};

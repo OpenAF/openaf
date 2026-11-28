@@ -232,6 +232,28 @@ var nLinq = function(anObject, aK) {
         where += "(" + aTmpl + ")";
     };
 
+    var countRows = rows => rows.length;
+    var plainPath = /^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*$/;
+    var fieldReader = aKey => {
+        if (aKey === void 0) return null;
+        if (!plainPath.test(aKey)) return row => $$(row).get(aKey);
+        if (aKey.indexOf(".") < 0) {
+            return row => {
+                if (row === null || typeof row !== "object") return $$(row).get(aKey);
+                return aKey in row ? row[aKey] : void 0;
+            };
+        }
+        var parts = aKey.split(".");
+        return row => {
+            if (row === null || typeof row !== "object") return $$(row).get(aKey);
+            for (var i = 0; i < parts.length; i++) {
+                if (!(parts[i] in row)) return void 0;
+                row = row[parts[i]];
+            }
+            return row;
+        };
+    };
+
     // Main code
     var code = {
         _setState    : aMap => {
@@ -429,48 +451,38 @@ var nLinq = function(anObject, aK) {
 
         // Providing immediate result
         min    : aKey => {
-            aKey = _$(aKey).isString().default(void 0);
+            var readKey = fieldReader(_$(aKey).isString().default(void 0));
             var min;
 
-            code.select(r => {
-                var v = ($$(aKey).isDef() ? Number($$(r).get(aKey)) : Number(r));
-                if (v != null && $$(v).isNumber()) {
-                    if ($$(min).isUnDef()) {
-                        min = r;
-                    } else {
-                        if ($$(aKey).isDef() && $$(min).get(aKey) > v) min = r;
-                        if ($$(aKey).isUnDef() && min > v) min = r;
-                    }
+            code.select().forEach(r => {
+                var v = Number(readKey === null ? r : readKey(r));
+                if (Number.isFinite(v) && (min === void 0 || (readKey === null ? min : readKey(min)) > v)) {
+                    min = r;
                 }
             });
 
             return min;
         },
         max    : aKey => {
-            aKey = _$(aKey).isString().default(void 0);
+            var readKey = fieldReader(_$(aKey).isString().default(void 0));
             var max;
 
-            code.select(r => {
-                var v = ($$(aKey).isDef() ? Number($$(r).get(aKey)) : Number(r));
-                if (v != null && $$(v).isNumber()) {
-                    if ($$(max).isUnDef()) {
-                        max = r;
-                    } else {
-                        if ($$(aKey).isDef() && $$(max).get(aKey) < v) max = r;
-                        if ($$(aKey).isUnDef() && max < v) max = r;
-                    }
+            code.select().forEach(r => {
+                var v = Number(readKey === null ? r : readKey(r));
+                if (Number.isFinite(v) && (max === void 0 || (readKey === null ? max : readKey(max)) < v)) {
+                    max = r;
                 }
             });
 
             return max;
         },
         average: aKey => {
-            aKey = _$(aKey).isString().default(void 0);
+            var readKey = fieldReader(_$(aKey).isString().default(void 0));
             var sum = 0, c = 0;
 
-            code.select(r => {
-                var v = ($$(aKey).isDef() ? Number($$(r).get(aKey)) : Number(r));
-                if (v != null && $$(v).isNumber()) {
+            code.select().forEach(r => {
+                var v = Number(readKey === null ? r : readKey(r));
+                if (Number.isFinite(v)) {
                     c++;
                     sum += v;
                 }
@@ -479,12 +491,12 @@ var nLinq = function(anObject, aK) {
             return (c > 0 ? sum / c : void 0);
         },
         sum: aKey => {
-            aKey = _$(aKey).isString().default(void 0);
+            var readKey = fieldReader(_$(aKey).isString().default(void 0));
             var sum = 0;
 
-            code.select(r => {
-                var v = ($$(aKey).isDef() ? Number($$(r).get(aKey)) : Number(r));
-                if (v != null && $$(v).isNumber()) {
+            code.select().forEach(r => {
+                var v = Number(readKey === null ? r : readKey(r));
+                if (Number.isFinite(v)) {
                     sum += v;
                 }
             });
@@ -492,22 +504,26 @@ var nLinq = function(anObject, aK) {
             return sum;
         },
         distinct: aKey => {
-            aKey = _$(aKey).isString().default(void 0);
-            var vals = [];
+            var readKey = fieldReader(_$(aKey).isString().default(void 0));
+            var vals = [], seen = new Set();
 
-            code.select(r => {
-                var v = ($$(aKey).isDef() ? $$(r).get(aKey) : r);
-                if (vals.indexOf(v) < 0) vals.push(v);
+            code.select().forEach(r => {
+                var v = readKey === null ? r : readKey(r);
+                // indexOf treats each NaN as distinct; retain the original value (including -0).
+                if (v !== v || !seen.has(v)) {
+                    vals.push(v);
+                    seen.add(v);
+                }
             });
 
             return vals;
         },
         group  : aKey => {
             aKey = _$(aKey).isString().default(void 0);
-            var vals = {};
+            var vals = {}, readKey = fieldReader(aKey);
 
-            code.select(r => {
-                var v = ($$(aKey).isDef() ? $$(r).get(aKey) : r);
+            code.select().forEach(r => {
+                var v = readKey === null ? r : readKey(r);
                 if (!Object.prototype.hasOwnProperty.call(vals, v)) {
                     Object.defineProperty(vals, v, { value: [r], enumerable: true, writable: true, configurable: true })
                 } else {
@@ -518,30 +534,18 @@ var nLinq = function(anObject, aK) {
             return vals
         },
         groupBy: (aKey) => {
-            aKey      = _$(aKey).isString().default("key")
-
-            var ks = aKey.split(",")
-            var _fr = {}
-
-            var fn = (_r, _i, m) => {
-                var _vs = Object.keys(_r)
-                _vs.forEach((v, _j) => {
-                    Object.defineProperty(m, v, { value: {}, enumerable: true, writable: true, configurable: true })
-                    if (_i + 1 < ks.length) {
-                        fn(nLinq(_r[v]).group(ks[_i + 1]), _i + 1, m[v])
-                    }
-                    if (ks.length == _i + 1) {
-                        m[v] = _r[v]
-                    }
-                })
+            var keys = _$(aKey).isString().default("key").split(",")
+            var nest = (groups, depth) => {
+                // groupBy historically exposes only the string keys returned by Object.keys.
+                Object.getOwnPropertySymbols(groups).forEach(key => { delete groups[key] })
+                if (depth < keys.length) {
+                    Object.keys(groups).forEach(key => {
+                        groups[key] = nest(nLinq(groups[key]).group(keys[depth]), depth + 1)
+                    })
+                }
+                return groups
             }
-
-            if (ks.length > 0) {
-                fn(code.group(ks[0]), 0, _fr)
-                return _fr
-            } else {
-                return []
-            }
+            return nest(code.group(keys[0]), 1)
         },
         minBy: (aKey, aField, aFnKey, aAltKey) => {
             return code.fnBy(aKey, v=>$$(nLinq(v).min(aField)).get(aField), _$(aFnKey).default("_min"), aAltKey)
@@ -556,11 +560,11 @@ var nLinq = function(anObject, aK) {
             return code.fnBy(aKey, v=>nLinq(v).sum(aField), _$(aFnKey).default("_sum"), aAltKey)
         },
         countBy: (aKey, aFnKey, aAltKey) => {
-            return code.fnBy(aKey, v=>nLinq(v).count(), _$(aFnKey).default("_count"), aAltKey)
+            return code.fnBy(aKey, countRows, _$(aFnKey).default("_count"), aAltKey)
         },
         fnBy: (aKey, aFn, aFnKey, aAltKey) => {
             aKey      = _$(aKey).isString().default("key")
-            aFn       = _$(aFn).isFunction().default(v => v.length)
+            aFn       = _$(aFn).isFunction().default(countRows)
             aFnKey    = _$(aFnKey).isString().default("_result")
             aAltKey   = _$(aAltKey).isString().default(aKey)
 
@@ -594,7 +598,19 @@ var nLinq = function(anObject, aK) {
             }
 
             if (ks.length > 0) {
-                fn(code.group(ks[0]), 0, {})
+                var groups
+                if (ks.length === 1 && aFn === countRows) {
+                    var readKey = fieldReader(ks[0])
+                    groups = Object.create(null)
+                    code.select().forEach(row => {
+                        var key = readKey(row)
+                        if (Object.prototype.hasOwnProperty.call(groups, key)) groups[key].length++
+                        else groups[key] = { length: 1 }
+                    })
+                } else {
+                    groups = code.group(ks[0])
+                }
+                fn(groups, 0, {})
                 return _fr
             } else {
                 return []
@@ -633,7 +649,7 @@ var nLinq = function(anObject, aK) {
         at     : aParam => {
             _$(aParam, "index").isNumber().$_();
 
-            res = applyConditions(res, void 0, true)
+            res = applyConditions(res, void 0, true);
             return res[Number(aParam)];
         },
         all    : (aFallback) => { res = applyConditions(res, void 0, true); return $$(res).isArray() ? res.length == anObject.length : aFallback; },
@@ -648,7 +664,7 @@ var nLinq = function(anObject, aK) {
         each   : aFn => {
             _$(aFn, "each function").isFunction().$_();
 
-            code.select(aFn);
+            code.select().forEach(aFn);
 
             return code;
         },
@@ -811,34 +827,32 @@ var nLinq = function(anObject, aK) {
             return code;
         },
         sort   : function() {
-            var ssort = "";
-
             res = applyConditions(res);
 
-            for(var o = 0; o < arguments.length; o++) {
-                var k = arguments[o];
-                var rev = false;
-                if (k.startsWith("-")) {
-                    rev = true;
-                    k = k.substr(1, k.length -1);
-                }
+            var readers = [], comparisons = [];
+            for (var i = 0; i < arguments.length; i++) {
+                var key = arguments[i];
+                var descending = key.startsWith("-");
+                if (descending) key = key.substr(1, key.length - 1);
 
-                if (ssort.length > 0) ssort += " || "; else ssort = "return ";
-                if (rev) {
-                    //if (k.indexOf(".") > 0 || k.indexOf("[") > 0)
-                    //    ssort += " $$(b).get(\"" + k + "\") - $$(a).get(\"" + k + "\") ";
-                    //else
-                    ssort += " ($$(a).get(\"" + k + "\") > $$(b).get(\"" + k + "\") ? -1 : ($$(a).get(\"" + k + "\") < $$(b).get(\"" + k + "\") ? 1 : 0)) ";
+                var left, right;
+                if (typeof key === "string" && plainPath.test(key)) {
+                    var index = readers.length;
+                    readers.push(fieldReader(key));
+                    left = "readers[" + index + "](a)";
+                    right = "readers[" + index + "](b)";
                 } else {
-                    //if (k.indexOf(".") > 0 || k.indexOf("[") > 0)
-                    //    ssort += " $$(a).get(\"" + k + "\") - $$(b).get(\"" + k + "\") ";
-                    //else
-                    ssort += " ($$(a).get(\"" + k + "\") > $$(b).get(\"" + k + "\") ? 1 : ($$(a).get(\"" + k + "\") < $$(b).get(\"" + k + "\") ? -1 : 0)) ";
+                    // Preserve the existing path syntax for complex keys.
+                    left = '$$(a).get("' + key + '")';
+                    right = '$$(b).get("' + key + '")';
                 }
+                var direction = descending ? -1 : 1;
+                comparisons.push("(" + left + " > " + right + " ? " + direction +
+                    " : (" + left + " < " + right + " ? " + -direction + " : 0))");
             }
 
-            res = res.sort(new Function("a", "b", ssort));
-
+            var compare = new Function("readers", "a", "b", "return " + comparisons.join(" || "));
+            res = res.sort(compare.bind(null, readers));
             return code;
         },
         assign: (aSource, aAlias, aPK, aFK, aFallback) => {
@@ -902,7 +916,7 @@ var nLinq = function(anObject, aK) {
             })
         
             var res
-            if ($$(aMap.select).isString()) res = code.tselect(new Function("elem", "index", "array", aMap.select))
+            if ($$(aMap.select).isString()) res = code.select(new Function("elem", "index", "array", aMap.select))
             if ($$(aMap.select).isMap()) res = code.select(aMap.select)
         
             if ($$(res).isUnDef() && $$(aMap.selector).isMap()) res = ($$(aMap.selector.func).isString() ? $$({}).set(aMap.selector.func, code[aMap.selector.func].apply(code, aMap.selector.args)) : res)
@@ -912,7 +926,7 @@ var nLinq = function(anObject, aK) {
         },
         // Main selector
         select : aParam => {
-            res = applyConditions(res, void 0, true)
+            res = applyConditions(res, void 0, true);
             // no parameters
             if ($$(aParam).isUnDef()) {
                 return res;
@@ -1021,7 +1035,10 @@ var nLinq = function(anObject, aK) {
             })
         
             var _res
-            if ($$(aMap.select).isString()) _res = code.tselect(newFn("elem", "index", "array", aMap.select))
+            if ($$(aMap.select).isString()) {
+                var compile = typeof newFn === "function" ? newFn : Function
+                _res = code.select(compile("elem", "index", "array", aMap.select))
+            }
             if ($$(aMap.select).isMap()) _res = code.select(aMap.select)
         
             if ($$(_res).isUnDef() && $$(aMap.selector).isMap()) _res = ($$(aMap.selector.func).isString() ? code[aMap.selector.func].apply(code, aMap.selector.args) : _res)
@@ -1045,32 +1062,32 @@ var nLinq = function(anObject, aK) {
 		},
 		// OpenAF-only, explicit per-query opt-in. Filters/projections execute once before reduction.
 		gpu: options => {
-		    if (options !== undefined && (options === null || typeof options != "object" || Array.isArray(options))) throw new TypeError("gpu options must be a map")
-		    code.__gpuOptions = options === undefined ? {} : options
+		    if (options !== undefined && (options === null || typeof options != "object" || Array.isArray(options))) throw new TypeError("gpu options must be a map");
+		    code.__gpuOptions = options === undefined ? {} : options;
 		    if (!code.__gpuWrapped) {
 		        ["sum", "average", "min", "max"].forEach(operation => {
-		            var original = code[operation]
-		            code[operation] = key => key === undefined ? code._gpuAggregate(operation) : original(key)
-		        })
-		        code.__gpuWrapped = true
+		            var original = code[operation];
+		            code[operation] = key => key === undefined ? code._gpuAggregate(operation) : original(key);
+		        });
+		        code.__gpuWrapped = true;
 		    }
-		    return code
+		    return code;
 		},
 		_gpuAggregate: operation => {
-		    var rows = code.select(), options = code.__gpuOptions
-		    var fallback = () => nLinq(rows)[operation]()
-		    if (!options || options.useGPU === false || __flags.PFOREACH.useGPU === false || /^(false|0|no|off)$/i.test(String(java.lang.System.getenv("OAF_PFOREACH_GPU")))) return fallback()
-		    var service
+		    var rows = code.select(), options = code.__gpuOptions;
+		    var fallback = () => nLinq(rows)[operation]();
+		    if (!options || options.useGPU === false || __flags.PFOREACH.useGPU === false || /^(false|0|no|off)$/i.test(String(java.lang.System.getenv("OAF_PFOREACH_GPU")))) return fallback();
+		    var service;
 		    try {
 		        if (typeof ow.loadGPU != "function") {
-		            var root = getOPackPath("GPU")
-		            if (isUnDef(root)) return fallback()
-		            loadLib(root + "/gpu.js")
+		            var root = getOPackPath("GPU");
+		            if (isUnDef(root)) return fallback();
+		            loadLib(root + "/gpu.js");
 		        }
-		        service = ow.loadGPU()
+		        service = ow.loadGPU();
 		    } catch(e) { return fallback(); }
 		    // Do not retry if a caller-supplied fallback throws.
-		    return typeof service.aggregate == "function" ? service.aggregate(rows, operation, fallback, options) : fallback()
+		    return typeof service.aggregate == "function" ? service.aggregate(rows, operation, fallback, options) : fallback();
 		}
 		
     };
@@ -1078,4 +1095,4 @@ var nLinq = function(anObject, aK) {
     return code;
 };
 
-var $from = nLinq
+var $from = nLinq;
