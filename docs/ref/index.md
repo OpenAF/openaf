@@ -47,4 +47,4 @@
 - [ow](ow/index.md)
 - [pods](pods/index.md)
 
-1913 APIs; 1924 entries from 238 source files.
+1918 APIs; 1934 entries from 238 source files.

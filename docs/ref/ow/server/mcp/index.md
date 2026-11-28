@@ -15,7 +15,7 @@ Read functions return UTF-8 text or `{ bytes, mimeType }`.
 
 Sources:
 
-- js/owrap.server.js:1932
+- js/owrap.server.js:1935
 
 <a id="api-ow-server-mcp-discoverresult-e78d43db"></a>
 
@@ -88,6 +88,20 @@ Extracts the modern per-request protocol version from a parsed JSON-RPC request'
 Sources:
 
 - js/owrap.server.js:1779
+
+<a id="api-ow-server-mcp-openworkflows-2d6c1c42"></a>
+
+## ow.server.mcp.openWorkflows
+
+### ow.server.mcp.openWorkflows(definitions, options) : Map
+
+Opens an endpoint's durable MCP Tasks and form continuation store. Definitions
+bind wire tool names to inline, managed or external callbacks. Close the returned
+runtime when the endpoint stops. Use a private state file per endpoint.
+
+Sources:
+
+- js/owrap.server.js:2150
 
 <a id="api-ow-server-mcp-requestmeta-6de509e9"></a>
 

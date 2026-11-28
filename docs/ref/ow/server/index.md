@@ -30,7 +30,7 @@ Creates an agent registry for Agent-to-Agent (A2A) messaging over MCP. Agents ca
 
 Sources:
 
-- js/owrap.server.js:2375
+- js/owrap.server.js:2883
 
 <a id="api-ow-server-authappcheck-eb0fc909"></a>
 
@@ -148,7 +148,7 @@ To provide another custom `aListImplementation` it should contain the following 
 
 Sources:
 
-- js/owrap.server.js:2727
+- js/owrap.server.js:3235
 
 <a id="api-ow-server-clusterchspeersimpl-492946a3"></a>
 
@@ -179,7 +179,7 @@ There are several implementation options:
 
 Sources:
 
-- js/owrap.server.js:3044
+- js/owrap.server.js:3552
 
 <a id="api-ow-server-daemon-dd1a6506"></a>
 
@@ -330,7 +330,7 @@ Example usage:
 
 Sources:
 
-- js/owrap.server.js:2147
+- js/owrap.server.js:2646
 
 <a id="api-ow-server-processarguments-e580913c"></a>
 

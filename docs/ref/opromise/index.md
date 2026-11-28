@@ -12,7 +12,7 @@ Returns an oPromise that will be resolved when all oPromise part of the anArray 
 
 Sources:
 
-- js/openaf.js:16542
+- js/openaf.js:16594
 
 <a id="api-opromise-catch-6bbde967"></a>
 
@@ -24,7 +24,7 @@ Adds onRejected to the current oPromise stack to execute if the previous functio
 
 Sources:
 
-- js/openaf.js:16526
+- js/openaf.js:16578
 
 <a id="api-opromise-race-e467f817"></a>
 
@@ -36,7 +36,7 @@ Returns an oPromise that will be resolved when any oPromise part of the anArray 
 
 Sources:
 
-- js/openaf.js:16603
+- js/openaf.js:16655
 
 <a id="api-opromise-then-884156c1"></a>
 
@@ -48,5 +48,5 @@ Adds onFulfilled to the current oPromise stack to execute if the previous functi
 
 Sources:
 
-- js/openaf.js:16508
+- js/openaf.js:16560
 
