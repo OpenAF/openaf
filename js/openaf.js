@@ -9571,6 +9571,12 @@ const $jsonrpc = function (aOptions) {
 		if (aOptions.debug) printErr(ansiColor("yellow,BOLD", "DEBUG: ") + ansiColor("yellow", m))
 	}
 
+	// Encode a MCP request metadata header value, using the Base64 sentinel for non-ASCII or sentinel-like values
+	const _encodeMCPHeaderValue = aValue => {
+		var _v = String(aValue)
+		if (/^[\x20-\x7E]*$/.test(_v) && !/^=\?base64\?.*\?=$/.test(_v) && _v.trim() === _v) return _v
+		return "=?base64?" + String(java.util.Base64.getEncoder().encodeToString(new java.lang.String(_v).getBytes("UTF-8"))) + "?="
+	}
 	const _pickHeaderCaseInsensitive = (headers, keyName) => {
 		if (!isMap(headers)) return __
 		var _target = String(keyName).toLowerCase()
@@ -10025,7 +10031,8 @@ const $jsonrpc = function (aOptions) {
 					if (isDef(_session.mcpSessionId) && isUnDef(_pickHeaderCaseInsensitive(_restOptions.requestHeaders, "mcp-session-id"))) {
 						_restOptions.requestHeaders["mcp-session-id"] = _session.mcpSessionId
 					}
-					if (isDef(_mcpInfo.protocolVersion) && isUnDef(_pickHeaderCaseInsensitive(_restOptions.requestHeaders, "mcp-protocol-version"))) {
+					var _autoVersionHeader = isUnDef(_pickHeaderCaseInsensitive(_restOptions.requestHeaders, "mcp-protocol-version"))
+					if (isDef(_mcpInfo.protocolVersion) && _autoVersionHeader) {
 						_restOptions.requestHeaders["mcp-protocol-version"] = _mcpInfo.protocolVersion
 					}
 					// Set defaults for each phase; _configureHTTPTimeouts applies them to the underlying client.
@@ -10048,13 +10055,19 @@ const $jsonrpc = function (aOptions) {
 					_debug("jsonrpc -> " + stringify(_req, __, ""))
 
 					if (isMap(aExecOptions.message)) _req = aExecOptions.message
-					var _requestProtocol = isMap(aParams._meta) ? aParams._meta["io.modelcontextprotocol/protocolVersion"] : __
+
+					// Set the modern (2026-07-28+) request metadata headers mirroring the sent body
+					var _reqParams = isMap(_req.params) ? _req.params : {}
+					var _requestProtocol = isMap(_reqParams._meta) ? _reqParams._meta["io.modelcontextprotocol/protocolVersion"] : __
 					if (isUnDef(_requestProtocol)) _requestProtocol = _mcpInfo.protocolVersion
 					if (isString(_requestProtocol) && _requestProtocol >= "2026-07-28" && isString(_req.method)) {
+						// The header must equal the per-request version (also on the server/discover probe)
+						if (_autoVersionHeader) _restOptions.requestHeaders["mcp-protocol-version"] = _requestProtocol
 						_restOptions.requestHeaders["Mcp-Method"] = _req.method
-						if (["tasks/get", "tasks/update", "tasks/cancel"].indexOf(_req.method) >= 0 && isString(aParams.taskId))
-							_restOptions.requestHeaders["Mcp-Name"] = aParams.taskId
-						else if (isString(aParams.name)) _restOptions.requestHeaders["Mcp-Name"] = aParams.name
+						// Mcp-Name sources: core transport (name/uri) and the tasks extension (taskId)
+						var _nameField = ({ "tools/call": "name", "prompts/get": "name", "resources/read": "uri", "tasks/get": "taskId", "tasks/update": "taskId", "tasks/cancel": "taskId" })[_req.method]
+						if (isDef(_nameField) && isDef(_reqParams[_nameField]) && !isNull(_reqParams[_nameField]))
+							_restOptions.requestHeaders["Mcp-Name"] = _encodeMCPHeaderValue(_reqParams[_nameField])
 					}
 					var _http = ow.loadObj().rest.connectionFactory()
 					try {
@@ -10281,6 +10294,8 @@ const $jsonrpc = function (aOptions) {
  * - `shared` (boolean) : Enable shared JSON-RPC connections when possible (default: false)
  * - `sse` (boolean) : When true, remote/http MCP requests expect Server-Sent Events responses carrying JSON-RPC payloads
  * - `strict` (boolean) : Enable strict MCP protocol compliance (default: true)
+ * - `cache` (boolean) : Opt-in response cache for server/discover, list and resources/read results honoring the server's `ttlMs`/`cacheScope` hints; "private" results are only reused for the same authorization context, and list_changed/resources/updated notifications invalidate them (default: false)
+ * - `cacheMax` (number) : Maximum number of cached responses when `cache` is true (default: 500)
  * - `clientInfo` (map) : Client information sent during initialization (default: {name: "OpenAF MCP Client", version: "1.0.0"})
  * - `blacklist` (array) : Optional array of MCP tool names to hide from listTools() and block in callTool()
  * - `preFn` (function) : Function called before each tool execution with (toolName, toolArguments)
@@ -10325,8 +10340,8 @@ const $jsonrpc = function (aOptions) {
  * - `url(aURL)`: Set the URL and switch to remote type
  * - `sh(aCommand)`: Set the command and switch to stdio type
  * - `initialize(clientInfo)`: Initialize the MCP connection and exchange capabilities
- * - `listTools()`: Get list of available tools from the MCP server
- * - `callTool(toolName, toolArguments, toolOptions)`: Execute a specific tool with given arguments and optional per-call options
+ * - `listTools()`: Get list of available tools from the MCP server (modern HTTP excludes tools with invalid `x-mcp-header` annotations)
+ * - `callTool(toolName, toolArguments, toolOptions)`: Execute a specific tool with given arguments and optional per-call options (modern HTTP mirrors `x-mcp-header` arguments in `Mcp-Param-{Name}` headers)
  * - `listPrompts()`: Get list of available prompts from the MCP server
  * - `getPrompt(promptName, promptArguments)`: Get a specific prompt with given arguments
  * - `toGptTools(aGptInstance, aToolNames)`: Add MCP tools to a `$gpt` instance
@@ -10344,6 +10359,7 @@ const $jsonrpc = function (aOptions) {
  * - `cancelRequest(id, reason)`: Best-effort protocol cancellation
  * - `getToolUI(name)` / `getAppResource(name)` / `hasApps()`: MCP Apps metadata and ui:// resource retrieval, without executing HTML
  * - `exec(method, params, execOptions)`: Low-level MCP/JSON-RPC; optional `onRequestId(id)` callback in execOptions
+ * - `clearCache()`: Drop every response held by the opt-in response cache
  * - `destroy()`: Stop the client and cleanup resources
  *
  * Register sampling, elicitation and roots before legacy initialize(); only configured capabilities are advertised.
@@ -10467,6 +10483,9 @@ const $mcp = function(aOptions) {
 	aOptions.preFn = _$(aOptions.preFn, "aOptions.preFn").isFunction().default(__)
 	aOptions.posFn = _$(aOptions.posFn, "aOptions.posFn").isFunction().default(__)
 	aOptions.protocolVersion = _$(aOptions.protocolVersion, "aOptions.protocolVersion").isString().default("2025-06-18")
+	// Opt-in response cache honoring the server's CacheableResult hints (ttlMs/cacheScope)
+	aOptions.cache = _$(aOptions.cache, "aOptions.cache").isBoolean().default(false)
+	aOptions.cacheMax = _$(aOptions.cacheMax, "aOptions.cacheMax").isNumber().default(500)
 	// Optional client capabilities are added by handler registration below; none are enabled by default.
 	aOptions.capabilities = _$(aOptions.capabilities, "aOptions.capabilities").isMap().default({})
 
@@ -10508,11 +10527,55 @@ const $mcp = function(aOptions) {
 
 	const _defaultCmdDir = (isDef(__flags) && isDef(__flags.JSONRPC) && isDef(__flags.JSONRPC.cmd) && isDef(__flags.JSONRPC.cmd.defaultDir)) ? __flags.JSONRPC.cmd.defaultDir : __
 	const _isToolBlacklisted = toolName => _toolBlacklist[toolName] === true
+	// Modern (2026-07-28+) Streamable HTTP tools mirror x-mcp-header annotated arguments in Mcp-Param-{Name} headers
+	const _toolSchemas = {}, _rejectedTools = {}
+	const _clearToolSchemas = () => {
+		Object.keys(_toolSchemas).forEach(k => delete _toolSchemas[k])
+		Object.keys(_rejectedTools).forEach(k => delete _rejectedTools[k])
+	}
+	const _usesParamHeaders = () => _r._era == "modern" && ["remote", "http", "sse"].indexOf(aOptions.type) >= 0
 	const _filterToolsList = toolsRes => {
 		if (isMap(toolsRes) && isArray(toolsRes.tools) && Object.keys(_toolBlacklist).length > 0) {
 			toolsRes.tools = toolsRes.tools.filter(tool => !_isToolBlacklisted(tool.name))
 		}
+
+		// Exclude (and remember) tools with invalid x-mcp-header annotations
+		if (isMap(toolsRes) && isArray(toolsRes.tools) && _usesParamHeaders()) {
+			ow.loadServer()
+			toolsRes.tools = toolsRes.tools.filter(tool => {
+				if (!isMap(tool) || !isString(tool.name)) return true
+				var _ann = ow.server.mcp.headerAnnotations(tool.inputSchema)
+				if (_ann.valid) {
+					_toolSchemas[tool.name] = tool.inputSchema
+					delete _rejectedTools[tool.name]
+					return true
+				}
+				delete _toolSchemas[tool.name]
+				_rejectedTools[tool.name] = _ann.error
+				logWarn("MCP tool '" + tool.name + "' rejected: " + _ann.error)
+				return false
+			})
+		}
 		return toolsRes
+	}
+	// Returns a tool's Mcp-Param-{Name} headers for the arguments from the inputSchema learned by listTools();
+	// refresh re-lists the tools first (used after a HeaderMismatch). Unlisted tools mirror no headers.
+	const _paramHeadersFor = (toolName, toolArguments, refresh) => {
+		if (!_usesParamHeaders()) return {}
+		if (refresh) {
+			delete _toolSchemas[toolName]
+			_cacheInvalidate("tools/list")
+			try { _r.listTools() } catch(e) { if (aOptions.debug) printErr(ansiColor("yellow", "MCP tools/list for Mcp-Param headers failed: " + e)) }
+		}
+		if (isDef(_rejectedTools[toolName])) throw new Error("MCP tool '" + toolName + "' was rejected: " + _rejectedTools[toolName])
+		return isDef(_toolSchemas[toolName]) ? ow.server.mcp.paramHeaders(_toolSchemas[toolName], toolArguments) : {}
+	}
+	// Adds headers to per-call HTTP options; caller-supplied request headers win over the mirrored ones
+	const _toolRestOptions = (restOptions, headers) => {
+		if (!isMap(headers) || Object.keys(headers).length == 0) return restOptions
+		var _o = merge({}, isMap(restOptions) ? restOptions : {})
+		_o.requestHeaders = merge(headers, isMap(_o.requestHeaders) ? _o.requestHeaders : {})
+		return _o
 	}
 
 	const _auth = {
@@ -11181,6 +11244,65 @@ const $mcp = function(aOptions) {
 		return true
 	}
 
+	// Opt-in response cache for CacheableResult methods. Entries are keyed by method, params and a fingerprint of
+	// _meta (protocol version, client capabilities and identity are request parameters too); "private" entries are
+	// also keyed by a fingerprint of the current authorization context so they're never reused across credentials.
+	// Freshness follows ttlMs from the time the request was sent.
+	const _MCP_CACHEABLE = ["server/discover", "tools/list", "prompts/list", "resources/list", "resources/templates/list", "resources/read"]
+	const _cache = {}
+	const _cacheKeyOf = (method, params, notification, execOptions) => {
+		if (!aOptions.cache || notification || _MCP_CACHEABLE.indexOf(method) < 0) return __
+		if (isMap(execOptions) && (isDef(execOptions.message) || isDef(execOptions.restOptions))) return __
+		var _p = isMap(params) ? merge({}, params) : {}
+		// MRTR retries must never be cached
+		if (isDef(_p.inputResponses) || isDef(_p.requestState)) return __
+		var _meta = isMap(_p._meta) ? _p._meta : {}
+		delete _p._meta
+		// The params part comes first so _cacheInvalidate can match on method and params prefixes
+		return method + " " + stringify(_p, __, "") + " " + sha256(stringify(sortMapKeys(_meta, true), __, ""))
+	}
+	const _cacheGet = (key, authFP) => {
+		var _t = nowNano()
+		var _keys = [key + " public", key + " private " + authFP]
+		for (var i = 0; i < _keys.length; i++) {
+			var _e = _cache[_keys[i]]
+			if (isUnDef(_e)) continue
+			if (_e.expires <= _t) {
+				delete _cache[_keys[i]]
+				continue
+			}
+			// Report the remaining lifetime, never the original one
+			var _res = clone(_e.result)
+			_res.ttlMs = Math.max(0, Math.floor((_e.expires - _t) / 1000000))
+			return _res
+		}
+		return __
+	}
+	const _cachePut = (key, authFP, result, received) => {
+		if (!isMap(result) || isDef(result.error) || (isDef(result.resultType) && result.resultType != "complete")) return
+		if (!isNumber(result.ttlMs) || !isFinite(result.ttlMs) || result.ttlMs <= 0) return
+		var _ck = key + (result.cacheScope === "public" ? " public" : " private " + authFP)
+
+		// Keep the cache bounded: drop expired entries first, then the one closest to expiring
+		var _keys = Object.keys(_cache)
+		if (isUnDef(_cache[_ck]) && _keys.length >= aOptions.cacheMax) {
+			var _t = nowNano()
+			_keys.forEach(k => { if (_cache[k].expires <= _t) delete _cache[k] })
+			_keys = Object.keys(_cache)
+			if (_keys.length >= aOptions.cacheMax) {
+				var _drop = _keys[0]
+				_keys.forEach(k => { if (_cache[k].expires < _cache[_drop].expires) _drop = k })
+				delete _cache[_drop]
+			}
+		}
+		_cache[_ck] = { result: clone(result), expires: received + Math.floor(result.ttlMs) * 1000000 }
+	}
+	const _cacheInvalidate = (method, params) => {
+		var _prefix = method + " " + (isDef(params) ? stringify(params, __, "") + " " : "")
+		Object.keys(_cache).forEach(k => { if (k.indexOf(_prefix) == 0) delete _cache[k] })
+	}
+	const _cacheClear = () => Object.keys(_cache).forEach(k => delete _cache[k])
+
 	const _execWithAuth = (method, params, notification, execOptions) => {
 		execOptions = _$(execOptions, "execOptions").isMap().default({})
 		// Modern era (2026-07-28+): every request stamps its protocol version/capabilities/identity in
@@ -11193,15 +11315,27 @@ const $mcp = function(aOptions) {
 				"io.modelcontextprotocol/clientInfo": aOptions.clientInfo
 			}, isMap(params._meta) ? params._meta : {})
 		}
+		var _cacheKey = _cacheKeyOf(method, params, notification, execOptions)
 		var _isHttp = (aOptions.type == "remote" || aOptions.type == "http" || aOptions.type == "sse")
+		var _authHeaders
 		if (_isHttp) {
-			var _authHeaders = _getAuthHeaders()
+			_authHeaders = _getAuthHeaders()
 			if (isMap(_authHeaders)) {
 				var _restOptions = _$(execOptions.restOptions, "execOptions.restOptions").isMap().default({})
 				_restOptions.requestHeaders = merge(_authHeaders, _$(_restOptions.requestHeaders, "requestHeaders").isMap().default({}))
 				execOptions.restOptions = _restOptions
 			}
 		}
+
+		// Serve a still-fresh cached response
+		var _authFP
+		if (isDef(_cacheKey)) {
+			_authFP = sha256(stringify(isMap(_authHeaders) ? _authHeaders : {}, __, ""))
+			var _hit = _cacheGet(_cacheKey, _authFP)
+			if (isDef(_hit)) return _hit
+		}
+
+		var _received = nowNano()
 		execOptions.diagnostics = {}
 		var _result = _jsonrpc.exec(method, params, notification, execOptions)
 
@@ -11216,6 +11350,7 @@ const $mcp = function(aOptions) {
 				_jsonrpc.clearSession()
 				try {
 					_r.initialize()
+					_received = nowNano()
 					_result = _jsonrpc.exec(method, params, notification, execOptions)
 				} catch(e) {
 					if (aOptions.debug) printErr(ansiColor("yellow", "MCP re-initialize after session expiry failed: " + e))
@@ -11223,6 +11358,8 @@ const $mcp = function(aOptions) {
 			}
 		}
 
+		// Store a cacheable complete response
+		if (isDef(_cacheKey)) _cachePut(_cacheKey, _authFP, _result, _received)
 		return _result
 	}
 
@@ -11489,6 +11626,19 @@ const $mcp = function(aOptions) {
 	// Responses to inbound HTTP requests and session DELETE use the same auth provider.
 	var _originalNotification = aOptions.onNotification
 	aOptions.onNotification = message => {
+		// Change notifications invalidate the related cached responses
+		if (isMap(message)) {
+			if (message.method == "notifications/tools/list_changed") {
+				_cacheInvalidate("tools/list")
+				_clearToolSchemas()
+			}
+			else if (message.method == "notifications/prompts/list_changed") _cacheInvalidate("prompts/list")
+			else if (message.method == "notifications/resources/list_changed") {
+				_cacheInvalidate("resources/list")
+				_cacheInvalidate("resources/templates/list")
+			}
+			else if (message.method == "notifications/resources/updated" && isMap(message.params) && isDef(message.params.uri)) _cacheInvalidate("resources/read", { uri: message.params.uri })
+		}
 		if (message.method == "notifications/resources/updated" && isMap(message.params) && isFunction(_subscriptions[message.params.uri])) _subscriptions[message.params.uri](message.params, message)
 		if (isFunction(_originalNotification)) _originalNotification(message)
 	}
@@ -11560,6 +11710,8 @@ const $mcp = function(aOptions) {
 		initialize: (clientInfo) => {
         	clientInfo = _$(clientInfo, "clientInfo").isMap().default({})
             clientInfo = merge(aOptions.clientInfo, clientInfo)
+			_cacheClear()
+			_clearToolSchemas()
 
 			// Modern era already negotiated: there's no handshake to repeat in this era.
 			if (_r._era == "modern") return _r
@@ -11776,8 +11928,9 @@ const $mcp = function(aOptions) {
 			var next = clone(params || {})
 			next.inputResponses = _answerInputRequests(inputRequired.inputRequests)
 			if (isDef(inputRequired.requestState)) next.requestState = inputRequired.requestState
+			var _contHeaders = method == "tools/call" && isString(next.name) ? _paramHeadersFor(next.name, next.arguments) : {}
 			if (method == "tools/call" && isFunction(aOptions.preFn)) aOptions.preFn(next.name, next.arguments)
-			var result = _execWithAuth(method, next)
+			var result = _execWithAuth(method, next, __, { restOptions: _toolRestOptions(__, _contHeaders) })
 			if (method == "tools/call" && isFunction(aOptions.posFn)) aOptions.posFn(next.name, next.arguments, result)
 			return result
 		},
@@ -11921,6 +12074,9 @@ const $mcp = function(aOptions) {
 				throw new Error("MCP tool '" + toolName + "' is blacklisted.")
 			}
 			
+			// Mirror x-mcp-header annotated arguments (modern Streamable HTTP)
+			var _headers = _paramHeadersFor(toolName, toolArguments)
+
 			// Call pre-function if provided
 			if (aOptions.preFn) {
 				aOptions.preFn(toolName, toolArguments)
@@ -11929,7 +12085,18 @@ const $mcp = function(aOptions) {
 			var _res = _execWithAuth("tools/call", {
 				name: toolName,
 				arguments: toolArguments
-			}, __, { restOptions: toolOptions })
+			}, __, { restOptions: _toolRestOptions(toolOptions, _headers) })
+
+			// On HeaderMismatch refresh the tool's inputSchema and retry once if the mirrored headers changed
+			if (_usesParamHeaders() && isMap(_res) && isMap(_res.error) && _res.error.code == -32020) {
+				var _newHeaders = _paramHeadersFor(toolName, toolArguments, true)
+				if (stringify(sortMapKeys(_newHeaders), __, "") != stringify(sortMapKeys(_headers), __, "")) {
+					_res = _execWithAuth("tools/call", {
+						name: toolName,
+						arguments: toolArguments
+					}, __, { restOptions: _toolRestOptions(toolOptions, _newHeaders) })
+				}
+			}
 			// Call post-function if provided
 			if (aOptions.posFn) {
 				aOptions.posFn(toolName, toolArguments, _res)
@@ -12164,7 +12331,18 @@ const $mcp = function(aOptions) {
             }
             _releaseCallback()
 			Object.keys(_subscriptions).forEach(k => delete _subscriptions[k])
+			_cacheClear()
 			_jsonrpc.destroy()
+		},
+		/**
+		 * <odoc>
+		 * <key>$mcp.clearCache() : Map</key>
+		 * Drops every response held by the opt-in response cache (aOptions.cache). Returns the client.
+		 * </odoc>
+		 */
+		clearCache: () => {
+			_cacheClear()
+			return _r
 		}
 	}
 	return _r

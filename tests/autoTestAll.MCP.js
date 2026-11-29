@@ -429,6 +429,359 @@
         });
     };
 
+    // Calls replyJSONRPC directly with a synthetic HTTP request (header names as the HTTP server lowercases them)
+    var replyRPC = function(fns, body, header, opts) {
+        var r = ow.server.httpd.replyJSONRPC(__, { method: "POST", uri: "/mcp", header: header || {}, files: { postData: stringify(body, __, "") } }, fns, function() {}, function() {}, merge({ modern: true }, opts || {}))
+        return { status: r.status, body: jsonParse(r.data) }
+    }
+    var modernMeta = { "io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {} }
+
+    exports.testMCPModernServerValidatesRequestHeaders = function() {
+        ow.loadServer()
+        var fns = {
+            "tools/call": params => ({ content: [{ type: "text", text: "ok:" + params.name }], isError: false }),
+            "tools/list": () => ({ tools: [] })
+        }
+        var call = name => ({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: name, arguments: {}, _meta: modernMeta } })
+        var good = { "mcp-protocol-version": "2026-07-28", "mcp-method": "tools/call", "mcp-name": "ping" }
+
+        // Valid headers
+        var res = replyRPC(fns, call("ping"), good)
+        ow.test.assert(res.status, 200, "Matching request headers should be accepted.")
+        ow.test.assert(res.body.result.content[0].text, "ok:ping", "Matching request headers should reach the method.")
+        res = replyRPC(fns, call("ping"), { "MCP-PROTOCOL-VERSION": "2026-07-28", "Mcp-Method": "tools/call", "MCP-NAME": "ping" })
+        ow.test.assert(res.status, 200, "Header names should be matched case-insensitively.")
+        res = replyRPC(fns, { jsonrpc: "2.0", id: 2, method: "tools/list", params: { _meta: modernMeta } }, { "mcp-protocol-version": "2026-07-28", "mcp-method": "tools/list" })
+        ow.test.assert(res.status, 200, "Mcp-Name should only be required for tools/call, prompts/get and resources/read.")
+
+        // Missing or mismatched headers
+        var expectMismatch = (header, label) => {
+            var r = replyRPC(fns, call("ping"), header)
+            ow.test.assert(r.status, 400, label + " should be rejected with HTTP 400.")
+            ow.test.assert(r.body.error.code, -32020, label + " should use the HeaderMismatch -32020 error code.")
+            ow.test.assert(r.body.id, 1, label + " should keep the request id.")
+            return r
+        }
+        expectMismatch(merge(good, { "mcp-method": __ }), "A missing Mcp-Method header")
+        expectMismatch({ "mcp-protocol-version": "2026-07-28", "mcp-name": "ping" }, "An absent Mcp-Method header")
+        expectMismatch({ "mcp-protocol-version": "2026-07-28", "mcp-method": "tools/call" }, "An absent Mcp-Name header")
+        expectMismatch({ "mcp-method": "tools/call", "mcp-name": "ping" }, "An absent MCP-Protocol-Version header")
+        expectMismatch(merge(good, { "mcp-protocol-version": "2025-06-18" }), "A mismatched MCP-Protocol-Version header")
+        expectMismatch(merge(good, { "mcp-method": "Tools/Call" }), "A differently-cased Mcp-Method value")
+        var r = expectMismatch(merge(good, { "mcp-name": "pong" }), "A mismatched Mcp-Name header")
+        ow.test.assert(r.body.error.message.indexOf("Mcp-Name") >= 0, true, "HeaderMismatch should name the mismatched header.")
+
+        // Base64 sentinel encoding
+        var encoded = ow.server.mcp.encodeHeaderValue("café ☕")
+        ow.test.assert(encoded.indexOf("=?base64?") == 0, true, "Non-ASCII names should use the Base64 sentinel.")
+        ow.test.assert(ow.server.mcp.decodeHeaderValue(encoded), "café ☕", "Base64 sentinel should round-trip UTF-8.")
+        ow.test.assert(ow.server.mcp.encodeHeaderValue("=?base64?abc?="), "=?base64?" + String(java.util.Base64.getEncoder().encodeToString(new java.lang.String("=?base64?abc?=").getBytes("UTF-8"))) + "?=", "Sentinel-like ASCII values should be encoded too.")
+        ow.test.assert(ow.server.mcp.encodeHeaderValue("ping"), "ping", "Plain ASCII values should stay unencoded.")
+        res = replyRPC(fns, call("café ☕"), merge(good, { "mcp-name": encoded }))
+        ow.test.assert(res.status, 200, "A Base64-encoded Mcp-Name should be decoded before comparison.")
+
+        // Tasks extension: Mcp-Name carries params.taskId
+        fns["tasks/get"] = params => ({ taskId: params.taskId, status: "working" })
+        var taskGet = { jsonrpc: "2.0", id: 4, method: "tasks/get", params: { taskId: "t-1", _meta: modernMeta } }
+        res = replyRPC(fns, taskGet, { "mcp-protocol-version": "2026-07-28", "mcp-method": "tasks/get", "mcp-name": "t-1" })
+        ow.test.assert(res.status, 200, "tasks/get with Mcp-Name equal to params.taskId should be accepted.")
+        res = replyRPC(fns, taskGet, { "mcp-protocol-version": "2026-07-28", "mcp-method": "tasks/get", "mcp-name": "t-2" })
+        ow.test.assert([res.status, res.body.error.code], [400, -32020], "tasks/get with a mismatched Mcp-Name should be rejected.")
+
+        // replyMCP applies the same validation
+        var mcpRes = ow.server.httpd.replyMCP(__, { method: "POST", uri: "/mcp", header: merge(good, { "mcp-name": "pong" }), files: { postData: stringify(call("ping"), __, "") } }, fns, function() {}, function() {}, { modern: true })
+        ow.test.assert([mcpRes.status, jsonParse(mcpRes.data).error.code], [400, -32020], "replyMCP should reject a mismatched Mcp-Name.")
+
+        // Legacy era is not affected
+        res = replyRPC(fns, { jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "ping", arguments: {} } }, {})
+        ow.test.assert(res.status, 200, "Legacy-era requests should not require the modern request headers.")
+        res = replyRPC(fns, call("ping"), {}, { modern: false })
+        ow.test.assert(res.status, 200, "Servers that did not opt into the modern era should not validate the headers.")
+    }
+
+    exports.testMCPModernCacheHints = function() {
+        ow.loadServer()
+
+        // server/discover hints
+        var d = ow.server.mcp.discoverResult({ serverInfo: { name: "x" } })
+        ow.test.assert([d.ttlMs, d.cacheScope], [0, "private"], "server/discover should default to ttlMs 0 and private scope.")
+        d = ow.server.mcp.discoverResult({}, { ttlMs: 60000, cacheScope: "public" })
+        ow.test.assert([d.ttlMs, d.cacheScope], [60000, "public"], "server/discover should carry the configured caching hints.")
+        d = ow.server.mcp.discoverResult({}, { ttlMs: -5, cacheScope: "shared" })
+        ow.test.assert([d.ttlMs, d.cacheScope], [0, "private"], "Invalid caching hints should normalize to 0/private.")
+        ow.test.assert(ow.server.mcp.normalizeCacheHints("1500.7", "public").ttlMs, 1500, "ttlMs should be an integer.")
+
+        // Configured hints on HTTP results
+        var fns = {
+            "resources/read": params => params.uri == "ask:me" ? { resultType: "input_required", inputRequests: {} } : { contents: [{ uri: params.uri, text: "x" }] },
+            "tools/call": () => ({ content: [], isError: false }),
+            "tools/list": () => ({ tools: [] })
+        }
+        var opts = { ttlMs: 30000, cacheScope: "public" }
+        var read = uri => replyRPC(fns, { jsonrpc: "2.0", id: 1, method: "resources/read", params: { uri: uri, _meta: modernMeta } }, { "mcp-protocol-version": "2026-07-28", "mcp-method": "resources/read", "mcp-name": uri }, opts)
+        var res = read("data:item")
+        ow.test.assert(res.status, 200, "resources/read with matching headers should succeed.")
+        ow.test.assert([res.body.result.ttlMs, res.body.result.cacheScope], [30000, "public"], "resources/read should carry the configured caching hints.")
+        res = read("ask:me")
+        ow.test.assert(isUnDef(res.body.result.ttlMs) && isUnDef(res.body.result.cacheScope), true, "input_required results should carry no caching hints.")
+        res = replyRPC(fns, { jsonrpc: "2.0", id: 2, method: "tools/list", params: { _meta: modernMeta } }, { "mcp-protocol-version": "2026-07-28", "mcp-method": "tools/list" }, opts)
+        ow.test.assert([res.body.result.ttlMs, res.body.result.cacheScope], [30000, "public"], "tools/list should carry the configured caching hints.")
+        res = replyRPC(fns, { jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "t", arguments: {}, _meta: modernMeta } }, { "mcp-protocol-version": "2026-07-28", "mcp-method": "tools/call", "mcp-name": "t" }, opts)
+        ow.test.assert(isUnDef(res.body.result.ttlMs), true, "tools/call results should not be cacheable.")
+    }
+
+    // Modern-only HTTP MCP fixture with caching hints, counting requests per method and capturing headers
+    var withCacheableMCPServer = function(replyOpts, testFn) {
+        ow.loadServer()
+        var port = findRandomOpenPort()
+        var hs = ow.server.httpd.start(port, "127.0.0.1")
+        var description = { serverInfo: { name: "Cacheable MCP", version: "1.0.0" }, capabilities: { tools: {}, resources: {} } }
+        var hits = {}, requests = [], tools = [{ name: "ping", inputSchema: { type: "object", properties: {} } }]
+        var count = (method, fn) => params => {
+            hits[method] = (hits[method] || 0) + 1
+            return fn(params)
+        }
+        var rpcFns = {
+            "server/discover": count("server/discover", () => ow.server.mcp.discoverResult(description, replyOpts)),
+            "tools/list": count("tools/list", () => ({ tools: tools })),
+            "tools/call": count("tools/call", params => ({ content: [{ type: "text", text: "called:" + params.name }], isError: false })),
+            "resources/read": count("resources/read", params => ({ contents: [{ uri: params.uri, text: "v" + hits["resources/read"] }] }))
+        }
+        ow.server.httpd.route(hs, {
+            "/mcp": req => {
+                requests.push(req)
+                return ow.server.httpd.replyJSONRPC(hs, req, rpcFns, function() {}, function() {}, merge({ modern: true, serverInfo: description.serverInfo }, replyOpts))
+            }
+        })
+        try {
+            testFn({ url: "http://127.0.0.1:" + port + "/mcp", hits: hits, requests: requests, tools: tools })
+        } finally {
+            ow.server.httpd.stop(hs)
+        }
+    }
+
+    exports.testMCPClientSendsSpecRequestHeaders = function() {
+        withCacheableMCPServer({}, function(ctx) {
+            var client = $mcp({ type: "remote", strict: false, url: ctx.url, protocolVersion: "auto" })
+            try {
+                client.initialize()
+                ow.test.assert(client.getClientInfo().era, "modern", "The server/discover probe should pass strict header validation.")
+                ow.test.assert(ctx.requests[0].header["mcp-protocol-version"], "2026-07-28", "The probe should send the per-request protocol version header.")
+                ow.test.assert(ctx.requests[0].header["mcp-method"], "server/discover", "The probe should send Mcp-Method.")
+
+                var lastOf = method => ctx.requests.filter(req => req.header["mcp-method"] == method).pop()
+                ow.test.assert(client.callTool("café ☕", {}).content[0].text, "called:café ☕", "A non-ASCII tool name should pass strict header validation.")
+                ow.test.assert(lastOf("tools/call").header["mcp-name"], ow.server.mcp.encodeHeaderValue("café ☕"), "A non-ASCII Mcp-Name should use the Base64 sentinel.")
+                ow.test.assert(client.callTool("=?base64?abc?=", {}).content[0].text, "called:=?base64?abc?=", "A sentinel-like tool name should round-trip.")
+                ow.test.assert(client.readResource("data:item").contents[0].uri, "data:item", "resources/read should pass strict header validation.")
+                ow.test.assert(lastOf("resources/read").header["mcp-name"], "data:item", "resources/read should send params.uri as Mcp-Name.")
+            } finally {
+                client.destroy()
+            }
+        })
+    }
+
+    exports.testMCPClientOptInCache = function() {
+        withCacheableMCPServer({ ttlMs: 60000, cacheScope: "private" }, function(ctx) {
+            // Default: no cache
+            var plain = $mcp({ type: "remote", strict: false, url: ctx.url, protocolVersion: "auto" })
+            try {
+                plain.initialize()
+                plain.listTools()
+                plain.listTools()
+                ow.test.assert(ctx.hits["tools/list"], 2, "Without cache:true every list call should reach the server.")
+            } finally {
+                plain.destroy()
+            }
+
+            // Opt-in cache
+            var opts = { type: "remote", strict: false, url: ctx.url, protocolVersion: "auto", cache: true, auth: { type: "bearer", token: "a" } }
+            var client = $mcp(opts)
+            try {
+                client.initialize()
+                ctx.hits["tools/list"] = 0
+                var first = client.listTools()
+                var second = client.listTools()
+                ow.test.assert(ctx.hits["tools/list"], 1, "A fresh cached tools/list should not reach the server.")
+                ow.test.assert(second.tools[0].name, "ping", "A cached tools/list should return the same tools.")
+                ow.test.assert(second.ttlMs > 0 && second.ttlMs <= first.ttlMs, true, "A cached response should report its remaining lifetime.")
+
+                // Notifications invalidate the related entries
+                opts.onNotification({ jsonrpc: "2.0", method: "notifications/tools/list_changed" })
+                client.listTools()
+                ow.test.assert(ctx.hits["tools/list"], 2, "tools/list_changed should invalidate the cached tools/list.")
+                ow.test.assert(client.readResource("data:item").contents[0].text, "v1", "First resources/read should reach the server.")
+                ow.test.assert(client.readResource("data:item").contents[0].text, "v1", "Second resources/read should come from the cache.")
+                opts.onNotification({ jsonrpc: "2.0", method: "notifications/resources/updated", params: { uri: "data:item" } })
+                ow.test.assert(client.readResource("data:item").contents[0].text, "v2", "resources/updated should invalidate the cached resource.")
+
+                // Private entries are not reused across authorization contexts
+                opts.auth.token = "b"
+                client.listTools()
+                ow.test.assert(ctx.hits["tools/list"], 3, "A private cached response should not be reused for another credential.")
+
+                // Different request _meta (e.g. client capabilities) must not reuse an entry
+                var before = ctx.hits["tools/list"]
+                client.listTools()
+                ow.test.assert(ctx.hits["tools/list"], before, "An identical request should come from the cache.")
+                client.onElicitationRequest(() => ({ action: "decline" }))
+                client.listTools()
+                ow.test.assert(ctx.hits["tools/list"], before + 1, "A request with different client capabilities should not reuse a cached response.")
+
+                // Explicit clear
+                var cleared = ctx.hits["tools/list"]
+                client.clearCache()
+                client.listTools()
+                ow.test.assert(ctx.hits["tools/list"], cleared + 1, "clearCache() should drop cached responses.")
+
+                // Non-cacheable methods
+                client.callTool("ping", {})
+                client.callTool("ping", {})
+                ow.test.assert(ctx.hits["tools/call"], 2, "tools/call should never be cached.")
+            } finally {
+                client.destroy()
+            }
+        })
+
+        // ttlMs 0 is never cached
+        withCacheableMCPServer({}, function(ctx) {
+            var client = $mcp({ type: "remote", strict: false, url: ctx.url, protocolVersion: "auto", cache: true })
+            try {
+                client.initialize()
+                client.listTools()
+                client.listTools()
+                ow.test.assert(ctx.hits["tools/list"], 2, "A ttlMs 0 response should never be cached.")
+            } finally {
+                client.destroy()
+            }
+        })
+    }
+
+    var sqlTool = (header, extra) => ({
+        name: "execute_sql",
+        inputSchema: {
+            type: "object",
+            properties: merge({
+                region: { type: "string", "x-mcp-header": header },
+                query : { type: "string" }
+            }, extra || {})
+        }
+    })
+
+    exports.testMCPHeaderAnnotations = function() {
+        ow.loadServer()
+        var m = ow.server.mcp
+
+        // Valid annotations, including nested ones reached through properties
+        var ann = m.headerAnnotations({ type: "object", properties: {
+            region: { type: "string", "x-mcp-header": "Region" },
+            opts  : { type: "object", properties: { limit: { type: "integer", "x-mcp-header": "Limit" }, dry: { type: "boolean", "x-mcp-header": "Dry-Run" } } }
+        } })
+        ow.test.assert(ann.valid, true, "Annotations reached through properties should be valid.")
+        ow.test.assert(ann.params.map(p => p.header + "=" + p.path.join(".")), ["Region=region", "Limit=opts.limit", "Dry-Run=opts.dry"], "Annotations should map headers to argument paths.")
+        ow.test.assert(m.headerAnnotations({ type: "object", properties: { q: { type: "string" } } }).params.length, 0, "Schemas without annotations should have none.")
+        ow.test.assert(m.headerAnnotations(__).valid, true, "A missing inputSchema has no annotations.")
+
+        // Invalid annotations
+        var invalid = (schema, label) => ow.test.assert(m.headerAnnotations(schema).valid, false, label)
+        invalid({ type: "object", properties: { list: { type: "array", items: { type: "string", "x-mcp-header": "Item" } } } }, "Annotations under items should be invalid.")
+        invalid({ type: "object", properties: { v: { anyOf: [{ type: "string", "x-mcp-header": "V" }] } } }, "Annotations under anyOf should be invalid.")
+        invalid({ type: "object", properties: { v: { type: "string", "x-mcp-header": "Bad Name" } } }, "Non-token header names should be invalid.")
+        invalid({ type: "object", properties: { v: { type: "string", "x-mcp-header": "" } } }, "Empty header names should be invalid.")
+        invalid({ type: "object", properties: { a: { type: "string", "x-mcp-header": "Region" }, b: { type: "string", "x-mcp-header": "region" } } }, "Case-insensitive duplicates should be invalid.")
+        invalid({ type: "object", properties: { n: { type: "number", "x-mcp-header": "N" } } }, "Number-typed properties should be invalid.")
+        invalid({ type: "object", properties: { o: { type: "object", "x-mcp-header": "O" } } }, "Object-typed properties should be invalid.")
+
+        // Value encoding (spec examples)
+        var schema = { type: "object", properties: {
+            region: { type: "string", "x-mcp-header": "Region" }, greeting: { type: "string", "x-mcp-header": "Greeting" },
+            text: { type: "string", "x-mcp-header": "Text" }, val: { type: "string", "x-mcp-header": "Val" },
+            count: { type: "integer", "x-mcp-header": "Count" }, dry: { type: "boolean", "x-mcp-header": "Dry" }, gone: { type: "string", "x-mcp-header": "Gone" }
+        } }
+        var h = m.paramHeaders(schema, { region: "us-west1", greeting: "Hello, 世界", text: " padded ", val: "=?base64?literal?=", count: -7, dry: false, gone: null })
+        ow.test.assert(h["Mcp-Param-Region"], "us-west1", "Plain ASCII values should be sent as-is.")
+        ow.test.assert(h["Mcp-Param-Greeting"], "=?base64?SGVsbG8sIOS4lueVjA==?=", "Non-ASCII values should be Base64 encoded.")
+        ow.test.assert(h["Mcp-Param-Text"], "=?base64?IHBhZGRlZCA=?=", "Values with surrounding whitespace should be Base64 encoded.")
+        ow.test.assert(h["Mcp-Param-Val"], "=?base64?PT9iYXNlNjQ/bGl0ZXJhbD89?=", "Sentinel-like values should be Base64 encoded.")
+        ow.test.assert(m.paramHeaders(schema, { text: "line1\nline2" })["Mcp-Param-Text"], "=?base64?bGluZTEKbGluZTI=?=", "Values with control characters should be Base64 encoded.")
+        ow.test.assert([h["Mcp-Param-Count"], h["Mcp-Param-Dry"]], ["-7", "false"], "Integers and booleans should be serialized as decimal and true/false.")
+        ow.test.assert(Object.keys(h).indexOf("Mcp-Param-Gone"), -1, "Null arguments should omit the header.")
+    }
+
+    exports.testMCPServerValidatesParamHeaders = function() {
+        ow.loadServer()
+        var fns = {
+            "tools/list": () => ({ tools: [sqlTool("Region", { limit: { type: "integer", "x-mcp-header": "Limit" } })] }),
+            "tools/call": params => ({ content: [{ type: "text", text: "ok" }], isError: false })
+        }
+        var call = args => ({ jsonrpc: "2.0", id: 9, method: "tools/call", params: { name: "execute_sql", arguments: args, _meta: modernMeta } })
+        var base = { "mcp-protocol-version": "2026-07-28", "mcp-method": "tools/call", "mcp-name": "execute_sql" }
+        var expect = (args, header, status, label, opts) => {
+            var r = replyRPC(fns, call(args), merge(base, header), opts)
+            ow.test.assert(r.status, status, label)
+            if (status == 400) ow.test.assert(r.body.error.code, -32020, label + " (HeaderMismatch)")
+            return r
+        }
+
+        expect({ region: "us-west1", query: "q" }, { "mcp-param-region": "us-west1" }, 200, "Matching Mcp-Param headers should be accepted.")
+        expect({ region: "us-west1", query: "q" }, {}, 400, "A missing Mcp-Param header for a present argument should be rejected.")
+        expect({ region: "us-west1", query: "q" }, { "mcp-param-region": "eu-west1" }, 400, "A mismatched Mcp-Param header should be rejected.")
+        expect({ query: "q" }, { "mcp-param-region": "us-west1" }, 400, "A Mcp-Param header without a body value should be rejected.")
+        expect({ query: "q" }, {}, 200, "An absent argument needs no Mcp-Param header.")
+        expect({ region: "us-west1", limit: 42 }, { "mcp-param-region": "us-west1", "mcp-param-limit": "42.0" }, 200, "Integer headers should be compared numerically.")
+        expect({ region: "us-west1", limit: 42 }, { "mcp-param-region": "us-west1", "mcp-param-limit": "43" }, 400, "A different integer should be rejected.")
+        expect({ region: "Hello, 世界" }, { "mcp-param-region": "=?base64?SGVsbG8sIOS4lueVjA==?=" }, 200, "Base64-encoded Mcp-Param values should be decoded.")
+        expect({ region: "x" }, { "mcp-param-region": "x\u0001" }, 400, "Mcp-Param values with invalid characters should be rejected.")
+        expect({ region: "us-west1" }, { "mcp-param-region": "us-west1", "mcp-param-unknown": "z" }, 200, "Unrecognized Mcp-Param headers should be ignored.")
+        expect({ region: "us-west1" }, { "mcp-param-zone": "us-west1" }, 200, "Explicit opts.tools should override tools/list.", { tools: [sqlTool("Zone")] })
+    }
+
+    exports.testMCPClientMirrorsParamHeaders = function() {
+        withCacheableMCPServer({}, function(ctx) {
+            ctx.tools.length = 0
+            ctx.tools.push(sqlTool("Region"), { name: "bad", inputSchema: { type: "object", properties: { a: { type: "number", "x-mcp-header": "A" } } } })
+            var client = $mcp({ type: "remote", strict: false, url: ctx.url, protocolVersion: "auto" })
+            try {
+                client.initialize()
+                var lastCall = () => ctx.requests.filter(req => req.header["mcp-method"] == "tools/call").pop()
+
+                // Tools with invalid annotations are rejected
+                ow.test.assert(client.listTools().tools.map(t => t.name), ["execute_sql"], "Tools with invalid x-mcp-header annotations should be excluded from listTools().")
+                var rejected = false
+                try { client.callTool("bad", { a: 1 }) } catch(e) { rejected = String(e).indexOf("rejected") >= 0 }
+                ow.test.assert(rejected, true, "Calling a rejected tool should fail.")
+
+                // Annotated arguments are mirrored and accepted by a strict server
+                var res = client.callTool("execute_sql", { region: "us-west1", query: "SELECT 1" })
+                ow.test.assert(res.content[0].text, "called:execute_sql", "A mirrored Mcp-Param header should pass strict validation.")
+                ow.test.assert(lastCall().header["mcp-param-region"], "us-west1", "The annotated argument should be sent as Mcp-Param-Region.")
+                ow.test.assert(isUnDef(lastCall().header["mcp-param-query"]), true, "Non-annotated arguments should not be mirrored.")
+
+                // A tool called before listing gets a HeaderMismatch, a schema refresh and one retry
+                var fresh = $mcp({ type: "remote", strict: false, url: ctx.url, protocolVersion: "auto" })
+                try {
+                    fresh.initialize()
+                    var before = ctx.hits["tools/call"] || 0
+                    ow.test.assert(fresh.callTool("execute_sql", { region: "ap-south1", query: "q" }).content[0].text, "called:execute_sql", "An unlisted annotated tool should succeed after one retry.")
+                    ow.test.assert(lastCall().header["mcp-param-region"], "ap-south1", "The retry should mirror the learned annotation.")
+                    ow.test.assert(ctx.hits["tools/call"], before + 1, "The unlisted tool should run only once.")
+                } finally {
+                    fresh.destroy()
+                }
+
+                // A changed schema triggers a HeaderMismatch, a schema refresh and one retry
+                ctx.tools[0] = sqlTool("Zone")
+                var calls = ctx.hits["tools/call"]
+                res = client.callTool("execute_sql", { region: "eu-west1", query: "SELECT 1" })
+                ow.test.assert(res.content[0].text, "called:execute_sql", "The client should retry after refreshing the tool schema.")
+                ow.test.assert(lastCall().header["mcp-param-zone"], "eu-west1", "The retry should use the refreshed annotation.")
+                ow.test.assert(ctx.hits["tools/call"], calls + 1, "The tool should run only once.")
+            } finally {
+                client.destroy()
+            }
+        })
+    }
+
     exports.testOJobTplDescRendersAllToolMetadataStrings = function() {
         var tf = "ojob_mcp_tpldesc_" + genUUID() + ".yaml";
 

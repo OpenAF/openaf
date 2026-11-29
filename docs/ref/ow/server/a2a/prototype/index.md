@@ -14,7 +14,7 @@ Throws an error if the agent is not found.
 
 Sources:
 
-- js/owrap.server.js:2989
+- js/owrap.server.js:3239
 
 <a id="api-ow-server-a2a-prototype-listagents-cf633105"></a>
 
@@ -28,7 +28,7 @@ Optionally filter agents using aFilterFn(agentMeta) which should return true to 
 
 Sources:
 
-- js/owrap.server.js:2972
+- js/owrap.server.js:3222
 
 <a id="api-ow-server-a2a-prototype-registeragent-6cc62f46"></a>
 
@@ -63,7 +63,7 @@ Registers an agent with the A2A registry.
 
 Sources:
 
-- js/owrap.server.js:2897
+- js/owrap.server.js:3147
 
 <a id="api-ow-server-a2a-prototype-send-7dff6c27"></a>
 
@@ -82,7 +82,7 @@ Returns MCP-style response: `{ content: [{ type: "text", text: "..." }], isError
 
 Sources:
 
-- js/owrap.server.js:3006
+- js/owrap.server.js:3256
 
 <a id="api-ow-server-a2a-prototype-unregisteragent-36256e3f"></a>
 
@@ -94,5 +94,5 @@ Removes an agent from the registry by ID.
 
 Sources:
 
-- js/owrap.server.js:2960
+- js/owrap.server.js:3210
 

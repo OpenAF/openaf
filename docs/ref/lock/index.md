@@ -16,7 +16,7 @@ $lock(aLockName).destroy()
 
 Sources:
 
-- js/openaf.js:17426
+- js/openaf.js:17604
 
 <a id="api-lock-islocked-a3fa052b"></a>
 
@@ -32,7 +32,7 @@ $lock(aLockName).isLocked()
 
 Sources:
 
-- js/openaf.js:17413
+- js/openaf.js:17591
 
 <a id="api-lock-lock-10a25e42"></a>
 
@@ -48,7 +48,7 @@ $lock(aLockName).lock()
 
 Sources:
 
-- js/openaf.js:17387
+- js/openaf.js:17565
 
 <a id="api-lock-trylock-03a2f2c2"></a>
 
@@ -65,7 +65,7 @@ $lock(aLockName).tryLock(() => { ... })
 
 Sources:
 
-- js/openaf.js:17443
+- js/openaf.js:17621
 
 <a id="api-lock-unlock-a38ce8ca"></a>
 
@@ -81,5 +81,5 @@ $lock(aLockName).unlock()
 
 Sources:
 
-- js/openaf.js:17400
+- js/openaf.js:17578
 

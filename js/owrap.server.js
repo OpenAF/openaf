@@ -1752,6 +1752,253 @@ OpenWrap.server.prototype.mcp = {
         invalidParams                  : -32602
     },
 
+    // Methods whose complete results carry CacheableResult hints (ttlMs/cacheScope) in the modern era
+    cacheableMethods: ["server/discover", "tools/list", "prompts/list", "resources/list", "resources/templates/list", "resources/read"],
+
+    /**
+     * <odoc>
+     * <key>ow.server.mcp.headerValue(aHeaders, aName) : String</key>
+     * Returns the value of the HTTP header aName from the aHeaders map using a case-insensitive name lookup
+     * (HTTP header names are case-insensitive), or __ if not present.
+     * </odoc>
+     */
+    headerValue: function(aHeaders, aName) {
+        if (!isMap(aHeaders) || !isString(aName)) return __
+        var _name = aName.toLowerCase()
+        var _key = Object.keys(aHeaders).filter(k => String(k).toLowerCase() === _name)[0]
+        return isDef(_key) && isDef(aHeaders[_key]) && !isNull(aHeaders[_key]) ? String(aHeaders[_key]) : __
+    },
+
+    /**
+     * <odoc>
+     * <key>ow.server.mcp.encodeHeaderValue(aValue) : String</key>
+     * Encodes aValue for a MCP request metadata header (e.g. Mcp-Name). Values that are not plain printable ASCII,
+     * or that already look like the Base64 sentinel, are encoded as `=?base64?{UTF-8 Base64}?=`; other values are
+     * returned unchanged.
+     * </odoc>
+     */
+    encodeHeaderValue: function(aValue) {
+        var _v = String(aValue)
+        if (/^[\x20-\x7E]*$/.test(_v) && !/^=\?base64\?.*\?=$/.test(_v) && _v.trim() === _v) return _v
+        return "=?base64?" + String(java.util.Base64.getEncoder().encodeToString(new java.lang.String(_v).getBytes("UTF-8"))) + "?="
+    },
+
+    /**
+     * <odoc>
+     * <key>ow.server.mcp.decodeHeaderValue(aValue) : String</key>
+     * Decodes a MCP request metadata header value: a `=?base64?{UTF-8 Base64}?=` sentinel is decoded, any other
+     * value is returned unchanged. Returns __ if aValue is undefined or the sentinel isn't valid Base64.
+     * </odoc>
+     */
+    decodeHeaderValue: function(aValue) {
+        if (isUnDef(aValue) || isNull(aValue)) return __
+        var _v = String(aValue)
+        var _m = _v.match(/^=\?base64\?(.*)\?=$/)
+        if (!_m) return _v
+        try {
+            return String(new java.lang.String(java.util.Base64.getDecoder().decode(_m[1]), "UTF-8"))
+        } catch(e) {
+            return __
+        }
+    },
+
+    /**
+     * <odoc>
+     * <key>ow.server.mcp.nameSourceOf(reqObj) : String</key>
+     * Returns the request body value that the Mcp-Name header must mirror: params.name for tools/call and
+     * prompts/get, params.uri for resources/read, params.taskId for tasks/get, tasks/update and tasks/cancel
+     * (tasks extension), or __ for any other method.
+     * </odoc>
+     */
+    nameSourceOf: function(reqObj) {
+        if (!isMap(reqObj) || !isMap(reqObj.params)) return __
+        // Core transport sources plus the tasks extension's taskId routing header
+        var _field = ({ "tools/call": "name", "prompts/get": "name", "resources/read": "uri", "tasks/get": "taskId", "tasks/update": "taskId", "tasks/cancel": "taskId" })[reqObj.method]
+        if (isUnDef(_field) || isUnDef(reqObj.params[_field]) || isNull(reqObj.params[_field])) return __
+        return String(reqObj.params[_field])
+    },
+
+    /**
+     * <odoc>
+     * <key>ow.server.mcp.headerMismatchError(anId, aMessage) : Map</key>
+     * Builds a JSON-RPC HeaderMismatch (-32020) error response.
+     * </odoc>
+     */
+    headerMismatchError: function(anId, aMessage) {
+        return { jsonrpc: "2.0", id: isDef(anId) ? anId : null, error: { code: this.errorCodes.headerMismatch, message: aMessage } }
+    },
+
+    /**
+     * <odoc>
+     * <key>ow.server.mcp.headerAnnotations(anInputSchema) : Map</key>
+     * Collects the `x-mcp-header` annotations of a tool's inputSchema (2026-07-28 Streamable HTTP custom headers).
+     * Returns { valid, error, params } where params is an array of { header, path, type }: header is the
+     * `Mcp-Param-{header}` name portion, path the chain of property names inside the tool arguments and type the
+     * property's JSON type. An annotation is invalid (valid false, error says why) unless it is reached only
+     * through `properties` keywords, is a non-empty HTTP token (RFC 9110 tchar), is case-insensitively unique and
+     * annotates a property of type "string", "integer" or "boolean".
+     * </odoc>
+     */
+    headerAnnotations: function(anInputSchema) {
+        var _params = [], _seen = {}, _error
+
+        // Walk the schema; only pure "properties" chains may carry an annotation
+        var _walk = (node, path, pure) => {
+            if (isDef(_error)) return
+            if (isArray(node)) return node.forEach(n => _walk(n, path, false))
+            if (!isMap(node)) return
+            if (Object.prototype.hasOwnProperty.call(node, "x-mcp-header")) {
+                var _h = node["x-mcp-header"]
+                if (!pure || path.length == 0) return _error = "x-mcp-header is only allowed on properties reached through 'properties' (at '" + path.join(".") + "')"
+                if (!isString(_h) || !/^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/.test(_h)) return _error = "invalid x-mcp-header value '" + _h + "' for '" + path.join(".") + "'"
+                if (isDef(_seen[_h.toLowerCase()])) return _error = "duplicate x-mcp-header value '" + _h + "'"
+                if (["string", "integer", "boolean"].indexOf(node.type) < 0) return _error = "x-mcp-header '" + _h + "' must annotate a string, integer or boolean property"
+                _seen[_h.toLowerCase()] = true
+                _params.push({ header: _h, path: path, type: node.type })
+            }
+            Object.keys(node).forEach(k => {
+                if (k == "x-mcp-header") return
+                if (k == "properties" && isMap(node.properties)) {
+                    Object.keys(node.properties).forEach(p => _walk(node.properties[p], path.concat([p]), pure))
+                } else {
+                    _walk(node[k], path, false)
+                }
+            })
+        }
+        _walk(anInputSchema, [], true)
+
+        if (isDef(_error)) return { valid: false, error: _error, params: [] }
+        return { valid: true, error: __, params: _params }
+    },
+
+    /**
+     * <odoc>
+     * <key>ow.server.mcp.paramValueOf(anArguments, aPath) : Object</key>
+     * Returns the tool argument value at aPath (array of property names) or __ if absent or null.
+     * </odoc>
+     */
+    paramValueOf: function(anArguments, aPath) {
+        var _v = anArguments
+        for (var i = 0; i < aPath.length; i++) {
+            if (!isMap(_v) || !Object.prototype.hasOwnProperty.call(_v, aPath[i])) return __
+            _v = _v[aPath[i]]
+        }
+        return (isUnDef(_v) || isNull(_v)) ? __ : _v
+    },
+
+    /**
+     * <odoc>
+     * <key>ow.server.mcp.paramHeaders(anInputSchema, anArguments) : Map</key>
+     * Returns the `Mcp-Param-{Name}` request headers a client must send for a tools/call with anArguments given
+     * the tool's anInputSchema (strings as-is, integers in decimal, booleans as "true"/"false", Base64 sentinel
+     * encoded when needed). Absent or null arguments produce no header. Returns {} for invalid annotations.
+     * </odoc>
+     */
+    paramHeaders: function(anInputSchema, anArguments) {
+        var _ann = this.headerAnnotations(anInputSchema), _res = {}
+        if (!_ann.valid) return _res
+        _ann.params.forEach(p => {
+            var _v = this.paramValueOf(anArguments, p.path)
+            if (isDef(_v)) _res["Mcp-Param-" + p.header] = this.encodeHeaderValue(isBoolean(_v) ? (_v ? "true" : "false") : String(_v))
+        })
+        return _res
+    },
+
+    /**
+     * <odoc>
+     * <key>ow.server.mcp.validateHeaders(aHeaders, reqObj, aVersion, aTools) : Map</key>
+     * Validates the 2026-07-28 Streamable HTTP request metadata headers of a modern-era request against its body:
+     * MCP-Protocol-Version must equal aVersion (the params._meta protocol version), Mcp-Method must equal the
+     * JSON-RPC method and, for the methods listed in `ow.server.mcp.nameSourceOf`, Mcp-Name (Base64 sentinel
+     * decoded) must equal the corresponding params.name/params.uri/params.taskId. Header values are compared
+     * case-sensitively. For tools/call, when aTools (an array of tool definitions, or a function returning one)
+     * is given, every `x-mcp-header` annotated argument present in the body must be mirrored by its
+     * `Mcp-Param-{Name}` header and every such header must match its argument (integers compared numerically).
+     * Returns a HeaderMismatch (-32020) error response map, to be sent with HTTP 400, or __ if the headers are valid.
+     * </odoc>
+     */
+    validateHeaders: function(aHeaders, reqObj, aVersion, aTools) {
+        var _id = isMap(reqObj) ? reqObj.id : __
+        var _checks = [
+            { header: "MCP-Protocol-Version", body: aVersion, decode: false },
+            { header: "Mcp-Method", body: isMap(reqObj) ? reqObj.method : __, decode: false }
+        ]
+        var _name = this.nameSourceOf(reqObj)
+        if (isDef(_name)) _checks.push({ header: "Mcp-Name", body: _name, decode: true })
+
+        // Check each required header is present and mirrors the body
+        for (var i = 0; i < _checks.length; i++) {
+            var _c = _checks[i]
+            var _raw = this.headerValue(aHeaders, _c.header)
+            if (isUnDef(_raw)) return this.headerMismatchError(_id, "Missing required header: " + _c.header)
+            var _hv = _c.decode ? this.decodeHeaderValue(_raw) : _raw
+            if (_hv !== String(_c.body)) return this.headerMismatchError(_id, "Header mismatch: " + _c.header + " header value '" + _raw + "' does not match body value '" + _c.body + "'")
+        }
+
+        // Check the custom headers declared by the called tool's x-mcp-header annotations
+        if (reqObj.method == "tools/call" && isDef(aTools) && isMap(reqObj.params)) {
+            var _tools = isFunction(aTools) ? aTools() : aTools
+            var _tool = isArray(_tools) ? _tools.filter(t => isMap(t) && t.name === reqObj.params.name)[0] : __
+            if (isMap(_tool)) {
+                var _ann = this.headerAnnotations(_tool.inputSchema)
+                if (_ann.valid) {
+                    for (var j = 0; j < _ann.params.length; j++) {
+                        var _p = _ann.params[j], _hname = "Mcp-Param-" + _p.header
+                        var _bv = this.paramValueOf(reqObj.params.arguments, _p.path)
+                        var _hraw = this.headerValue(aHeaders, _hname)
+                        if (isUnDef(_hraw) && isUnDef(_bv)) continue
+                        if (isUnDef(_hraw)) return this.headerMismatchError(_id, "Missing required header: " + _hname)
+                        if (isUnDef(_bv)) return this.headerMismatchError(_id, "Header mismatch: " + _hname + " header value '" + _hraw + "' has no corresponding body value")
+                        if (!/^[\x20-\x7E\t]*$/.test(_hraw)) return this.headerMismatchError(_id, "Invalid characters in header: " + _hname)
+                        var _hdec = this.decodeHeaderValue(_hraw)
+                        var _ok = isDef(_hdec) && (_p.type == "integer"
+                            ? (_hdec.trim().length > 0 && isNumber(_bv) && Number(_hdec) === _bv)
+                            : _hdec === (isBoolean(_bv) ? (_bv ? "true" : "false") : String(_bv)))
+                        if (!_ok) return this.headerMismatchError(_id, "Header mismatch: " + _hname + " header value '" + _hraw + "' does not match body value '" + _bv + "'")
+                    }
+                }
+            }
+        }
+        return __
+    },
+
+    /**
+     * <odoc>
+     * <key>ow.server.mcp.toolsOf(mapOfFunctions, opts) : Function</key>
+     * Returns a function listing the server's tool definitions for `Mcp-Param-{Name}` validation: opts.tools (an
+     * array or a function returning one) when given, otherwise the tools returned by mapOfFunctions["tools/list"]
+     * (following nextCursor), or __ when neither is available.
+     * </odoc>
+     */
+    toolsOf: function(mapOfFunctions, opts) {
+        if (isMap(opts) && isDef(opts.tools)) return isFunction(opts.tools) ? opts.tools : () => opts.tools
+        if (!isMap(mapOfFunctions) || !isFunction(mapOfFunctions["tools/list"])) return __
+        return () => {
+            var _all = [], _cursor, _pages = 0
+            do {
+                var _res = mapOfFunctions["tools/list"](isDef(_cursor) ? { cursor: _cursor } : {})
+                if (!isMap(_res) || !isArray(_res.tools)) break
+                _all = _all.concat(_res.tools)
+                _cursor = _res.nextCursor
+                _pages++
+            } while (isDef(_cursor) && _pages < 100)
+            return _all
+        }
+    },
+
+    /**
+     * <odoc>
+     * <key>ow.server.mcp.normalizeCacheHints(aTTL, aScope) : Map</key>
+     * Returns valid CacheableResult hints { ttlMs, cacheScope }: ttlMs is an integer >= 0 (default 0) and cacheScope
+     * is "public" or "private" (default "private").
+     * </odoc>
+     */
+    normalizeCacheHints: function(aTTL, aScope) {
+        var _ttl = Number(aTTL)
+        _ttl = (isNumber(_ttl) && isFinite(_ttl) && _ttl > 0) ? Math.floor(_ttl) : 0
+        return { ttlMs: _ttl, cacheScope: (aScope === "public" || aScope === "private") ? aScope : "private" }
+    },
+
     /**
      * <odoc>
      * <key>ow.server.mcp.isModern(aVersion) : boolean</key>
@@ -1853,9 +2100,11 @@ OpenWrap.server.prototype.mcp = {
      * <key>ow.server.mcp.wrapResult(aBody, anEra, opts) : Map</key>
      * Wraps a MCP result body per the negotiated era. Legacy eras ("legacy-initialize"/"legacy-stateless") return
      * aBody unchanged -- zero behavior change for existing callers. The "modern" era merges in the required
-     * resultType ("complete"), and, when opts.isList is true, CacheableResult fields (ttlMs, cacheScope) with
-     * sensible defaults (opts.ttlMs default 0, opts.cacheScope default "private"). When opts.serverInfo is given,
-     * it is advertised (SHOULD, per spec) as result._meta["io.modelcontextprotocol/serverInfo"].
+     * resultType ("complete"), and, when opts.isList is true (any cacheable method, see
+     * `ow.server.mcp.cacheableMethods`) and the result is complete, CacheableResult fields (ttlMs, cacheScope)
+     * normalized by `ow.server.mcp.normalizeCacheHints` (opts.ttlMs default 0, opts.cacheScope default "private").
+     * Interim (e.g. input_required) results carry no caching hints. When opts.serverInfo is given, it is advertised
+     * (SHOULD, per spec) as result._meta["io.modelcontextprotocol/serverInfo"].
      * </odoc>
      */
     wrapResult: function(aBody, anEra, opts) {
@@ -1863,11 +2112,8 @@ OpenWrap.server.prototype.mcp = {
         opts = isMap(opts) ? opts : {}
         // Keep nested protocol payloads opaque when adding top-level result fields.
         var _res = Object.assign({ resultType: "complete" }, aBody)
-        if (opts.isList === true) {
-            _res = Object.assign({
-                ttlMs     : isNumber(opts.ttlMs) ? opts.ttlMs : 0,
-                cacheScope: isString(opts.cacheScope) ? opts.cacheScope : "private"
-            }, _res)
+        if (opts.isList === true && _res.resultType == "complete") {
+            _res = Object.assign(this.normalizeCacheHints(opts.ttlMs, opts.cacheScope), _res)
         }
         if (isMap(opts.serverInfo)) {
             _res._meta = merge({ "io.modelcontextprotocol/serverInfo": opts.serverInfo }, isMap(_res._meta) ? _res._meta : {})
@@ -1877,19 +2123,21 @@ OpenWrap.server.prototype.mcp = {
 
     /**
      * <odoc>
-     * <key>ow.server.mcp.discoverResult(initData) : Map</key>
+     * <key>ow.server.mcp.discoverResult(initData, opts) : Map</key>
      * Builds the mandatory server/discover response (modern era) advertising this server's supported protocol
-     * versions, capabilities and identity.
+     * versions, capabilities and identity, plus the required caching hints from the optional opts map
+     * ({ ttlMs, cacheScope }, normalized by `ow.server.mcp.normalizeCacheHints`; default 0 and "private").
      * </odoc>
      */
-    discoverResult: function(initData) {
+    discoverResult: function(initData, opts) {
         initData = isMap(initData) ? initData : {}
-        return {
+        opts = isMap(opts) ? opts : {}
+        return Object.assign({
             resultType      : "complete",
             protocolVersions: this.versions.supported,
             capabilities    : initData.capabilities || {},
             serverInfo      : initData.serverInfo || {}
-        }
+        }, this.normalizeCacheHints(opts.ttlMs, opts.cacheScope))
     }
 }
 
@@ -2654,8 +2902,10 @@ OpenWrap.server.prototype.mcp.openWorkflows = function(definitions, options) {
  * `opts`.rawToolResults (default false) preserves MCP content/structuredContent/isError envelopes returned by tools.
  * `opts` is an optional map: { modern: false } (default). When modern is true this also serves the 2026-07-28
  * stateless/per-request MCP protocol era (per-request _meta protocol version, server/discover, resultType,
- * ttlMs/cacheScope on list results, UnsupportedProtocolVersionError) side-by-side with the legacy
+ * ttlMs/cacheScope on cacheable results, UnsupportedProtocolVersionError) side-by-side with the legacy
  * initialize-handshake era used above, for any request that carries a modern _meta protocol version.
+ * `opts`.ttlMs (default 0) and `opts`.cacheScope (default "private") set the caching hints advertised on
+ * server/discover, list and resources/read results in the modern era.
  * When modern is false (the default) behavior is 100% unchanged from previous releases.
  *
  * Example usage:
@@ -2776,7 +3026,7 @@ OpenWrap.server.prototype.mcpStdio = function(initData, fnsMeta, fns, lgF, opts)
         }
         // Wraps a result per the negotiated era (no-op for legacy eras) and, for the modern era, advertises this
         // server's identity on every result per the spec's per-response protocol fields.
-        var _wrap = (aBody, isList) => ow.server.mcp.wrapResult(aBody, _era, { isList: isList === true, serverInfo: initData.serverInfo })
+        var _wrap = (aBody, isList) => ow.server.mcp.wrapResult(aBody, _era, { isList: isList === true, serverInfo: initData.serverInfo, ttlMs: opts.ttlMs, cacheScope: opts.cacheScope })
 
         var _methods = merge({
             // Only agree to a requested version this server supports (and that uses the initialize handshake);
@@ -2851,10 +3101,10 @@ OpenWrap.server.prototype.mcpStdio = function(initData, fnsMeta, fns, lgF, opts)
                 return global.__a2a__.send(params.id, params.message, params.options || {}, params.context || {})
             }*/
         }, opts.modern ? {
-            "server/discover": () => ow.server.mcp.discoverResult(isDef(opts.workflows) ? opts.workflows.describe(initData) : initData)
+            "server/discover": () => ow.server.mcp.discoverResult(isDef(opts.workflows) ? opts.workflows.describe(initData) : initData, { ttlMs: opts.ttlMs, cacheScope: opts.cacheScope })
         } : {})
         if (isDef(opts.skillCatalog)) Object.keys(opts.skillCatalog.methods).forEach(method => {
-            _methods[method] = params => _wrap(opts.skillCatalog.methods[method](params))
+            _methods[method] = params => _wrap(opts.skillCatalog.methods[method](params), ow.server.mcp.cacheableMethods.indexOf(method) >= 0)
         })
         if (opts.modern && isDef(opts.workflows)) {
             var selected = _pline.method
@@ -2862,7 +3112,7 @@ OpenWrap.server.prototype.mcpStdio = function(initData, fnsMeta, fns, lgF, opts)
             opts.workflows.bind(_methods, _pline, opts.workflowOwner)
             if (isFunction(_methods[selected]) && _methods[selected] !== original) {
                 var workflow = _methods[selected]
-                _methods[selected] = params => _wrap(workflow(params))
+                _methods[selected] = params => _wrap(workflow(params), ow.server.mcp.cacheableMethods.indexOf(selected) >= 0)
             }
         }
         var _res = ow.server.jsonRPC(_pline, _methods)
@@ -5135,9 +5385,13 @@ OpenWrap.server.prototype.httpd = {
      * requests carrying a modern (2026-07-28+) per-`request` _meta protocol version are validated against
      * `ow.server.mcp.versions.supported` (replying with an UnsupportedProtocolVersionError otherwise), results are
      * wrapped with the required resultType (plus ttlMs/cacheScope for methods listed in `opts`.listMethods, default
-     * ["tools/list","prompts/list","resources/list","resources/templates/list"]), and the negotiated version is
-     * echoed back via the MCP-Protocol-Version response header. Legacy requests (the default, and everything when
-     * modern is false/omitted) are handled exactly as before -- zero behavior change.
+     * `ow.server.mcp.cacheableMethods`, using `opts`.ttlMs (default 0) and `opts`.cacheScope (default "private")),
+     * the MCP-Protocol-Version, Mcp-Method and Mcp-Name request headers must mirror the body (otherwise HTTP 400 with
+     * a HeaderMismatch -32020 error, see `ow.server.mcp.validateHeaders`; tools/call `Mcp-Param-{Name}` headers are
+     * checked against the `x-mcp-header` annotations of `opts`.tools, an array of tool definitions or a function
+     * returning one, defaulting to the result of mapOfFunctions["tools/list"]), and the negotiated version is echoed
+     * back via the MCP-Protocol-Version response header. Legacy requests (the default, and everything when modern is
+     * false/omitted) are handled exactly as before -- zero behavior change.
      * ]]>
      * </odoc>
      */
@@ -5146,8 +5400,10 @@ OpenWrap.server.prototype.httpd = {
 		debugFn = _$(debugFn, "debugFn").isFunction().default(() => {})
 		opts = _$(opts, "opts").isMap().default({})
 		opts.modern = _$(opts.modern, "opts.modern").isBoolean().default(false)
-		opts.listMethods = _$(opts.listMethods, "opts.listMethods").isArray().default(["tools/list", "prompts/list", "resources/list", "resources/templates/list"])
+		opts.listMethods = _$(opts.listMethods, "opts.listMethods").isArray().default(ow.server.mcp.cacheableMethods)
 		opts.serverInfo = _$(opts.serverInfo, "opts.serverInfo").isMap().default(__)
+		opts.ttlMs = _$(opts.ttlMs, "opts.ttlMs").isNumber().default(0)
+		opts.cacheScope = _$(opts.cacheScope, "opts.cacheScope").isString().default("private")
 
         try {
             if (request.method !== "POST") {
@@ -5205,6 +5461,12 @@ OpenWrap.server.prototype.httpd = {
                     logFn("Invalid JSON-RPC request: " + request.method + " " + request.uri + " - Missing required client capabilities")
                     return ow.server.httpd.reply(ow.server.mcp.invalidParamsError(reqObj.id, "Missing required params._meta[\"io.modelcontextprotocol/clientCapabilities\"]"), 400, "application/json", {})
                 }
+                // Request metadata headers must mirror the body (Streamable HTTP, 2026-07-28)
+                var _hdrError = ow.server.mcp.validateHeaders(request.header, reqObj, _reqVersion, ow.server.mcp.toolsOf(mapOfFunctions, opts))
+                if (isDef(_hdrError)) {
+                    logFn("Invalid JSON-RPC request: " + request.method + " " + request.uri + " - " + _hdrError.error.message)
+                    return ow.server.httpd.reply(_hdrError, 400, "application/json", {})
+                }
                 _respHeaders["MCP-Protocol-Version"] = _reqVersion
             }
             if (opts.modern && isDef(opts.workflows)) opts.workflows.bind(mapOfFunctions, reqObj, opts.workflowOwner)
@@ -5231,7 +5493,7 @@ OpenWrap.server.prototype.httpd = {
             }
             try {
                 var result = isArray(reqObj.params) ? fn.apply(null, reqObj.params) : fn(reqObj.params)
-                result = ow.server.mcp.wrapResult(result, _era, { isList: opts.listMethods.indexOf(reqObj.method) >= 0, serverInfo: opts.serverInfo })
+                result = ow.server.mcp.wrapResult(result, _era, { isList: opts.listMethods.indexOf(reqObj.method) >= 0, serverInfo: opts.serverInfo, ttlMs: opts.ttlMs, cacheScope: opts.cacheScope })
                 debugFn("JSON-RPC request result: " + stringify(result));
                 return ow.server.httpd.reply({
                     jsonrpc: "2.0",
@@ -5280,9 +5542,10 @@ OpenWrap.server.prototype.httpd = {
      *  })
      * ```
      *
-     * `opts` is an optional map: { modern: false, listMethods: [...] } -- see `ow.server.httpd.replyJSONRPC` for the
-     * meaning of both; the same opt-in 2026-07-28 modern-era handling (version validation, resultType/ttlMs/
-     * cacheScope wrapping, MCP-Protocol-Version response header) applies here, with legacy behavior (default)
+     * `opts` is an optional map: { modern: false, listMethods: [...], ttlMs: 0, cacheScope: "private", tools: __ } -- see
+     * `ow.server.httpd.replyJSONRPC` for their meaning; the same opt-in 2026-07-28 modern-era handling (version and
+     * request header validation, resultType/ttlMs/cacheScope wrapping, MCP-Protocol-Version response header)
+     * applies here, with legacy behavior (default)
      * left fully unchanged.
      * ]]>
      * </odoc>
@@ -5292,8 +5555,10 @@ OpenWrap.server.prototype.httpd = {
 		debugFn = _$(debugFn, "debugFn").isFunction().default(function() {})
 		opts = _$(opts, "opts").isMap().default({})
 		opts.modern = _$(opts.modern, "opts.modern").isBoolean().default(false)
-		opts.listMethods = _$(opts.listMethods, "opts.listMethods").isArray().default(["tools/list", "prompts/list", "resources/list", "resources/templates/list"])
+		opts.listMethods = _$(opts.listMethods, "opts.listMethods").isArray().default(ow.server.mcp.cacheableMethods)
 		opts.serverInfo = _$(opts.serverInfo, "opts.serverInfo").isMap().default(__)
+		opts.ttlMs = _$(opts.ttlMs, "opts.ttlMs").isNumber().default(0)
+		opts.cacheScope = _$(opts.cacheScope, "opts.cacheScope").isString().default("private")
         try {
 			debugFn("Processing MCP request: " + stringify(request))
             if (request.method !== "POST") {
@@ -5351,6 +5616,12 @@ OpenWrap.server.prototype.httpd = {
 					logFn("Invalid MCP request: " + request.method + " " + request.uri + " - Missing required client capabilities")
                     return ow.server.httpd.reply(ow.server.mcp.invalidParamsError(reqObj.id, "Missing required params._meta[\"io.modelcontextprotocol/clientCapabilities\"]"), 400, "application/json", {})
                 }
+                // Request metadata headers must mirror the body (Streamable HTTP, 2026-07-28)
+                var _hdrError = ow.server.mcp.validateHeaders(request.header, reqObj, _reqVersion, ow.server.mcp.toolsOf(mapOfFunctions, opts))
+                if (isDef(_hdrError)) {
+                    logFn("Invalid MCP request: " + request.method + " " + request.uri + " - " + _hdrError.error.message)
+                    return ow.server.httpd.reply(_hdrError, 400, "application/json", {})
+                }
                 _respHeaders["MCP-Protocol-Version"] = _reqVersion
             }
             var isNotification = isUnDef(reqObj.id) || isNull(reqObj.id)
@@ -5366,7 +5637,7 @@ OpenWrap.server.prototype.httpd = {
             }
             try {
                 var result = isArray(reqObj.params) ? fn.apply(null, reqObj.params) : fn(reqObj.params)
-                result = ow.server.mcp.wrapResult(result, _era, { isList: opts.listMethods.indexOf(reqObj.method) >= 0, serverInfo: opts.serverInfo })
+                result = ow.server.mcp.wrapResult(result, _era, { isList: opts.listMethods.indexOf(reqObj.method) >= 0, serverInfo: opts.serverInfo, ttlMs: opts.ttlMs, cacheScope: opts.cacheScope })
 				debugFn("MCP request result: " + stringify(result))
                 if (isNotification) return ow.server.httpd.reply("", 204, "text/plain", _respHeaders)
                 return ow.server.httpd.reply({

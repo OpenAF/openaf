@@ -36,11 +36,21 @@ arguments or resource data; do not publish them indiscriminately.
 | `getToolUI(name)` | Returns a copy of `_meta.ui` or undefined when absent. |
 | `getAppResource(name)` | Resolves a tool's `_meta.ui.resourceUri` through `resources/read`; requires a `ui://` URI. Returns the full resource envelope. |
 | `hasApps()` | Discovers whether any visible tool has UI resource metadata. This is discovery, not a claim that a browser host exists. |
+| `clearCache()` | Drops every response held by the opt-in response cache. |
 
 Resource methods require the advertised `resources` capability. Server errors and
 `input_required` results remain observable rather than becoming empty lists.
-Discovery is not cached by this client: a new list call refreshes it. Applications
-that cache results should invalidate their own cache on the appropriate event.
+By default discovery is not cached: a new list call refreshes it. With
+`cache:true` the client reuses complete `server/discover`, list (per page) and
+`resources/read` results while their `ttlMs` is fresh, reporting the remaining
+lifetime in `ttlMs`. `ttlMs` 0 or absent is never cached. `"private"` results are
+reused only for the same authorization context (a fingerprint of the current
+auth headers); `"public"` ones for any. MRTR retries (`inputResponses`/
+`requestState`), per-call HTTP options and errors are never cached.
+`notifications/tools/list_changed`, `prompts/list_changed`,
+`resources/list_changed` and `resources/updated` invalidate the related entries;
+`initialize()`, session-expiry recovery and `destroy()` clear the cache. There is
+no background refetch. `cacheMax` (default 500) bounds the number of entries.
 
 ## Transports, protocol versions and lifecycle
 
@@ -50,7 +60,20 @@ An explicit `protocolVersion:"2026-07-28"` probes that era and fails if unsuppor
 Legacy negotiation recognizes 2024-11-05, 2025-03-26, 2025-06-18 and 2025-11-25;
 unrecognized negotiated versions fail explicitly. Modern calls carry per-request
 version, client capabilities and identity. HTTP sends the negotiated protocol
-header, plus `Mcp-Method`/`Mcp-Name` for modern calls. Modern `input_required`
+header, plus `Mcp-Method` for modern calls and `Mcp-Name` for `tools/call`/
+`prompts/get` (`params.name`), `resources/read` (`params.uri`) and the tasks
+extension's `tasks/get`/`tasks/update`/`tasks/cancel` (`params.taskId`). Non-ASCII or
+sentinel-like names use the `=?base64?…?=` encoding. On the modern era the
+`MCP-Protocol-Version` header always matches the per-request `_meta` version,
+including on the `server/discover` probe. Modern HTTP `callTool()` and
+`continueRequest("tools/call", …)` also mirror every argument whose input schema
+property declares `x-mcp-header` into a `Mcp-Param-{Name}` header (strings as-is,
+integers in decimal, booleans as `true`/`false`; absent or null arguments are
+omitted). The client learns schemas from `listTools()`; tools with invalid
+annotations are excluded from it with a warning and calling them fails. A tool
+called before being listed carries no `Mcp-Param` headers: if the server answers
+HeaderMismatch (the tool did not run), the client re-lists the tools and retries
+once when the mirrored headers changed. Modern `input_required`
 results remain visible through `isInputRequired(result)` until the caller explicitly
 continues them. Do not indiscriminately retry a tool with side effects.
 
