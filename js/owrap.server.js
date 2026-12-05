@@ -4647,30 +4647,7 @@ OpenWrap.server.prototype.httpd = {
       } finally { stop(attempt); if (pending === attempt) pending = __; }
     }
     var exchange = function(params) {
-      params = merge(aOptions.extraParams || {}, params)
-      params.client_id = aOptions.clientId
-      if (isDef(aOptions.clientSecret) && ["none", "client_secret_basic"].indexOf(aOptions.tokenEndpointAuthMethod) < 0) params.client_secret = aOptions.clientSecret;
-      ["scope", "resource", "audience"].forEach(function(k) { if (isDef(aOptions[k])) params[k] = aOptions[k]; })
-      var connection = ow.loadObj().rest.connectionFactory(), response, code
-      try {
-        connection.setThrowExceptions(false)
-        var timeout = positive(aOptions.tokenTimeoutMs, "tokenTimeoutMs", 60000)
-        connection.client = connection.client.newBuilder().followRedirects(false).followSslRedirects(false)
-          .callTimeout(timeout, java.util.concurrent.TimeUnit.MILLISECONDS).build()
-        var tokenHeaders = {}
-        if (aOptions.tokenEndpointAuthMethod == "client_secret_basic") {
-          var enc = function(v) { return String(java.net.URLEncoder.encode(String(v), "UTF-8")) }
-          tokenHeaders.Authorization = "Basic " + af.fromBytes2String(af.toBase64Bytes(af.fromString2Bytes(enc(aOptions.clientId) + ":" + enc(aOptions.clientSecret))))
-        }
-        response = $rest({ httpClient: connection, requestHeaders: tokenHeaders, urlEncode: true, timeout: timeout,
-          readTimeout: timeout, callTimeout: timeout }).post(aOptions.tokenURL, params)
-        code = connection.responseCode()
-      } catch(e) { throw new Error("OAuth token request failed; check connectivity and provider configuration"); }
-      finally { try { connection.close(); } catch(ignoreClose) {} }
-      if (code < 200 || code >= 300 || !isMap(response) || !isString(response.access_token) || !response.access_token.length) {
-        throw oauthError("OAuth token request failed; provider did not return an access token", isMap(response) ? response.error : __)
-      }
-      return response
+      return ow.server.oauth.__exchange(aOptions, aOptions.tokenURL, params, true)
     }
     var authenticate = function(fp, retrying) {
       if (isString(token) && expiresAt > now() + _$(aOptions.refreshWindowMs).isNumber().default(30000)) {
@@ -4740,9 +4717,13 @@ OpenWrap.server.prototype.httpd = {
 	 * ]]>
 	 * </odoc>
 	 */
-	start: function(aPort, aHost, keyStorePath, password, errorFunction, aWebSockets, aTimeout, aImpl) {
-		if (isNumber(aPort) && isDef(this.__servers[aPort])) return this.__servers[aPort]
+	start: function(aPort, aHost, keyStorePath, password, errorFunction, aWebSockets, aTimeout, aImpl, tlsProfile) {
+		if (isNumber(aPort) && isDef(this.__servers[aPort])) {
+			if (isDef(tlsProfile)) throw new Error("OAuth TLS profile requires a dedicated listener")
+			return this.__servers[aPort]
+		}
 		aImpl = _$(aImpl).isString().default(__flags.HTTPD_DEFAULT_IMPL)
+		if (isDef(tlsProfile) && (aImpl !== "java" || !isMap(tlsProfile))) throw new Error("OAuth TLS profile requires the Java listener")
 
 		plugin("HTTPServer");
 		
@@ -4788,7 +4769,7 @@ OpenWrap.server.prototype.httpd = {
 			if (isDef(aWebSockets) && isMap(aWebSockets)) 
 				throw "WebSockets are not supported in the Java HTTPd implementation."
 			else
-				hs = new HTTPd(aPort, aHost, keyStorePath, password, errorFunction, __, aTimeout, aImpl);
+				hs = new HTTPd(aPort, aHost, keyStorePath, password, errorFunction, __, aTimeout, aImpl, tlsProfile);
 
 			break
 		}
@@ -6332,7 +6313,7 @@ OpenWrap.server.prototype.httpd.oauthResourceServer = function(options) {
     "discoveredEndpointOrigins scopesSupported requiredScopes algorithms clockSkew jwtProfile scopeClaim claimAllowlist " +
     "accessTokenClaim accessTokenValue allowLoopbackHTTP timeoutMs maxResponseBytes maxTokenBytes jwksCacheTTL " +
     "maxJwksKeys refreshCooldownMs introspectionCacheTTL introspectionCacheMax maxIntrospectionRequests " +
-    "introspectionAuthMethod clientId clientIdEnv clientSecretEnv clientSecretSec").split(" ")
+    "introspectionAuthMethod clientId clientIdEnv clientSecretEnv clientSecretSec senderConstraint").split(" ")
   Object.keys(options).forEach(name => { if (allowed.indexOf(name) < 0) fail("unknown setting") })
   var value = (name, fallback) => own(options, name) ? options[name] : fallback
   var string = v => isString(v) && v.length > 0 && v.length <= 2048 && !/[\x00-\x1f\x7f]/.test(v)
@@ -6594,6 +6575,18 @@ OpenWrap.server.prototype.httpd.oauthResourceServer = function(options) {
     } finally { lock.unlock() }
   }
 
+  // Keep the validated token binding internal until the request proof succeeds.
+  var constraint = value("senderConstraint", __), proofPolicy, acceptsMtls = false
+  if (isDef(constraint)) {
+    if (!isMap(constraint) || ["required", "optional"].indexOf(constraint.mode) < 0 ||
+        !list(constraint.methods, method => ["dpop", "mtls"].indexOf(method) >= 0) || constraint.methods.length === 0) fail("senderConstraint")
+    acceptsMtls = constraint.methods.indexOf("mtls") >= 0
+    if (constraint.methods.indexOf("dpop") >= 0) {
+      proofPolicy = ow.server.oauth.__proofVerifier(Object.assign({}, constraint, { methods: ["dpop"] }), resource, loopback)
+    }
+  }
+  var confirmation = Symbol("OAuth confirmation")
+
   // Validate time and identity for both modes before creating an authenticated context.
   var contextMarker = Symbol("OAuth resource context")
   var contextSeal = {}
@@ -6603,10 +6596,19 @@ OpenWrap.server.prototype.httpd.oauthResourceServer = function(options) {
     var time = now(), leeway = jwtMode ? skew * 1000 : 0
     var audiences = isString(claims.aud) ? [claims.aud] : claims.aud
     if ((!own(claims, "iss") && jwtMode || own(claims, "iss") && claims.iss !== issuer) ||
-        !string(claims.sub) || !list(audiences, string) || audiences.indexOf(audience) < 0 || own(claims, "cnf") ||
+        !string(claims.sub) || !list(audiences, string) || audiences.indexOf(audience) < 0 ||
         !numericDate(claims.exp) || claims.exp * 1000 + leeway <= time ||
         (own(claims, "nbf") && (!numericDate(claims.nbf) || claims.nbf * 1000 - leeway > time)) ||
         (own(claims, "iat") && (!numericDate(claims.iat) || claims.iat * 1000 - leeway > time))) return
+    var binding
+    if (own(claims, "cnf")) {
+      if (!isMap(claims.cnf) || Object.keys(claims.cnf).length !== 1) return
+      var method = own(claims.cnf, "jkt") && isDef(proofPolicy) ? "dpop" :
+        own(claims.cnf, "x5t#S256") && acceptsMtls ? "mtls" : __
+      var digest = claims.cnf[method === "dpop" ? "jkt" : "x5t#S256"]
+      if (isUnDef(method) || !isString(digest) || !/^[\w-]{43}$/.test(digest)) return
+      binding = { type: method, thumbprint: digest }
+    }
     var scopes
     try { scopes = scopeList(own(claims, scopeClaim) ? claims[scopeClaim] : [], "token scopes") }
     catch (e) { return }
@@ -6620,7 +6622,7 @@ OpenWrap.server.prototype.httpd.oauthResourceServer = function(options) {
     var result = { authenticated: true, method: "oauth2", issuer: issuer, subject: claims.sub,
       principal: "oauth2:" + sha256(JSON.stringify([issuer, claims.sub])), audience: Object.freeze(audiences.slice()),
       scopes: Object.freeze(scopes), expiresAt: claims.exp * 1000, claims: Object.freeze(extra) }
-    Object.defineProperty(result, contextMarker, { value: contextSeal })
+    Object.defineProperty(result, confirmation, { value: binding })
     return Object.freeze(result)
   }
   var jwt = token => {
@@ -6715,7 +6717,9 @@ OpenWrap.server.prototype.httpd.oauthResourceServer = function(options) {
       var response = fetch(url, form.build(), basic)
       if (response.status !== 200 || !isBoolean(response.body.active)) throw unavailable
       if (!response.body.active || (own(response.body, "token_type") &&
-          (!isString(response.body.token_type) || response.body.token_type.toLowerCase() !== "bearer"))) return
+          (!isString(response.body.token_type) ||
+            (response.body.token_type.toLowerCase() !== "bearer" &&
+              !(isDef(proofPolicy) && response.body.token_type.toLowerCase() === "dpop" && own(response.body, "cnf")))))) return
       result = identity(response.body)
     } catch (e) {
       count("introspectionFailures")
@@ -6751,19 +6755,37 @@ OpenWrap.server.prototype.httpd.oauthResourceServer = function(options) {
     if (names.length !== 1) return reject("invalid_request")
     var header = headers[names[0]]
     var validHeader = isString(header) && header.length <= tokenLimit + 64 && !/[\x00-\x1f\x7f]/.test(header)
-    var token = validHeader ? /^Bearer +([A-Za-z0-9._~+\/-]+=*)$/i.exec(header) : null
+    var token = validHeader ? /^(Bearer|DPoP) +([A-Za-z0-9._~+\/-]+=*)$/i.exec(header) : null
     if (token === null) {
       // A well-formed credential for another scheme is equivalent to a missing bearer credential.
       var scheme = validHeader && /^([A-Za-z][A-Za-z0-9+.-]*) [^,]+$/.exec(header)
       return reject(scheme && scheme[1].toLowerCase() !== "bearer" ? "missing" : "invalid_request")
     }
-    if (token[1].length > tokenLimit) return reject("invalid_token")
+    var dpop = token[1].toLowerCase() === "dpop"
+    if (dpop && isUnDef(proofPolicy)) return reject("missing")
+    if (token[2].length > tokenLimit) return reject("invalid_token")
     try {
-      var context = jwtMode ? jwt(token[1]) : introspect(token[1])
+      var context = jwtMode ? jwt(token[2]) : introspect(token[2])
       if (closed.get()) return reject("unavailable")
       if (isUnDef(context)) return reject("invalid_token")
+      var binding = context[confirmation], result = Object.assign({}, context)
+      if (isUnDef(binding)) {
+        if (dpop || (isDef(constraint) && constraint.mode === "required")) return reject("invalid_token")
+      } else if (binding.type === "dpop") {
+        if (!dpop) return reject("invalid_token")
+        var proofs = Object.keys(headers).filter(name => name.toLowerCase() === "dpop")
+        if (proofs.length !== 1) return reject("invalid_dpop_proof")
+        var error = proofPolicy.check(request, headers[proofs[0]], binding.thumbprint, token[2])
+        if (isDef(error)) return reject(error)
+      } else {
+        if (dpop || String(Packages.openaf.plugins.HTTPServer.oauthPeerThumbprint(request)) !== binding.thumbprint) {
+          return reject("invalid_token")
+        }
+      }
+      if (isDef(binding)) result.senderConstraint = Object.freeze(binding)
+      Object.defineProperty(result, contextMarker, { value: contextSeal })
       count("authenticated")
-      return { ok: true, context: context }
+      return { ok: true, context: Object.freeze(result) }
     } catch (e) { return reject("unavailable") }
   }
   var authorize = (context, scopes) => {
@@ -6777,19 +6799,22 @@ OpenWrap.server.prototype.httpd.oauthResourceServer = function(options) {
   }
   var challenge = (error, scopes) => {
     var headers = { "Cache-Control": "no-store" }
-    var status = { missing: 401, invalid_request: 400, invalid_token: 401, insufficient_scope: 403, unavailable: 503 }[error]
+    var status = { missing: 401, invalid_request: 400, invalid_token: 401, insufficient_scope: 403, invalid_dpop_proof: 401, use_dpop_nonce: 401, unavailable: 503 }[error]
     if (!isNumber(status)) throw new Error("Unknown OAuth resource server failure")
     if (status !== 503) {
       var required = unique(requiredScopes.concat(scopeList(isUnDef(scopes) ? [] : scopes, "requiredScopes")))
       var params = ['resource_metadata="' + metadataURL + '"']
       if (error !== "missing") params.unshift('error="' + error + '"')
       if (required.length > 0) params.push('scope="' + required.join(" ") + '"')
-      headers["WWW-Authenticate"] = "Bearer " + params.join(", ")
+      var proofChallenge = isDef(proofPolicy) && (proofPolicy.required || error === "invalid_dpop_proof" || error === "use_dpop_nonce")
+      headers["WWW-Authenticate"] = (proofChallenge ? "DPoP " : "Bearer ") + params.join(", ")
+      if (proofChallenge && isDef(proofPolicy.nonce)) headers["DPoP-Nonce"] = proofPolicy.nonce
     }
     return { data: "", mimetype: "text/plain", status: status, header: headers }
   }
   var metadata = () => {
     var result = { resource: resource, authorization_servers: [issuer], bearer_methods_supported: ["header"] }
+    if (isDef(proofPolicy)) result.dpop_signing_alg_values_supported = ["ES256"]
     if (supportedScopes.length > 0) result.scopes_supported = supportedScopes.slice()
     return result
   }

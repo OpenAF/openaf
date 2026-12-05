@@ -7591,7 +7591,13 @@ OpenWrap.prototype.loadAI = function() { loadCompiledLib("owrap_ai_js"); if (isU
  * </odoc>
  */
 //OpenWrap.prototype.loadServer = function() { loadLib(getOpenAFJar() + "::js/owrap.server.js"); ow.server = new OpenWrap.server(); pods.declare("ow.server", ow.server); return ow.server; }
-OpenWrap.prototype.loadServer = function() { loadCompiledLib("owrap_server_js"); if (isUnDef(ow.server)) { ow.server = new OpenWrap.server(); /*pods.declare("ow.server", ow.server);*/ }; return ow.server; };
+OpenWrap.prototype.loadServer = function() {
+  loadCompiledLib("owrap_server_js")
+  if (isUnDef(ow.server)) ow.server = new OpenWrap.server()
+  if (isUnDef(ow.server.oauth)) loadLib(getOpenAFJar() + "::js/owrap.server.oauth.js")
+  if (isUnDef(ow.server.oauth.authorizationServer)) loadLib(getOpenAFJar() + "::js/owrap.server.oauth.as.js")
+  return ow.server
+}
 /**
  * <odoc>
  * <key>ow.loadMetrics()</key>
@@ -8829,7 +8835,7 @@ const $tb = function(aFunction) {
 var __openaf_rest = { urls: {}, stats: false };
 const $rest = function(ops) {
 	ow.loadObj();
-	var _toptions = {};
+	var _toptions = {}, oauthClient;
 	var _rest = function(aOptions) {
 		_toptions = _$(aOptions).isMap().default({ });
 		_toptions.default = _$(_toptions.default, "default").isMap().default({});
@@ -8844,7 +8850,29 @@ const $rest = function(ops) {
 		_toptions.pass = _$(_toptions.pass, "pass").default(__);
 		_toptions.options = _$(_toptions.options, "options").isMap().default(__)
 		_toptions.requestHeaders = _$(_toptions.requestHeaders, "requestHeaders").isMap().default(__flags.HTTP_DEFAULT_HEADERS ? { Accept: "*/*" } : __)
+		// OAuth clients own authentication for the final request.
+		if (isDef(_toptions.auth)) {
+			var oauth = ow.loadServer().oauth
+			if (oauth.__clients.has(_toptions.auth)) oauthClient = _toptions.auth
+			else if (isMap(_toptions.auth) && _toptions.auth.type === "oauth2") oauthClient = oauth.client(_toptions.auth)
+			else throw new Error("Unsupported REST authentication")
+		}
 	};
+
+	var oauthExec = function(aFn, subFn, names, values, verb) {
+		var params = $a2m(names, values)
+		params.aVerb = verb
+		if (isDef(_toptions.preAction)) params = _toptions.preAction(params) || params
+		if (isDef(params.login) || isDef(params.pass)) throw new Error("Conflicting REST OAuth authentication")
+		params.options = Object.assign({}, params.options, { __oauthClient: oauthClient })
+		var dispatch = () => aFn[subFn].apply(aFn, $m2a(names, params))
+		if (isUnDef(_toptions.timeout) && isUnDef(_toptions.stopWhen)) return dispatch()
+		var result
+		var completed = $tb(() => { result = dispatch() }).timeout(_toptions.timeout).stopWhen(_toptions.stopWhen).exec()
+		if (completed !== true) throw new Error("OAuth HTTP request interrupted")
+		return result
+	}
+
 
 	_rest.prototype.__check = function(aBaseURI) {
 		// try URL based
@@ -8905,11 +8933,17 @@ const $rest = function(ops) {
 		}
 		var fdef = [ "aBaseURL", "aIdxMap", "login", "pass", "conTimeout", "reqHeaders", "urlEncode", "httpClient", "retBytes", "options" ];
 		if (parent.__check(aBaseURI)) {
-			var c = _toptions.retry, error, __t;
+			var c = isDef(oauthClient) ? 0 : _toptions.retry, error, __t;
 			do {
 				error = __;
 				try {
-					if (isDef(_toptions.timeout) || isDef(_toptions.stopWhen)) {
+					if (isDef(oauthClient)) {
+						var names = fdef.filter(name => name !== (aSubFn === "head" ? "retBytes" : "urlEncode"))
+						var values = [aBaseURI, aIdxMap, _toptions.login, _toptions.pass, _toptions.connectionTimeout, _toptions.requestHeaders]
+						if (aSubFn === "head") values.push(_toptions.urlEncode, _toptions.httpClient, _toptions.options)
+						else values.push(_toptions.httpClient, retBytes, _toptions.options)
+						res = oauthExec(aFn, aSubFn, names, values, aVerb)
+					} else if (isDef(_toptions.timeout) || isDef(_toptions.stopWhen)) {
 						var _r = $tb(() => {
 							if (isDef(_toptions.preAction)) { 
 								var _a = $a2m(fdef, [ aBaseURI, aIdxMap, _toptions.login, _toptions.pass, _toptions.connectionTimeout, _toptions.requestHeaders, _toptions.urlEncode, _toptions.httpClient, retBytes, _toptions.options ]);
@@ -8965,7 +8999,7 @@ const $rest = function(ops) {
 				if (_toptions.throwExceptions) {
 					throw error;
 				} else {
-					res = merge({ error: ow.obj.rest.exceptionParse(error) }, _toptions.default);
+					res = merge({ error: isDef(oauthClient) ? String(error.message || "OAuth request failed") : ow.obj.rest.exceptionParse(error) }, _toptions.default);
 				}
 			}
 		} else {
@@ -8985,11 +9019,16 @@ const $rest = function(ops) {
 		}
 		var fdef = [ "aBaseURL", "aIdxMap", "aDataRowMap", "login", "pass", "conTimeout", "reqHeaders", "urlEncode", "httpClient", "retBytes", "aMethod", "options" ];
 		if (parent.__check(aBaseURI)) {
-			var c = _toptions.retry, error;
+			var c = isDef(oauthClient) ? 0 : _toptions.retry, error;
 			do {
 				error = __;
 				try {
-					if (isDef(_toptions.timeout) || isDef(_toptions.stopWhen)) {
+					if (isDef(oauthClient)) {
+						var names = ["upload", "jsonUpload"].indexOf(aSubFn) >= 0 ? fdef : fdef.filter(name => name !== "aMethod")
+						var values = [aBaseURI, aIdxMap, aDataRowMap, _toptions.login, _toptions.pass, _toptions.connectionTimeout, _toptions.requestHeaders, _toptions.urlEncode, _toptions.httpClient, retBytes, __, _toptions.options]
+						if (names.length !== fdef.length) values.splice(10, 1)
+						res = oauthExec(aFn, aSubFn, names, values, aVerb)
+					} else if (isDef(_toptions.timeout) || isDef(_toptions.stopWhen)) {
 						var _r = $tb(() => {
 							if (isDef(_toptions.preAction)) { 
 								var _a = $a2m(fdef, [ aBaseURI, aIdxMap, aDataRowMap, _toptions.login, _toptions.pass, _toptions.connectionTimeout, _toptions.requestHeaders, _toptions.urlEncode, _toptions.httpClient, retBytes, _toptions.options ]);
@@ -9039,7 +9078,7 @@ const $rest = function(ops) {
 				if (_toptions.throwExceptions) {
 					throw error;
 				} else {
-					res = merge({ error: ow.obj.rest.exceptionParse(error) }, _toptions.default);
+					res = merge({ error: isDef(oauthClient) ? String(error.message || "OAuth request failed") : ow.obj.rest.exceptionParse(error) }, _toptions.default);
 				}
 			}
 		} else {
@@ -11109,29 +11148,15 @@ const $mcp = function(aOptions) {
                     redirect_uri: aOptions.auth.redirectURI, code_verifier: _getPKCEVerifier()
                 }
                 else params = { grant_type: grant, client_id: clientId }
-                if (isDef(aOptions.auth.clientSecret) && ["none", "client_secret_basic"].indexOf(aOptions.auth.tokenEndpointAuthMethod) < 0) params.client_secret = aOptions.auth.clientSecret
-                if (isDef(scope)) params.scope = scope
-                if (isDef(audience)) params.audience = audience
-                if (isDef(resource)) params.resource = resource
-                if (isMap(aOptions.auth.extraParams)) params = merge(params, aOptions.auth.extraParams)
-                var tokenHttp = ow.loadObj().rest.connectionFactory()
                 try {
-                    tokenHttp.setThrowExceptions(false)
-                    tokenHttp.client = tokenHttp.client.newBuilder().followRedirects(false).followSslRedirects(false)
-                        .callTimeout(aOptions.auth.tokenTimeoutMs || 60000, java.util.concurrent.TimeUnit.MILLISECONDS).build()
-                    var tokenTimeout = _$(aOptions.auth.tokenTimeoutMs, "auth.tokenTimeoutMs").isNumber().default(60000)
-                    var tokenHeaders = {}
-                    if (aOptions.auth.tokenEndpointAuthMethod == "client_secret_basic") {
-                        tokenHeaders.Authorization = "Basic " + af.fromBytes2String(af.toBase64Bytes(af.fromString2Bytes(_urlEnc(clientId) + ":" + _urlEnc(aOptions.auth.clientSecret))))
-                    }
-                    res = $rest({ httpClient: tokenHttp, requestHeaders: tokenHeaders, urlEncode: true, timeout: tokenTimeout,
-                        readTimeout: tokenTimeout, callTimeout: tokenTimeout }).post(tokenURL, params)
-                    if (tokenHttp.responseCode() >= 400 && isMap(res) && isDef(res.access_token)) res = {}
-                }
-                catch(e) { throw new Error("OAuth token request failed; check connectivity and provider configuration"); }
-                finally {
-                    try { tokenHttp.close(); } catch(ignoreClose) {}
-                    if (params.grant_type == "authorization_code") { _auth.authorizationCode = __; _auth.pkceVerifier = __; }
+                    res = ow.loadServer().oauth.__exchange(Object.assign({}, aOptions.auth, {
+                        scope: scope, resource: resource, audience: audience
+                    }), tokenURL, params, true)
+                } catch(e) {
+                    if (isDef(e.oauthError)) res = { error: e.oauthError }
+                    else throw e
+                } finally {
+                    if (params.grant_type == "authorization_code") { _auth.authorizationCode = __; _auth.pkceVerifier = __ }
                 }
             }
             if (!isMap(res) || !isString(res.access_token) || res.access_token.length == 0) {

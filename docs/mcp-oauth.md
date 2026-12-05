@@ -1,5 +1,7 @@
 # Localhost OAuth2 authentication
 
+For service-account access to generic REST APIs, see [OAuth for REST clients](oauth-client.md).
+
 To protect an OpenAF HTTP or MCP server with incoming access tokens, see
 [OAuth 2.0 resource servers](oauth-resource-server.md).
 

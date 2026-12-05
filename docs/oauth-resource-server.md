@@ -134,3 +134,19 @@ Use HTTPS in production and explicitly configure the resource, issuer and any cr
 If a newly rotated key produces 401, check the exact issuer, audience, allowed algorithm, provider `kid` and discovery URL. Allow the unknown-key cooldown to elapse. A 503 indicates the validator could not obtain a trustworthy response. Check HTTPS trust, provider reachability, key or response limits and the introspection client credentials. For 403, inspect the scope challenge and compare the token's provider-issued permissions with the required scopes.
 
 The implementation covers resource-server behavior from RFC 6750, RFC 7517, RFC 7519, RFC 7662, RFC 8414, RFC 8725, RFC 9068 and RFC 9728. RFC 6749, RFC 8707 and RFC 9700 also guide the boundary with the OAuth client and authorization server. The implementation uses the selected parts of the [MCP 2026-07-28 authorization specification](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization). Provider configuration and client features determine which login flows interoperate.
+
+## DPoP for a single protected route
+
+To require ES256 DPoP proofs, configure the resource server with
+`senderConstraint: { mode: "required", methods: ["dpop"] }`. Use
+`mode: "optional"` to also accept ordinary bearer tokens. The verifier
+checks the configured public resource URL, the request method, access-token
+hash, key thumbprint and proof freshness. Set `internalPath` when a trusted
+reverse proxy maps that public resource to a different fixed internal path.
+The configuration accepts simple exact paths. Query strings are excluded
+from proof matching.
+
+The default replay store lives in the resource process and requires a
+server-generated nonce. Configure a shared adapter implementing atomic
+`claim(namespace, key, expiresAt)` for a multi-instance deployment.
+Use the same public resource configuration on each replica.

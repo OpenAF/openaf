@@ -2075,9 +2075,46 @@ OpenWrap.obj.prototype.http.prototype.__exec = function(aURL, aRequestType, aIn,
 	if (isNumber(aTimeout)) clt = clt.connectTimeout(aTimeout, java.util.concurrent.TimeUnit.MILLISECONDS)
 	if (isNumber(options.timeout)) clt = clt.callTimeout(options.timeout, java.util.concurrent.TimeUnit.MILLISECONDS)
 
+	// Authorize the final URL and prevent authenticated follow-up requests.
+	var oauth = options.__oauthClient
+	var request = this.request, credential
+	if (isDef(oauth)) {
+		var authorize = ow.loadServer().oauth.__clients.get(oauth)
+		if (!isFunction(authorize) || ["Authorization", "DPoP", "Host", "Proxy-Authorization"].some(name => request.header(name) !== null) ||
+		    !this.client.interceptors().isEmpty() || !this.client.networkInterceptors().isEmpty() ||
+		    this.client.hostnameVerifier() !== Packages.okhttp3.internal.tls.OkHostnameVerifier.INSTANCE) {
+			throw new Error("Incompatible OAuth HTTP configuration")
+		}
+		credential = authorize(String(request.url()), String(request.method()))
+		if (isDef(credential.tls)) clt.sslSocketFactory(credential.tls.getSocketFactory(), credential.tls.getTrustManager())
+		var authenticated = request.newBuilder().header("Authorization", credential.authorization)
+		if (isDef(credential.proof)) authenticated.header("DPoP", credential.proof)
+		request = authenticated.build()
+		var dispatched = new java.util.concurrent.atomic.AtomicBoolean(false)
+		clt.followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false)
+			.authenticator(Packages.okhttp3.Authenticator.NONE)
+			.addNetworkInterceptor(chain => {
+				if (!dispatched.compareAndSet(false, true)) throw new java.io.IOException("OAuth HTTP follow-up rejected")
+				return chain.proceed(chain.request())
+			})
+	}
 	clt = clt.build()
 
-	this._response = clt.newCall(this.request).execute()
+	try {
+		this._response = clt.newCall(request).execute()
+	} catch(e) {
+		if (isDef(oauth)) throw new Error("OAuth HTTP request failed")
+		throw e
+	}
+	if (isDef(credential)) {
+		var nonces = this._response.headers("DPoP-Nonce")
+		if (nonces.size() === 1) credential.acceptNonce(String(nonces.get(0)))
+	}
+	if (isDef(oauth) && this._response.code() >= 400) {
+		var status = this._response.code()
+		this._response.close()
+		throw new Error("OAuth HTTP request failed with status " + status)
+	}
 	this.outputObj = {}
 
 	if (isBytes && !returnStream) {
@@ -2647,6 +2684,15 @@ OpenWrap.obj.prototype.http0.prototype.close = function() {
 }
 
 OpenWrap.obj.prototype.rest = {
+	// OAuth requires the checked OkHttp request path.
+	__exec: function(http, url, method, body, headers, bytes, timeout, stream, options) {
+		if (isMap(options) && isDef(options.__oauthClient)) {
+			if (!(http instanceof ow.obj.http) || http.__exec !== ow.obj.http.prototype.__exec ||
+			    http.exec !== ow.obj.http.prototype.exec) throw new Error("HTTP factory does not support OAuth")
+		}
+		return http.exec(url, method, body, headers, bytes, timeout, stream, options)
+	},
+
 
 	connectionFactory: function() {
 		return new ow.obj.http();
@@ -2734,9 +2780,10 @@ OpenWrap.obj.prototype.rest = {
  		}
  		
  		try {
-			res = h.exec(aURL + ow.obj.rest.writeIndexes(aIdx), "GET", __, aRequestMap, retBytes, _t, retBytes, options)
+			res = this.__exec(h, aURL + ow.obj.rest.writeIndexes(aIdx), "GET", __, aRequestMap, retBytes, _t, retBytes, options)
 			return res
 		} catch(e) {
+			if (isMap(options) && isDef(options.__oauthClient)) throw e
 			e.message = "Exception " + e.message + "; error = " + stringify(h.getErrorResponse(true));
 			throw e;
 		} finally {
@@ -2791,9 +2838,10 @@ OpenWrap.obj.prototype.rest = {
 				   merge({"Content-Type":"application/json; charset=UTF-8"} , aRequestMap);
 
 		try {
-			res = h.exec(aURL + ow.obj.rest.writeIndexes(aIdx), "POST", (isString(aDataRow) ? aDataRow : (urlEncode) ? ow.obj.rest.writeQuery(aDataRow) : stringify(aDataRow, __, '')), rmap, retBytes, _t, retBytes, options)
+			res = this.__exec(h, aURL + ow.obj.rest.writeIndexes(aIdx), "POST", (isString(aDataRow) ? aDataRow : (urlEncode) ? ow.obj.rest.writeQuery(aDataRow) : stringify(aDataRow, __, '')), rmap, retBytes, _t, retBytes, options)
 			return res
 		} catch(e) {
+			if (isMap(options) && isDef(options.__oauthClient)) throw e
 			e.message = "Exception " + e.message + "; error = " + String(h.getErrorResponse(true));
 			throw e;
 		} finally {
@@ -2838,9 +2886,10 @@ OpenWrap.obj.prototype.rest = {
 			_$(aDataRow.in, "aDataRow.in").$_();
 
 			h.upload(aDataRow.name, aDataRow.in);
-			res = h.exec(aURL + ow.obj.rest.writeIndexes(aIdx), aMethod, __, rmap, __, _t, retBytes, options)
+			res = this.__exec(h, aURL + ow.obj.rest.writeIndexes(aIdx), aMethod, __, rmap, __, _t, retBytes, options)
 			return res
 		} catch(e) {
+			if (isMap(options) && isDef(options.__oauthClient)) throw e
 			e.message = "Exception " + e.message + "; error = " + String(h.getErrorResponse(true));
 			throw e;
 		} finally {
@@ -2909,9 +2958,10 @@ OpenWrap.obj.prototype.rest = {
 				   merge({"Content-Type":"application/json; charset=UTF-8"} , aRequestMap);
 		
 		try {
-			res = h.exec(aURL + ow.obj.rest.writeIndexes(aIdx), "PUT", (isString(aDataRow) ? aDataRow : (urlEncode) ? ow.obj.rest.writeQuery(aDataRow) : stringify(aDataRow, __, '')), rmap, retBytes, _t, retBytes, options)
+			res = this.__exec(h, aURL + ow.obj.rest.writeIndexes(aIdx), "PUT", (isString(aDataRow) ? aDataRow : (urlEncode) ? ow.obj.rest.writeQuery(aDataRow) : stringify(aDataRow, __, '')), rmap, retBytes, _t, retBytes, options)
 			return res
 		} catch(e) {
+			if (isMap(options) && isDef(options.__oauthClient)) throw e
 			e.message = "Exception " + e.message + "; error = " + String(h.getErrorResponse(true));
 			throw e;
 		} finally {
@@ -2967,9 +3017,10 @@ OpenWrap.obj.prototype.rest = {
 				   merge({"Content-Type":"application/json; charset=UTF-8"} , aRequestMap);
 		
 		try {
-			res = h.exec(aURL + ow.obj.rest.writeIndexes(aIdx), "PATCH", (isString(aDataRow) ? aDataRow : (urlEncode) ? ow.obj.rest.writeQuery(aDataRow) : stringify(aDataRow, __, '')), rmap, retBytes, _t, retBytes, options)
+			res = this.__exec(h, aURL + ow.obj.rest.writeIndexes(aIdx), "PATCH", (isString(aDataRow) ? aDataRow : (urlEncode) ? ow.obj.rest.writeQuery(aDataRow) : stringify(aDataRow, __, '')), rmap, retBytes, _t, retBytes, options)
 			return res
 		} catch(e) {
+			if (isMap(options) && isDef(options.__oauthClient)) throw e
 			e.message = "Exception " + e.message + "; error = " + String(h.getErrorResponse(true));
 			throw e;
 		} finally {
@@ -3018,9 +3069,10 @@ OpenWrap.obj.prototype.rest = {
  		}
 		
 		try {
-			res = h.exec(aURL + ow.obj.rest.writeIndexes(aIdx), "DELETE", __, aRequestMap, retBytes, _t, retBytes, options)
+			res = this.__exec(h, aURL + ow.obj.rest.writeIndexes(aIdx), "DELETE", __, aRequestMap, retBytes, _t, retBytes, options)
 			return res
 		} catch(e) {
+			if (isMap(options) && isDef(options.__oauthClient)) throw e
 			e.message = "Exception " + e.message + "; error = " + String(h.getErrorResponse(true));
 			throw e;
 		} finally {
@@ -3066,11 +3118,12 @@ OpenWrap.obj.prototype.rest = {
  		}
 		
 		try {
-			var res = h.exec(aURL + ow.obj.rest.writeIndexes(aIdx), "HEAD", __, aRequestMap, __, _t, __, options)
+			var res = this.__exec(h, aURL + ow.obj.rest.writeIndexes(aIdx), "HEAD", __, aRequestMap, __, _t, __, options)
 			res.contentType = "application/json; charset=UTF-8"
 			res.response = h.responseHeaders()
 			return res
 		} catch(e) {
+			if (isMap(options) && isDef(options.__oauthClient)) throw e
 			e.message = "Exception " + e.message + "; error = " + String(h.getErrorResponse(true));
 			throw e;
 		} finally {
