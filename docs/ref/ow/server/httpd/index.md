@@ -179,6 +179,25 @@ Sources:
 
 - js/owrap.server.js:4384
 
+<a id="api-ow-server-httpd-oauthresourceserver-db4b988d"></a>
+
+## ow.server.httpd.oauthResourceServer
+
+### ow.server.httpd.oauthResourceServer(options) : Map
+
+Creates an OAuth 2.0 bearer resource server with an explicit issuer and public resource URL.
+Defaults to JWT access tokens (RFC 9068), RS256, discovery and the resource URL as audience.
+Set `validation: "introspection"` to use an RFC 7662 endpoint with a secret reference.
+Use `wrap(handler, scopes)` to protect an HTTP route and `metadataHandler` at `metadataPath()`.
+`authenticate(request)` returns `{ ok, context }` or `{ ok, error }`. Pass successful contexts
+to `authorize(context, scopes)` and failures to `challenge(error, scopes)`. `metadata()` and
+`metadataURI()` describe discovery. `invalidate()` clears caches and `close()` releases resources.
+See [OAuth resource servers](../../../../oauth-resource-server.md) for all options and examples.
+
+Sources:
+
+- js/owrap.server.js:6311
+
 <a id="api-ow-server-httpd-reply-ba06a3e7"></a>
 
 ## ow.server.httpd.reply
@@ -383,10 +402,12 @@ Sources:
 
 ## ow.server.httpd.route
 
-### ow.server.httpd.route(aHTTPd, aMapOfRoutes, aDefaultRoute, aPath, aPreRouteFunc)
+### ow.server.httpd.route(aHTTPd, aMapOfRoutes, aDefaultRoute, aPath, aPreRouteFunc, reservedRoutes)
 
 Adds a request router to `aHTTPd` given `aMapOfRoutes`. This router will use `aPath` if defined or /r otherwise.
-Optionally you can also specify `aPreRouteFunc` that will run before any routing is made.
+Optionally specify `aPreRouteFunc` to run before routing. Pass `reservedRoutes` (an array of paths)
+as the sixth argument to register those paths exclusively. An existing handler cannot be replaced
+by a reservation, and later calls cannot replace a reserved handler until the server stops.
 Example:
 
 ```javascript
@@ -408,7 +429,7 @@ ow.server.daemon();
 
 Sources:
 
-- js/owrap.server.js:4838
+- js/owrap.server.js:4864
 
 <a id="api-ow-server-httpd-setwebsocketroute-683a552a"></a>
 

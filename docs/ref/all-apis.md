@@ -1687,6 +1687,7 @@
 - [ow.server.httpd.mapRoutesWithLibs](ow/server/httpd/index.md#api-ow-server-httpd-maprouteswithlibs-2a37582f)
 - [ow.server.httpd.mapWithExistingRoutes](ow/server/httpd/index.md#api-ow-server-httpd-mapwithexistingroutes-cc72e253)
 - [ow.server.httpd.oauth2](ow/server/httpd/index.md#api-ow-server-httpd-oauth2-583f7769)
+- [ow.server.httpd.oauthResourceServer](ow/server/httpd/index.md#api-ow-server-httpd-oauthresourceserver-db4b988d)
 - [ow.server.httpd.reply](ow/server/httpd/index.md#api-ow-server-httpd-reply-ba06a3e7)
 - [ow.server.httpd.replyBrowse](ow/server/httpd/index.md#api-ow-server-httpd-replybrowse-20f2869b)
 - [ow.server.httpd.replyFile](ow/server/httpd/index.md#api-ow-server-httpd-replyfile-c734dae2)

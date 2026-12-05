@@ -1,5 +1,8 @@
 # Localhost OAuth2 authentication
 
+To protect an OpenAF HTTP or MCP server with incoming access tokens, see
+[OAuth 2.0 resource servers](oauth-resource-server.md).
+
 `ow.server.httpd.oauth2(options)` provides a reusable browser login for OAuth2
 providers that support authorization-code flow with S256 PKCE and an HTTP loopback
 redirect. It uses OpenAF's HTTPd server to receive the callback and `$sec` to

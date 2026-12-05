@@ -2469,8 +2469,11 @@ OpenWrap.server.prototype.mcp.openWorkflows = function(definitions, options) {
     records.put(id, text)
     commit()
     index(record)
+    if (isUnDef(record.phase) && isUnDef(record.claim)) delete identities[id]
   }
+  var identities = Object.create(null)
   var remove = id => {
+    delete identities[id]
     records.remove(id)
     commit()
     delete pending[id]
@@ -2614,10 +2617,10 @@ OpenWrap.server.prototype.mcp.openWorkflows = function(definitions, options) {
       finish(record, "completed", output)
     }
   }
-  var execute = (id, record, phase, callback) => {
+  var execute = (id, record, phase, callback, identity) => {
     var output, failed = false
     try {
-      output = callback(copy(record.arguments || {}), callbackContext(record))
+      output = callback(copy(record.arguments || {}), callbackContext(record), identity)
     } catch (e) {
       failed = true
     } finally {
@@ -2710,7 +2713,8 @@ OpenWrap.server.prototype.mcp.openWorkflows = function(definitions, options) {
         record.claim = genUUID(true)
         save(id, record)
         running[id] = record.mode === "external" ? now() + deadline : Infinity
-        $doV(() => execute(id, record, phase, callback))
+        var identity = identities[id]
+        $doV(() => execute(id, record, phase, callback, identity))
       })
     })
   }
@@ -2739,13 +2743,17 @@ OpenWrap.server.prototype.mcp.openWorkflows = function(definitions, options) {
       safeArguments(value[key], depth + 1)
     })
   }
-  var call = (params, owner, fallback) => {
+  var call = (params, owner, fallback, identity) => {
     authorize(owner)
     var definition = definitions[params.name], caps = clientCaps(params)
     var modern = mcp.isModern(mcp.metaProtocolVersion({ params: params }))
     var args = params.arguments || params.input || {}
     if (!isMap(args)) invalid("Expected tool arguments")
     safeArguments(args, 0)
+    if (isDef(identity)) {
+      args = copy(args)
+      delete args._mcpauth
+    }
     if (definition.mode !== "inline" && (!modern || !hasTasks(caps))) {
       if (definition.fallback === "sync" && !isDef(params.requestState) && !isDef(params.inputResponses)) {
         var fallbackArgs = copy(args)
@@ -2767,6 +2775,7 @@ OpenWrap.server.prototype.mcp.openWorkflows = function(definitions, options) {
       var record = { id: id, mode: definition.mode, owner: owner, tool: params.name, arguments: copy(args),
                      status: "working", phase: "start", created: time, updated: time, expires: time + ttl }
       save(id, record)
+      if (isDef(identity)) identities[id] = identity
       return publicTask(record, "task")
     })
 
@@ -2783,7 +2792,7 @@ OpenWrap.server.prototype.mcp.openWorkflows = function(definitions, options) {
       })
       handler = definition.resume
     }
-    var output = handler(copy(args), ctx)
+    var output = handler(copy(args), ctx, identity)
     if (!isMap(output) || output.status !== "input_required") return output
     if (!definition.elicitation) fail(-32603, "Elicitation is disabled for this workflow")
     return atomic(() => {
@@ -2794,12 +2803,15 @@ OpenWrap.server.prototype.mcp.openWorkflows = function(definitions, options) {
       return { resultType: "input_required", requestState: token, inputRequests: inputRequests }
     })
   }
-  var task = (method, params, owner) => atomic(() => {
+  var ownedTask = (id, owner) => {
+    var record = isString(id) ? get(id) : __
+    if (isDef(record) && record.mode !== "inline" && record.owner === owner && record.expires > now()) return record
+  }
+  var task = (method, params, owner, identity) => atomic(() => {
     authorize(owner)
     if (!mcp.isModern(mcp.metaProtocolVersion({ params: params }))) fail(-32601, "Method not found")
-    var record = isMap(params) && isString(params.taskId) ? get(params.taskId) : __
-    if (isUnDef(record) || record.mode === "inline" || record.owner !== owner || record.expires <= now())
-      invalid("Unknown MCP task")
+    var record = isMap(params) ? ownedTask(params.taskId, owner) : __
+    if (isUnDef(record)) invalid("Unknown MCP task")
     if (method === "get") return publicTask(record, "complete")
     if (method === "update" && record.status === "input_required") {
       var answers = formAnswers(record.inputRequests, params.inputResponses, false)
@@ -2811,6 +2823,7 @@ OpenWrap.server.prototype.mcp.openWorkflows = function(definitions, options) {
         record.updated = now()
         delete record.inputRequests
         save(record.id, record)
+        if (isDef(identity)) identities[record.id] = identity
       }
     }
     if (method === "cancel" && !terminal(record.status)) {
@@ -2826,6 +2839,7 @@ OpenWrap.server.prototype.mcp.openWorkflows = function(definitions, options) {
         }
       }
       save(record.id, record)
+      if (isDef(identity) && (isDef(record.phase) || isDef(record.claim))) identities[record.id] = identity
     }
     return { resultType: "complete" }
   })
@@ -2838,6 +2852,7 @@ OpenWrap.server.prototype.mcp.openWorkflows = function(definitions, options) {
     try {
       if (!closed) {
         closed = true
+        Object.keys(identities).forEach(id => { delete identities[id] })
         store.close()
       }
     } finally {
@@ -2867,23 +2882,30 @@ OpenWrap.server.prototype.mcp.openWorkflows = function(definitions, options) {
       extensions[extension] = {}
       return merge(description, { capabilities: { extensions: extensions } })
     },
-    bind: (methods, request, owner) => {
+    toolForTask: (id, owner) => atomic(() => {
+      authorize(owner)
+      var record = ownedTask(id, owner)
+      if (isDef(record)) return record.tool
+    }),
+    bind: (methods, request, owner, identity, resolveTool) => {
       // Notifications cannot start work or consume a form answer.
       var notifier = isUnDef(request.id) || isNull(request.id)
       var supplied = isArray(request.params) ? request.params[0] : request.params
-      if (request.method === "tools/call" && isMap(supplied) && isString(supplied.name) && own(definitions, supplied.name)) {
+      var tool = isMap(supplied) && isString(supplied.name) ?
+        (isFunction(resolveTool) ? resolveTool(supplied.name) : supplied.name) : __
+      if (request.method === "tools/call" && isDef(tool) && own(definitions, tool)) {
         var fallback = methods["tools/call"]
         methods["tools/call"] = params => {
           if (notifier) return
           if (!isMap(request.params)) invalid("Expected named tool parameters")
-          return call(params, owner, fallback)
+          return call(Object.assign({}, params, { name: tool }), owner, fallback, identity)
         }
       }
       if (taskModes && ["tasks/get", "tasks/update", "tasks/cancel"].indexOf(request.method) >= 0)
         methods[request.method] = params => {
           if (notifier) return
           if (!isMap(request.params)) invalid("Expected named task parameters")
-          return task(request.method.substring(6), params, owner)
+          return task(request.method.substring(6), params, owner, identity)
         }
       return methods
     }
@@ -4212,6 +4234,8 @@ OpenWrap.server.prototype.clusterChsPeersImpl = {
 
 OpenWrap.server.prototype.httpd = {
 	__routes: {},
+	__reservedRoutes: {},
+	__routeLock: new java.util.concurrent.locks.ReentrantLock(),
 	__defaultRoutes: {},
 	__preRoutes: {},
 	__servers: {},
@@ -4802,7 +4826,9 @@ OpenWrap.server.prototype.httpd = {
 	 * </odoc>
 	 */
 	resetRoutes: function(aHTTPd) {
-		this.__routes[Number(aHTTPd.getPort())] = {}
+    var port = Number(aHTTPd.getPort())
+    if (Object.keys(this.__reservedRoutes[port] || {}).length > 0) throw new Error("Cannot reset reserved HTTP routes")
+		this.__routes[port] = {}
 		this.__defaultRoutes[Number(aHTTPd.getPort())] = {}
 		this.__preRoutes[Number(aHTTPd.getPort())] = {}
 
@@ -4836,10 +4862,12 @@ OpenWrap.server.prototype.httpd = {
 	
 	/**
 	 * <odoc format="markdown">
-	 * <key>ow.server.httpd.route(aHTTPd, aMapOfRoutes, aDefaultRoute, aPath, aPreRouteFunc)</key>
+	 * <key>ow.server.httpd.route(aHTTPd, aMapOfRoutes, aDefaultRoute, aPath, aPreRouteFunc, reservedRoutes)</key>
 	 * <![CDATA[
 	 * Adds a request router to `aHTTPd` given `aMapOfRoutes`. This router will use `aPath` if defined or /r otherwise.
-	 * Optionally you can also specify `aPreRouteFunc` that will run before any routing is made.
+	 * Optionally specify `aPreRouteFunc` to run before routing. Pass `reservedRoutes` (an array of paths)
+	 * as the sixth argument to register those paths exclusively. An existing handler cannot be replaced
+	 * by a reservation, and later calls cannot replace a reserved handler until the server stops.
 	 * Example:
 	 *
 	 * ```javascript
@@ -4861,7 +4889,7 @@ OpenWrap.server.prototype.httpd = {
 	 * ]]>
 	 * </odoc>
 	 */
-	route: function(aHTTPd, aMapOfRoutes, aDefaultRoute, aPath, aPreRouteFunc) {
+	route: function(aHTTPd, aMapOfRoutes, aDefaultRoute, aPath, aPreRouteFunc, reservedRoutes) {
 		aMapOfRoutes  = _$(aMapOfRoutes, "aMapOfRoutes").isMap().default({})
 		aDefaultRoute = _$(aDefaultRoute, "aDefaultRoute").isFunction().default(function(r) { return aHTTPd.reply("", "", 401, {}) })
 
@@ -4873,14 +4901,26 @@ OpenWrap.server.prototype.httpd = {
 		var aPort = Number(aHTTPd.getPort())
 		var aP    = String(aPath);
 		
-		if (isUnDef(this.__routes[aPort])) this.__routes[aPort] = {}
-		Object.keys(aMapOfRoutes).forEach(uri => {
-			parent.__routes[aPort][uri] = aMapOfRoutes[uri]
-		})
-		//this.__routes[aPort] = aMapOfRoutes;
-		if (isDef(aDefaultRoute)) this.__defaultRoutes[aPort] = aDefaultRoute;
-		if (isDef(aPreRouteFunc)) this.__preRoutes[aPort] = aPreRouteFunc;
-		
+    // Validate the entire registration before publishing any paths.
+    parent.__routeLock.lock()
+    try {
+      var existing = parent.__routes[aPort] || Object.create(null)
+      var reserved = parent.__reservedRoutes[aPort] || Object.create(null)
+      var exclusive = _$(reservedRoutes, "reservedRoutes").isArray().default([])
+      exclusive.forEach(uri => {
+        if (!isString(uri) || !isFunction(aMapOfRoutes[uri]) || Object.prototype.hasOwnProperty.call(existing, uri))
+          throw new Error("HTTP route reservation conflict at " + uri)
+      })
+      Object.keys(aMapOfRoutes).forEach(uri => {
+        if (reserved[uri] && existing[uri] !== aMapOfRoutes[uri]) throw new Error("HTTP route is reserved at " + uri)
+      })
+      parent.__routes[aPort] = Object.assign(Object.create(null), existing, aMapOfRoutes)
+      exclusive.forEach(uri => { reserved[uri] = true })
+      parent.__reservedRoutes[aPort] = reserved
+      if (isDef(aDefaultRoute)) parent.__defaultRoutes[aPort] = aDefaultRoute
+      if (isDef(aPreRouteFunc)) parent.__preRoutes[aPort] = aPreRouteFunc
+    } finally { parent.__routeLock.unlock() }
+
 		const cnvt2string = m => {
 			if (Object.keys(m).indexOf("bytes") >= 0) {
 				m.bdata = String((java.lang.String(m.bytes, "UTF-8")))
@@ -4926,7 +4966,7 @@ OpenWrap.server.prototype.httpd = {
 				}
 			} catch(e) {
 				if (ow.instrumentation && ow.instrumentation.isEnabled("http")) req.__openafInstrumentationError = true
-				printErr("HTTPd route error: " + af.toSLON(req) + " | " + e)
+				printErr("HTTPd route error while handling " + req.method)
 			}
 		}
         aHTTPd.add(aPath, function(req) {
@@ -4970,11 +5010,13 @@ OpenWrap.server.prototype.httpd = {
 	 * </odoc>
 	 */
 	stop: function(aHTTPd) {
+		var port = Number(aHTTPd.getPort())
 		aHTTPd.stop();
-		delete this.__routes[Number(aHTTPd.getPort())]
-		delete this.__defaultRoutes[Number(aHTTPd.getPort())]
-		delete this.__preRoutes[Number(aHTTPd.getPort())]
-		delete this.__servers[Number(aHTTPd.getPort())]
+		delete this.__reservedRoutes[port]
+		delete this.__routes[port]
+		delete this.__defaultRoutes[port]
+		delete this.__preRoutes[port]
+		delete this.__servers[port]
 	},
 	
 	/**
@@ -5469,7 +5511,13 @@ OpenWrap.server.prototype.httpd = {
                 }
                 _respHeaders["MCP-Protocol-Version"] = _reqVersion
             }
-            if (opts.modern && isDef(opts.workflows)) opts.workflows.bind(mapOfFunctions, reqObj, opts.workflowOwner)
+            // Let the HTTP adapter reject an operation before any dispatch or workflow mutation.
+            if (isFunction(opts.authorizeRequest)) {
+                var denied = opts.authorizeRequest(reqObj)
+                if (isDef(denied)) return denied
+            }
+            if (opts.modern && isDef(opts.workflows))
+                opts.workflows.bind(mapOfFunctions, reqObj, opts.workflowOwner, opts.workflowIdentity, opts.resolveWorkflowTool)
             // JSON-RPC notification (no id): the Streamable HTTP transport requires a bare
             // 202 Accepted with no body - HTTP 404 is reserved for an expired session
             if (isUnDef(reqObj.id) || isNull(reqObj.id)) {
@@ -6249,6 +6297,544 @@ OpenWrap.server.prototype.jwt = {
 			claims : jsonParse( af.fromBytes2String( af.fromBase64( parts[1] ) ) )
 		}
 	}
+}
+
+// Fixed-algorithm signature verification for resource servers. Keep legacy jwt.verify compatible.
+OpenWrap.server.prototype.jwt.__publicVerifier = function(key, algorithm, clockSkew) {
+  var builder = Packages.io.jsonwebtoken.Jwts.parser().verifyWith(key).clockSkewSeconds(clockSkew)
+  builder.sig().clear().add(Packages.io.jsonwebtoken.Jwts.SIG.get().forKey(algorithm)).and()
+  var parser = builder.build()
+  return token => parser.parseSignedClaims(token)
+}
+
+/**
+ * <odoc format="markdown">
+ * <key>ow.server.httpd.oauthResourceServer(options) : Map</key>
+ * <![CDATA[
+ * Creates an OAuth 2.0 bearer resource server with an explicit issuer and public resource URL.
+ * Defaults to JWT access tokens (RFC 9068), RS256, discovery and the resource URL as audience.
+ * Set `validation: "introspection"` to use an RFC 7662 endpoint with a secret reference.
+ * Use `wrap(handler, scopes)` to protect an HTTP route and `metadataHandler` at `metadataPath()`.
+ * `authenticate(request)` returns `{ ok, context }` or `{ ok, error }`. Pass successful contexts
+ * to `authorize(context, scopes)` and failures to `challenge(error, scopes)`. `metadata()` and
+ * `metadataURI()` describe discovery. `invalidate()` clears caches and `close()` releases resources.
+ * See [OAuth resource servers](../../../../oauth-resource-server.md) for all options and examples.
+ * ]]>
+ * </odoc>
+ */
+OpenWrap.server.prototype.httpd.oauthResourceServer = function(options) {
+  if (!isMap(options)) throw new Error("OAuth resource server requires an options map")
+
+  // Read only recognized configuration. Never include a value in a configuration error.
+  var own = (map, key) => Object.prototype.hasOwnProperty.call(map, key)
+  var fail = name => { throw new Error("Invalid OAuth resource server option: " + name) }
+  var allowed = ("issuer resource audience validation discovery metadataURL jwksURI introspectionURL " +
+    "discoveredEndpointOrigins scopesSupported requiredScopes algorithms clockSkew jwtProfile scopeClaim claimAllowlist " +
+    "accessTokenClaim accessTokenValue allowLoopbackHTTP timeoutMs maxResponseBytes maxTokenBytes jwksCacheTTL " +
+    "maxJwksKeys refreshCooldownMs introspectionCacheTTL introspectionCacheMax maxIntrospectionRequests " +
+    "introspectionAuthMethod clientId clientIdEnv clientSecretEnv clientSecretSec").split(" ")
+  Object.keys(options).forEach(name => { if (allowed.indexOf(name) < 0) fail("unknown setting") })
+  var value = (name, fallback) => own(options, name) ? options[name] : fallback
+  var string = v => isString(v) && v.length > 0 && v.length <= 2048 && !/[\x00-\x1f\x7f]/.test(v)
+  var setting = (name, fallback, predicate) => {
+    var v = value(name, fallback)
+    if (!predicate(v)) fail(name)
+    return v
+  }
+  var choice = (name, fallback, choices) => setting(name, fallback, v => choices.indexOf(v) >= 0)
+  var integer = (name, fallback, minimum, maximum) => setting(name, fallback,
+    v => Number.isInteger(v) && v >= minimum && v <= maximum)
+  var list = (v, valid) => isArray(v) && v.length <= 128 && v.every(valid)
+  var unique = values => values.filter((x, i) => values.indexOf(x) === i)
+  var scopeToken = v => isString(v) && v.length > 0 && v.length <= 128 && !/[^\x21\x23-\x5b\x5d-\x7e]/.test(v)
+  var scopeList = (v, label) => {
+    if (isString(v)) v = v.split(" ").filter(s => s.length > 0)
+    if (!list(v, scopeToken) || v.join(" ").length > 4096) fail(label)
+    return unique(v)
+  }
+  var claimName = v => string(v) && ["__proto__", "constructor", "prototype"].indexOf(v) < 0
+  var loopback = setting("allowLoopbackHTTP", false, isBoolean)
+  var parseURL = (url, name, allowQuery) => {
+    if (!string(url) || /[^\x21-\x7e]|["\\]/.test(url)) fail(name)
+    var uri
+    try { uri = new java.net.URI(url) } catch (e) { fail(name) }
+    var host = uri.getHost(), scheme = String(uri.getScheme()).toLowerCase()
+    if (host === null || uri.getRawUserInfo() !== null || uri.getRawFragment() !== null ||
+        (!allowQuery && uri.getRawQuery() !== null) || uri.getPort() > 65535 ||
+        (scheme !== "https" && !(loopback && scheme === "http" &&
+          ["127.0.0.1", "localhost", "[::1]"].indexOf(String(host).toLowerCase()) >= 0))) fail(name)
+    return uri
+  }
+  var origin = uri => {
+    var scheme = String(uri.getScheme()).toLowerCase(), port = uri.getPort()
+    return scheme + "://" + String(uri.getHost()).toLowerCase() +
+      (port < 0 || port === (scheme === "https" ? 443 : 80) ? "" : ":" + port)
+  }
+  var authority = uri => String(uri.getScheme()) + "://" + String(uri.getRawAuthority())
+  var issuer = value("issuer"), resource = value("resource")
+  var issuerURI = parseURL(issuer, "issuer", false), resourceURI = parseURL(resource, "resource", true)
+  var metadataPath = "/.well-known/oauth-protected-resource" + String(resourceURI.getRawPath()).replace(/\/$/, "")
+  var metadataURL = authority(resourceURI) + metadataPath +
+    (resourceURI.getRawQuery() === null ? "" : "?" + String(resourceURI.getRawQuery()))
+  var audience = setting("audience", resource, string)
+  var validation = choice("validation", "jwt", ["jwt", "introspection"])
+  var jwtMode = validation === "jwt", discovery = setting("discovery", true, isBoolean)
+  var explicitMetadata = value("metadataURL")
+  var endpointOption = jwtMode ? "jwksURI" : "introspectionURL"
+  var endpoint = value(endpointOption)
+  if (own(options, jwtMode ? "introspectionURL" : "jwksURI")) fail(jwtMode ? "introspectionURL" : "jwksURI")
+  if (own(options, endpointOption)) parseURL(endpoint, endpointOption, true)
+  if (own(options, "metadataURL")) {
+    if (!discovery || isDef(endpoint)) fail("metadataURL")
+    parseURL(explicitMetadata, "metadataURL", true)
+  }
+  if (!discovery && isUnDef(endpoint)) fail(endpointOption)
+  var trustedOrigins = [origin(issuerURI)]
+  setting("discoveredEndpointOrigins", [], v => list(v, string)).forEach(url => {
+    var uri = parseURL(url, "discoveredEndpointOrigins", false)
+    if (["", "/"].indexOf(String(uri.getRawPath())) < 0) fail("discoveredEndpointOrigins")
+    trustedOrigins.push(origin(uri))
+  })
+  var supportedScopes = scopeList(value("scopesSupported", []), "scopesSupported")
+  var requiredScopes = scopeList(value("requiredScopes", []), "requiredScopes")
+  var algorithms = unique(setting("algorithms", ["RS256"], v => list(v, a =>
+    ["RS256", "RS384", "RS512", "PS256", "PS384", "PS512", "ES256", "ES384", "ES512"].indexOf(a) >= 0) && v.length))
+  var profile = choice("jwtProfile", "rfc9068", ["rfc9068", "keycloak", "typed", "entra-v2-delegated", "entra-v2-app"])
+  var entra = profile.startsWith("entra-v2-"), entraApp = profile === "entra-v2-app"
+  var guid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i
+  var tenant, defaultScopeClaim = "scope"
+  if (entra) {
+    var path = String(issuerURI.getRawPath()).split("/")
+    if (path.length !== 3 || !guid.test(path[1]) || path[2] !== "v2.0") fail("tenant-specific Entra v2 issuer")
+    if (!guid.test(audience) || algorithms.length !== 1 || algorithms[0] !== "RS256") fail("Entra API audience or algorithm")
+    tenant = path[1]
+    defaultScopeClaim = entraApp ? "roles" : "scp"
+  }
+  var scopeClaim = setting("scopeClaim", defaultScopeClaim, claimName)
+  if (entra && scopeClaim !== defaultScopeClaim) fail("scopeClaim")
+  if (!jwtMode && ["jwtProfile", "algorithms"].some(name => own(options, name))) fail("JWT options on introspection instance")
+  if (jwtMode && ["clientId", "clientIdEnv", "clientSecretEnv", "clientSecretSec", "introspectionAuthMethod",
+    "introspectionCacheTTL", "introspectionCacheMax", "maxIntrospectionRequests"].some(name => own(options, name)))
+    fail("introspection options on JWT instance")
+  var tokenClaim, tokenValue
+  if (jwtMode && profile === "typed") {
+    tokenClaim = setting("accessTokenClaim", __, claimName)
+    tokenValue = setting("accessTokenValue", __, string)
+    if (["iss", "aud", "sub", "scope", "client_id", "azp", "iat", "jti", scopeClaim].indexOf(tokenClaim) >= 0) fail("accessTokenClaim")
+  } else if (own(options, "accessTokenClaim") || own(options, "accessTokenValue")) {
+    fail("accessTokenClaim")
+  }
+  var claimAllowlist = unique(setting("claimAllowlist", [], v => list(v, claimName)))
+  var skew = integer("clockSkew", 30, 0, 300)
+  var timeout = integer("timeoutMs", 3000, 50, 30000)
+  var responseLimit = integer("maxResponseBytes", 262144, 1024, 4194304)
+  var tokenLimit = integer("maxTokenBytes", 16384, 256, 65536)
+  var keyTTL = integer("jwksCacheTTL", 300000, 100, 86400000)
+  var maxKeys = integer("maxJwksKeys", 64, 1, 256)
+  var cooldown = integer("refreshCooldownMs", 3000, 100, 60000)
+  var introspectionTTL = integer("introspectionCacheTTL", 0, 0, 3600000)
+  var maxEntries = integer("introspectionCacheMax", 256, 1, 10000)
+  var maxConcurrent = integer("maxIntrospectionRequests", 16, 1, 128)
+  var authMethod = choice("introspectionAuthMethod", "client_secret_basic", ["client_secret_basic", "client_secret_post"])
+
+  // Resolve introspection credentials only from trusted local configuration.
+  var envName = v => isString(v) && /^[A-Za-z_]/.test(v) && !/[^A-Za-z0-9_]/.test(v)
+  var clientId, clientSecret
+  if (!jwtMode) {
+    if (own(options, "clientId") && own(options, "clientIdEnv")) fail("clientId")
+    if (own(options, "clientSecretEnv") === own(options, "clientSecretSec")) fail("clientSecretEnv or clientSecretSec")
+    clientId = own(options, "clientIdEnv") ? getEnv(setting("clientIdEnv", __, envName)) : value("clientId")
+    if (!string(clientId)) fail("clientId or clientIdEnv")
+    if (own(options, "clientSecretEnv")) {
+      clientSecret = getEnv(setting("clientSecretEnv", __, envName))
+    } else {
+      var ref = value("clientSecretSec")
+      if (!isMap(ref) || !claimName(ref.key) || !isString(ref.repo) || !/^[A-Za-z0-9_-]+$/.test(ref.repo) ||
+          ref.repo === "system" || Object.keys(ref).some(k => ["key", "repo", "bucket", "lockSecret", "mainSecret", "file"].indexOf(k) < 0)) fail("clientSecretSec")
+      try {
+        var secrets = ow.server.httpd.__oauth2SecTokenStore(ref, "oauth-resource")
+        clientSecret = secrets.withLock(ref.key, () => secrets.load(ref.key))
+      } catch (e) { fail("clientSecretSec") }
+    }
+    if (!string(clientSecret)) fail("introspection client secret reference")
+  }
+
+  // Set a strict JSON policy and a private, bounded HTTP transport.
+  var jackson = Packages.com.fasterxml.jackson
+  var jsonFactory = jackson.core.JsonFactory.builder().streamReadConstraints(
+    jackson.core.StreamReadConstraints.builder().maxNestingDepth(32).maxNumberLength(32)
+      .maxStringLength(Math.max(tokenLimit, responseLimit)).build())
+    .enable(jackson.core.StreamReadFeature.STRICT_DUPLICATE_DETECTION).build()
+  var mapper = new jackson.databind.ObjectMapper(jsonFactory).enable(jackson.databind.DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+  var jsonObject = bytes => {
+    var utf8 = java.nio.charset.StandardCharsets.UTF_8.newDecoder()
+    var node = mapper.readTree(String(utf8.decode(java.nio.ByteBuffer.wrap(bytes))))
+    if (node === null || !node.isObject()) throw new Error("Expected a JSON object")
+    return JSON.parse(String(node))
+  }
+  var base64url = java.util.Base64.getUrlDecoder()
+  var unit = java.util.concurrent.TimeUnit.MILLISECONDS
+  var http = new Packages.okhttp3.OkHttpClient.Builder().proxy(java.net.Proxy.NO_PROXY)
+    .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false)
+    .connectTimeout(timeout, unit).readTimeout(timeout, unit).callTimeout(timeout, unit).build()
+  var ms = () => Number(java.lang.System.nanoTime()) / 1000000
+  var closed = new java.util.concurrent.atomic.AtomicBoolean(false)
+  var counters = {}
+  ;["authenticated", "rejected", "denied", "jwksRefreshes", "jwksFailures", "introspectionRequests",
+    "introspectionFailures", "introspectionMs", "cacheHits", "cacheMisses", "cacheEvictions"].forEach(name => {
+    counters[name] = new java.util.concurrent.atomic.LongAdder()
+  })
+  var count = name => counters[name].increment()
+  var stats = () => {
+    var result = {}
+    Object.keys(counters).forEach(name => { result[name] = Number(counters[name].sum()) })
+    return result
+  }
+  var fetch = (url, form, basic) => {
+    if (closed.get()) throw new Error("OAuth resource server is closed")
+    var request = new Packages.okhttp3.Request.Builder().url(url).header("Accept", "application/json")
+    if (isDef(form)) {
+      request.post(form)
+      if (isDef(basic)) request.header("Authorization", basic)
+    }
+    var response = http.newCall(request.build()).execute()
+    try {
+      var status = response.code()
+      if (status !== 200) return { status: status }
+      var body = response.body()
+      var source = body.source()
+      if (body.contentLength() > responseLimit || source.request(responseLimit + 1)) throw new Error("OAuth response exceeds limit")
+      return { status: status, body: jsonObject(source.readByteArray()) }
+    } finally { response.close() }
+  }
+  var discover = () => {
+    if (isDef(endpoint)) return endpoint
+    var path = String(issuerURI.getRawPath()).replace(/\/$/, ""), base = authority(issuerURI)
+    var urls = isDef(explicitMetadata) ? [explicitMetadata] : unique([
+      base + "/.well-known/oauth-authorization-server" + path,
+      base + "/.well-known/openid-configuration" + path,
+      base + path + "/.well-known/openid-configuration"
+    ])
+    for (var i = 0; i < urls.length; i++) {
+      var response = fetch(urls[i])
+      if (response.status === 404 || response.status === 405) continue
+      if (response.status !== 200 || response.body.issuer !== issuer) throw new Error("Invalid issuer metadata")
+      var url = response.body[jwtMode ? "jwks_uri" : "introspection_endpoint"]
+      if (trustedOrigins.indexOf(origin(parseURL(url, "discovered endpoint", true))) < 0) throw new Error("Untrusted discovered endpoint")
+      return url
+    }
+    throw new Error("OAuth issuer metadata not found")
+  }
+
+  // Cache only public keys tied to this instance's issuer and validation policy.
+  var lock = new java.util.concurrent.locks.ReentrantLock()
+  var keyState = new java.util.concurrent.atomic.AtomicReference()
+  var keyRetryAt = -Infinity, keyFailure = false
+  var keyId = (kid, alg) => JSON.stringify([kid, alg])
+  var jwkParser = Packages.io.jsonwebtoken.security.Jwks.parser().build()
+  var curves = { ES256: "P-256", ES384: "P-384", ES512: "P-521" }
+  var refreshKeys = () => {
+    var response = fetch(discover())
+    if (response.status !== 200 || !isArray(response.body.keys) || response.body.keys.length > maxKeys) throw new Error("Invalid JWKS")
+    var keys = Object.create(null), fingerprints = Object.create(null)
+    response.body.keys.forEach(jwk => {
+      if (!isMap(jwk) || !string(jwk.kid) || jwk.kid.length > 256 || ["d", "p", "q", "dp", "dq", "qi", "oth"].some(name => own(jwk, name)) ||
+          (own(jwk, "use") && jwk.use !== "sig") ||
+          (own(jwk, "key_ops") && (!isArray(jwk.key_ops) || jwk.key_ops.length !== 1 || jwk.key_ops[0] !== "verify"))) return
+      // Entra JWKS can contain keys restricted to a tenant. Substitute only the configured tenant.
+      if (entra && (!isString(jwk.issuer) || jwk.issuer.replace(/\{tenantid\}/gi, tenant) !== issuer)) return
+      var eligible = algorithms.filter(alg => (!own(jwk, "alg") || jwk.alg === alg) &&
+        (jwk.kty === "RSA" && /^[RP]S/.test(alg) || jwk.kty === "EC" && jwk.crv === curves[alg] && /^ES/.test(alg)))
+      if (eligible.length !== 1) return
+      var alg = eligible[0], id = keyId(jwk.kid, alg), publicJwk
+      if (own(keys, id)) throw new Error("Ambiguous JWKS key ID")
+      if (jwk.kty === "RSA") {
+        if (!isString(jwk.n) || !/^[A-Za-z0-9_-]{342,1366}$/.test(jwk.n) ||
+            !isString(jwk.e) || !/^[A-Za-z0-9_-]{1,8}$/.test(jwk.e)) throw new Error("Invalid RSA JWK")
+        publicJwk = { kty: "RSA", n: jwk.n, e: jwk.e }
+      } else {
+        if (!isString(jwk.x) || !isString(jwk.y) || !/^[A-Za-z0-9_-]{43,88}$/.test(jwk.x) ||
+            !/^[A-Za-z0-9_-]{43,88}$/.test(jwk.y)) throw new Error("Invalid EC JWK")
+        publicJwk = { kty: "EC", crv: jwk.crv, x: jwk.x, y: jwk.y }
+      }
+      var key = jwkParser.parse(JSON.stringify(publicJwk)).toKey()
+      if (jwk.kty === "RSA" && (key.getModulus().bitLength() < 2048 || key.getModulus().bitLength() > 8192)) throw new Error("Invalid RSA key size")
+      var fingerprint = String(java.util.Base64.getEncoder().encodeToString(key.getEncoded()))
+      if (own(fingerprints, fingerprint) && fingerprints[fingerprint] !== alg) throw new Error("JWKS key has conflicting algorithms")
+      fingerprints[fingerprint] = alg
+      keys[id] = ow.server.jwt.__publicVerifier(key, alg, skew)
+    })
+    return { keys: keys, until: ms() + keyTTL }
+  }
+  var unavailable = {}
+  var verifierFor = id => {
+    var current = keyState.get()
+    if (current !== null && current.until > ms() && own(current.keys, id)) return current.keys[id]
+    if (!lock.tryLock(timeout, unit)) throw unavailable
+    try {
+      if (closed.get()) throw unavailable
+      current = keyState.get()
+      var t = ms(), fresh = current !== null && current.until > t
+      if (fresh && own(current.keys, id)) return current.keys[id]
+      if (t < keyRetryAt && (fresh || keyFailure)) {
+        if (keyFailure) throw unavailable
+        return
+      }
+      count("jwksRefreshes")
+      keyFailure = true
+      try {
+        current = refreshKeys()
+        keyState.set(current)
+        keyFailure = false
+        return current.keys[id]
+      } finally {
+        if (keyFailure) count("jwksFailures")
+        keyRetryAt = ms() + cooldown
+      }
+    } finally { lock.unlock() }
+  }
+
+  // Validate time and identity for both modes before creating an authenticated context.
+  var contextMarker = Symbol("OAuth resource context")
+  var contextSeal = {}
+  var numericDate = v => isNumber(v) && isFinite(v) && v >= 0 && v <= 8640000000000
+  var safeClaim = v => isString(v) || isBoolean(v) || (isNumber(v) && isFinite(v))
+  var identity = claims => {
+    var time = now(), leeway = jwtMode ? skew * 1000 : 0
+    var audiences = isString(claims.aud) ? [claims.aud] : claims.aud
+    if ((!own(claims, "iss") && jwtMode || own(claims, "iss") && claims.iss !== issuer) ||
+        !string(claims.sub) || !list(audiences, string) || audiences.indexOf(audience) < 0 || own(claims, "cnf") ||
+        !numericDate(claims.exp) || claims.exp * 1000 + leeway <= time ||
+        (own(claims, "nbf") && (!numericDate(claims.nbf) || claims.nbf * 1000 - leeway > time)) ||
+        (own(claims, "iat") && (!numericDate(claims.iat) || claims.iat * 1000 - leeway > time))) return
+    var scopes
+    try { scopes = scopeList(own(claims, scopeClaim) ? claims[scopeClaim] : [], "token scopes") }
+    catch (e) { return }
+    var extra = {}
+    claimAllowlist.forEach(name => {
+      if (!own(claims, name)) return
+      var v = claims[name]
+      if (safeClaim(v)) extra[name] = v
+      else if (list(v, safeClaim)) extra[name] = Object.freeze(v.slice())
+    })
+    var result = { authenticated: true, method: "oauth2", issuer: issuer, subject: claims.sub,
+      principal: "oauth2:" + sha256(JSON.stringify([issuer, claims.sub])), audience: Object.freeze(audiences.slice()),
+      scopes: Object.freeze(scopes), expiresAt: claims.exp * 1000, claims: Object.freeze(extra) }
+    Object.defineProperty(result, contextMarker, { value: contextSeal })
+    return Object.freeze(result)
+  }
+  var jwt = token => {
+    var parts = token.split(".")
+    if (parts.length !== 3 || parts.some(p => !/^[A-Za-z0-9_-]+$/.test(p)) || parts[0].length > 4096) return
+    var header, claims
+    try {
+      header = jsonObject(base64url.decode(parts[0]))
+      if (algorithms.indexOf(header.alg) < 0 || !string(header.kid) || header.kid.length > 256 ||
+          ["crit", "zip", "b64", "jwk", "jku", "x5u", "x5c"].some(name => own(header, name))) return
+      claims = jsonObject(base64url.decode(parts[1]))
+    } catch (e) { return }
+    var type = isString(header.typ) ? header.typ.toLowerCase() : ""
+    var typed = type === "at+jwt" || type === "application/at+jwt"
+    if (profile === "rfc9068" && (!typed || !numericDate(claims.iat) || !string(claims.client_id) || !string(claims.jti))) return
+    if (profile === "keycloak" && (!(typed || type === "jwt") || claims.typ !== "Bearer")) return
+    if (profile === "typed" && (!(typed || type === "jwt") || !own(claims, tokenClaim) || claims[tokenClaim] !== tokenValue)) return
+
+    if (entra && (type !== "jwt" || claims.ver !== "2.0" || claims.tid !== tenant ||
+        !string(claims.azp) || !guid.test(claims.azp) || !isString(claims.aud) ||
+        (entraApp ? claims.idtyp !== "app" || own(claims, "scp") || !isArray(claims.roles) || claims.roles.length === 0 :
+          claims.idtyp === "app" || !isString(claims.scp) || claims.scp.trim().length === 0))) return
+
+    // Reject invalid claims before an unknown key can cause any network activity.
+    if (claims.iss !== issuer || !numericDate(claims.exp) || claims.exp * 1000 + skew * 1000 <= now()) return
+    var audiences = isString(claims.aud) ? [claims.aud] : claims.aud
+    if (!list(audiences, string) || audiences.indexOf(audience) < 0) return
+    var verify = verifierFor(keyId(header.kid, header.alg))
+    if (isUnDef(verify)) return
+    try { verify(token) } catch (e) { return }
+    return identity(claims)
+  }
+
+  // Bound introspection concurrency and cache only positive results, keyed by a token digest.
+  var slots = new java.util.concurrent.Semaphore(maxConcurrent)
+  var cache = new java.util.LinkedHashMap(16, 0.75, true)
+  var cacheLock = new java.util.concurrent.locks.ReentrantLock()
+  var generation = new java.util.concurrent.atomic.AtomicLong()
+  var cacheAccess = fn => {
+    cacheLock.lock()
+    try { return fn() } finally { cacheLock.unlock() }
+  }
+  var discoveredIntrospection, discoveryRetry = -Infinity
+  var introspectionEndpoint = () => {
+    if (isDef(endpoint)) return endpoint
+    if (!lock.tryLock(timeout, unit)) throw unavailable
+    try {
+      if (closed.get()) throw unavailable
+      if (isDef(discoveredIntrospection) && discoveredIntrospection.until > ms()) return discoveredIntrospection.url
+      if (ms() < discoveryRetry) throw unavailable
+      try {
+        var url = discover()
+        discoveredIntrospection = { url: url, until: ms() + keyTTL }
+        return url
+      } catch (e) {
+        discoveryRetry = ms() + cooldown
+        throw unavailable
+      }
+    } finally { lock.unlock() }
+  }
+  var formEncode = v => String(java.net.URLEncoder.encode(v, "UTF-8"))
+  var introspect = token => {
+    var key, startedGeneration = Number(generation.get())
+    if (introspectionTTL > 0) {
+      key = sha256(token)
+      var hit = cacheAccess(() => {
+        var entry = cache.get(key)
+        if (entry === null) return
+        if (entry.until > ms() && entry.context.expiresAt > now()) return entry.context
+        cache.remove(key)
+        count("cacheEvictions")
+      })
+      if (isDef(hit)) {
+        count("cacheHits")
+        return hit
+      }
+      count("cacheMisses")
+    }
+    if (!slots.tryAcquire()) throw unavailable
+    var started = ms(), result
+    try {
+      var url = introspectionEndpoint()
+      var form = new Packages.okhttp3.FormBody.Builder().add("token", token).add("token_type_hint", "access_token")
+      var basic
+      if (authMethod === "client_secret_basic") {
+        var credentials = formEncode(clientId) + ":" + formEncode(clientSecret)
+        basic = "Basic " + String(java.util.Base64.getEncoder().encodeToString(af.fromString2Bytes(credentials)))
+      } else {
+        form.add("client_id", clientId).add("client_secret", clientSecret)
+      }
+      count("introspectionRequests")
+      var response = fetch(url, form.build(), basic)
+      if (response.status !== 200 || !isBoolean(response.body.active)) throw unavailable
+      if (!response.body.active || (own(response.body, "token_type") &&
+          (!isString(response.body.token_type) || response.body.token_type.toLowerCase() !== "bearer"))) return
+      result = identity(response.body)
+    } catch (e) {
+      count("introspectionFailures")
+      throw unavailable
+    } finally {
+      counters.introspectionMs.add(Math.round(ms() - started))
+      slots.release()
+    }
+    if (isDef(result) && introspectionTTL > 0 && result.expiresAt > now()) cacheAccess(() => {
+      if (closed.get() || Number(generation.get()) !== startedGeneration) return
+      cache.put(key, { context: result, until: started + introspectionTTL })
+      if (cache.size() > maxEntries) {
+        var iterator = cache.keySet().iterator()
+        iterator.next()
+        iterator.remove()
+        count("cacheEvictions")
+      }
+    })
+    return result
+  }
+
+  // Enforce header-only bearer usage and return HTTP challenges without diagnostic secrets.
+  var reject = error => {
+    count("rejected")
+    return { ok: false, error: error }
+  }
+  var authenticate = request => {
+    if (closed.get()) return reject("unavailable")
+    var headers = isMap(request) && isMap(request.header) ? request.header : {}
+    var names = Object.keys(headers).filter(name => name.toLowerCase() === "authorization")
+    if (isMap(request) && isMap(request.params) && own(request.params, "access_token")) return reject("invalid_request")
+    if (names.length === 0) return reject("missing")
+    if (names.length !== 1) return reject("invalid_request")
+    var header = headers[names[0]]
+    var validHeader = isString(header) && header.length <= tokenLimit + 64 && !/[\x00-\x1f\x7f]/.test(header)
+    var token = validHeader ? /^Bearer +([A-Za-z0-9._~+\/-]+=*)$/i.exec(header) : null
+    if (token === null) {
+      // A well-formed credential for another scheme is equivalent to a missing bearer credential.
+      var scheme = validHeader && /^([A-Za-z][A-Za-z0-9+.-]*) [^,]+$/.exec(header)
+      return reject(scheme && scheme[1].toLowerCase() !== "bearer" ? "missing" : "invalid_request")
+    }
+    if (token[1].length > tokenLimit) return reject("invalid_token")
+    try {
+      var context = jwtMode ? jwt(token[1]) : introspect(token[1])
+      if (closed.get()) return reject("unavailable")
+      if (isUnDef(context)) return reject("invalid_token")
+      count("authenticated")
+      return { ok: true, context: context }
+    } catch (e) { return reject("unavailable") }
+  }
+  var authorize = (context, scopes) => {
+    if (!context || context[contextMarker] !== contextSeal || context.expiresAt + (jwtMode ? skew * 1000 : 0) <= now())
+      return { ok: false, error: "invalid_token" }
+    if (closed.get()) return { ok: false, error: "unavailable" }
+    var required = unique(requiredScopes.concat(scopeList(isUnDef(scopes) ? [] : scopes, "requiredScopes")))
+    if (required.every(scope => context.scopes.indexOf(scope) >= 0)) return { ok: true }
+    count("denied")
+    return { ok: false, error: "insufficient_scope" }
+  }
+  var challenge = (error, scopes) => {
+    var headers = { "Cache-Control": "no-store" }
+    var status = { missing: 401, invalid_request: 400, invalid_token: 401, insufficient_scope: 403, unavailable: 503 }[error]
+    if (!isNumber(status)) throw new Error("Unknown OAuth resource server failure")
+    if (status !== 503) {
+      var required = unique(requiredScopes.concat(scopeList(isUnDef(scopes) ? [] : scopes, "requiredScopes")))
+      var params = ['resource_metadata="' + metadataURL + '"']
+      if (error !== "missing") params.unshift('error="' + error + '"')
+      if (required.length > 0) params.push('scope="' + required.join(" ") + '"')
+      headers["WWW-Authenticate"] = "Bearer " + params.join(", ")
+    }
+    return { data: "", mimetype: "text/plain", status: status, header: headers }
+  }
+  var metadata = () => {
+    var result = { resource: resource, authorization_servers: [issuer], bearer_methods_supported: ["header"] }
+    if (supportedScopes.length > 0) result.scopes_supported = supportedScopes.slice()
+    return result
+  }
+  var invalidate = () => {
+    lock.lock()
+    try {
+      keyState.set(null)
+      keyRetryAt = discoveryRetry = -Infinity
+      keyFailure = false
+      discoveredIntrospection = __
+      cacheAccess(() => {
+        generation.incrementAndGet()
+        cache.clear()
+      })
+    } finally { lock.unlock() }
+  }
+  return {
+    authenticate: authenticate, authorize: authorize, challenge: challenge, metadata: metadata,
+    metadataURI: () => metadataURL, metadataPath: () => metadataPath, stats: stats, invalidate: invalidate,
+    normalizeScopes: scopes => scopeList(scopes, "scopes"),
+    metadataHandler: req => req.method === "GET" || req.method === "HEAD"
+      ? { data: req.method === "GET" ? JSON.stringify(metadata()) : "", mimetype: "application/json", status: 200, header: {} }
+      : { data: "", mimetype: "text/plain", status: 405, header: { Allow: "GET, HEAD" } },
+    wrap: (handler, scopes) => {
+      if (!isFunction(handler)) throw new Error("OAuth resource server handler must be a function")
+      var requestedScopes = scopeList(isUnDef(scopes) ? [] : scopes, "requiredScopes")
+      return (request, server) => {
+        var auth = authenticate(request)
+        if (!auth.ok) return challenge(auth.error, requestedScopes)
+        var access = authorize(auth.context, requestedScopes)
+        if (!access.ok) return challenge(access.error, requestedScopes)
+        var headers = Object.assign({}, request.header)
+        Object.keys(headers).forEach(key => {
+          if (["authorization", "proxy-authorization", "dpop"].indexOf(key.toLowerCase()) >= 0) delete headers[key]
+        })
+        return handler(Object.assign({}, request, { header: headers }), server, auth.context)
+      }
+    },
+    close: () => {
+      if (!closed.compareAndSet(false, true)) return
+      http.dispatcher().cancelAll()
+      http.connectionPool().evictAll()
+      invalidate()
+    }
+  }
 }
 
 OpenWrap.server.prototype.httpd.browse = {
