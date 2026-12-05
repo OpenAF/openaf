@@ -37,6 +37,11 @@ Use [the advanced MCP guide](https://github.com/openaf/openaf/blob/master/docs/m
 
 Read [OAuth and token storage](https://github.com/openaf/openaf/blob/master/docs/mcp-oauth.md) only when needed. Bearer and client-credentials modes differ from delegated authorization-code login. For delegated callback login, use `auth.callback: true`, a registered loopback URI with an explicit port, and PKCE-compatible provider configuration. MCP persistence is opt-in through `auth.tokenStore`, for example `{ type: "sec", profile: "work" }`. Use `interactive: false` for unattended operation; never log tokens. `getAuthStatus()` is non-secret inspection; `clearAuth()` removes local credentials and does not revoke provider consent. Do not replay a mutating tool call merely because authentication failed.
 
+For a reusable machine credential, create an `ow.server.oauth.client(options)`
+and pass it as `auth` to an HTTP `$mcp()` connection. The same instance can be
+used with `$rest()` for the same protected resource. Close the shared client
+after all borrowers finish. Use a separate instance for each resource audience.
+
 ## Local example
 
 Save as `dummy-tool.js` (also bundled in [assets/dummy-tool.js](assets/dummy-tool.js)):

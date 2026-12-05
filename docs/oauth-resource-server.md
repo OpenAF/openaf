@@ -150,3 +150,18 @@ The default replay store lives in the resource process and requires a
 server-generated nonce. Configure a shared adapter implementing atomic
 `claim(namespace, key, expiresAt)` for a multi-instance deployment.
 Use the same public resource configuration on each replica.
+
+A PostgreSQL-backed replay adapter is available as
+`ow.server.oauth.postgresReplayStore({ url, user, passwordEnv, maxEntries })`.
+Each verifier connects to the same database and uses the same canonical public
+resource URL. Supply the adapter as `senderConstraint.replayStore` and close it
+when the application shuts down. Deploy the database with verified TLS and
+permissions to create and maintain the replay table and index.
+
+For certificate-bound tokens, use `senderConstraint: { mode: "required",
+methods: ["mtls"] }`. Start the Java HTTPS listener with its dedicated mTLS
+profile as the ninth argument to `ow.server.httpd.start`. The profile declares
+`trustStore` and `trustStorePasswordEnv`. In oJob-common the `httpdStart`
+shortcut accepts the same map as `tlsProfile`. The listener obtains the
+certificate from its authenticated TLS session. Use direct TLS or TCP
+passthrough to that listener.

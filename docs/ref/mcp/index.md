@@ -12,7 +12,7 @@ Sends best-effort notifications/cancelled. Does not roll back remote side effect
 
 Sources:
 
-- js/openaf.js:12040
+- js/openaf.js:12065
 
 <a id="api-mcp-canceltask-0f9b9262"></a>
 
@@ -24,7 +24,7 @@ Requests cooperative cancellation of an MCP task.
 
 Sources:
 
-- js/openaf.js:11901
+- js/openaf.js:11926
 
 <a id="api-mcp-clearcache-73570504"></a>
 
@@ -36,7 +36,7 @@ Drops every response held by the opt-in response cache (aOptions.cache). Returns
 
 Sources:
 
-- js/openaf.js:12338
+- js/openaf.js:12363
 
 <a id="api-mcp-continuerequest-c2909a8b"></a>
 
@@ -48,7 +48,7 @@ Explicitly continues one modern input_required round using registered handlers, 
 
 Sources:
 
-- js/openaf.js:11920
+- js/openaf.js:11945
 
 <a id="api-mcp-continuetask-02bd9a56"></a>
 
@@ -60,7 +60,7 @@ Explicitly invokes the registered handlers for a paused task, then sends their a
 
 Sources:
 
-- js/openaf.js:11908
+- js/openaf.js:11933
 
 <a id="api-mcp-getagent-534579a8"></a>
 
@@ -84,7 +84,7 @@ print(agent);
 
 Sources:
 
-- js/openaf.js:12150
+- js/openaf.js:12175
 
 <a id="api-mcp-getappresource-2bebde8d"></a>
 
@@ -96,7 +96,7 @@ Reads a tool's ui:// App resource, retaining the complete envelope. Never evalua
 
 Sources:
 
-- js/openaf.js:12019
+- js/openaf.js:12044
 
 <a id="api-mcp-getcapabilities-81846c9e"></a>
 
@@ -108,7 +108,7 @@ Returns a copy of the negotiated server capabilities.
 
 Sources:
 
-- js/openaf.js:11770
+- js/openaf.js:11795
 
 <a id="api-mcp-getskill-e3334154"></a>
 
@@ -120,7 +120,7 @@ Retrieves skill metadata by its SKILL.md resource URI. Use readResource to fetch
 
 Sources:
 
-- js/openaf.js:11952
+- js/openaf.js:11977
 
 <a id="api-mcp-gettask-a1c8d90d"></a>
 
@@ -132,7 +132,7 @@ Polls an MCP task. Pass tasks: true when constructing the client to opt into tas
 
 Sources:
 
-- js/openaf.js:11887
+- js/openaf.js:11912
 
 <a id="api-mcp-gettoolui-798f8673"></a>
 
@@ -144,7 +144,7 @@ Returns a copy of a discovered tool's `_meta.ui` or undefined.
 
 Sources:
 
-- js/openaf.js:12007
+- js/openaf.js:12032
 
 <a id="api-mcp-hasapps-3e461f66"></a>
 
@@ -156,7 +156,7 @@ Reports whether discovered tools reference UI resources; does not imply a browse
 
 Sources:
 
-- js/openaf.js:12030
+- js/openaf.js:12055
 
 <a id="api-mcp-listagents-caaee617"></a>
 
@@ -179,7 +179,7 @@ print(agents.agents);
 
 Sources:
 
-- js/openaf.js:12125
+- js/openaf.js:12150
 
 <a id="api-mcp-listresourcetemplates-c772bb20"></a>
 
@@ -191,7 +191,7 @@ Collects resourceTemplates pages. URI template expansion is the caller's respons
 
 Sources:
 
-- js/openaf.js:11959
+- js/openaf.js:11984
 
 <a id="api-mcp-listresources-cc64d007"></a>
 
@@ -203,7 +203,7 @@ Collects resource pages with metadata. Requires advertised resources capability;
 
 Sources:
 
-- js/openaf.js:11938
+- js/openaf.js:11963
 
 <a id="api-mcp-listskills-a768bffc"></a>
 
@@ -215,7 +215,7 @@ Collects skill entries from a server that advertises the Skills extension.
 
 Sources:
 
-- js/openaf.js:11945
+- js/openaf.js:11970
 
 <a id="api-mcp-offnotification-09525da4"></a>
 
@@ -227,7 +227,7 @@ Removes the registered notification callback.
 
 Sources:
 
-- js/openaf.js:11827
+- js/openaf.js:11852
 
 <a id="api-mcp-offrequest-e18937bb"></a>
 
@@ -239,7 +239,7 @@ Removes the inbound handler and its optional capability from future requests.
 
 Sources:
 
-- js/openaf.js:11805
+- js/openaf.js:11830
 
 <a id="api-mcp-onelicitationrequest-3388ce92"></a>
 
@@ -251,7 +251,7 @@ Opts into elicitation; modes defaults to `{form:{}}`. URL mode requires version 
 
 Sources:
 
-- js/openaf.js:11849
+- js/openaf.js:11874
 
 <a id="api-mcp-onnotification-643d4b60"></a>
 
@@ -263,7 +263,7 @@ Registers one event callback `(params, message)` per method on a dedicated conne
 
 Sources:
 
-- js/openaf.js:11817
+- js/openaf.js:11842
 
 <a id="api-mcp-onrequest-5efb34ff"></a>
 
@@ -275,7 +275,7 @@ Registers a synchronous inbound handler `(params, request)` on a dedicated conne
 
 Sources:
 
-- js/openaf.js:11795
+- js/openaf.js:11820
 
 <a id="api-mcp-onsamplingrequest-c3286a68"></a>
 
@@ -287,7 +287,7 @@ Opts into basic sampling using a synchronous application handler. Register befor
 
 Sources:
 
-- js/openaf.js:11834
+- js/openaf.js:11859
 
 <a id="api-mcp-readresource-823b983c"></a>
 
@@ -299,7 +299,7 @@ Reads an absolute resource URI through MCP, retaining all text/blob contents, MI
 
 Sources:
 
-- js/openaf.js:11966
+- js/openaf.js:11991
 
 <a id="api-mcp-sendtoagent-0621e417"></a>
 
@@ -329,7 +329,7 @@ print(response.content[0].text);
 
 Sources:
 
-- js/openaf.js:12177
+- js/openaf.js:12202
 
 <a id="api-mcp-setroots-2294bc06"></a>
 
@@ -341,7 +341,7 @@ Sets explicit absolute file URI roots and registers roots/list. An empty array s
 
 Sources:
 
-- js/openaf.js:11867
+- js/openaf.js:11892
 
 <a id="api-mcp-startlistening-4a06a3e8"></a>
 
@@ -353,7 +353,7 @@ Opens one opt-in legacy HTTP GET event stream on an initialized dedicated client
 
 Sources:
 
-- js/openaf.js:11777
+- js/openaf.js:11802
 
 <a id="api-mcp-stoplistening-da0b8206"></a>
 
@@ -365,7 +365,7 @@ Closes the optional HTTP event stream; returns the client.
 
 Sources:
 
-- js/openaf.js:11788
+- js/openaf.js:11813
 
 <a id="api-mcp-subscriberesource-cbbf5f92"></a>
 
@@ -377,7 +377,7 @@ Subscribes on a dedicated legacy transport with resources.subscribe. Callback re
 
 Sources:
 
-- js/openaf.js:11973
+- js/openaf.js:11998
 
 <a id="api-mcp-togpttools-a770bc78"></a>
 
@@ -404,7 +404,7 @@ var response = gpt.prompt("Read the file /tmp/example.txt");
 
 Sources:
 
-- js/openaf.js:12228
+- js/openaf.js:12253
 
 <a id="api-mcp-unsubscriberesource-2c7cfa4c"></a>
 
@@ -416,7 +416,7 @@ Unsubscribes and removes its callback after a successful response.
 
 Sources:
 
-- js/openaf.js:11993
+- js/openaf.js:12018
 
 <a id="api-mcp-updatetask-647559da"></a>
 
@@ -428,5 +428,5 @@ Sends answers keyed by the outstanding task input request IDs.
 
 Sources:
 
-- js/openaf.js:11894
+- js/openaf.js:11919
 

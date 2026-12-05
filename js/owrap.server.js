@@ -4619,7 +4619,12 @@ OpenWrap.server.prototype.httpd = {
               query[k] = decodeURIComponent((eq < 0 ? "" : pair.substring(eq + 1)).replace(/\+/g, " "))
             })
           } catch(e) { return httpd.reply("Invalid OAuth callback", 400, "text/plain", headers); }
-          if (req.method !== "GET" || query.state !== state) {
+          // Validate issuer identification before processing either a code or an authorization error.
+          var expectedIssuer = aOptions.issuer || aOptions.authorizationServerIssuer
+          var issuerRequired = aOptions.authorizationResponseIssuerRequired === true
+          if (req.method !== "GET" || query.state !== state ||
+              (issuerRequired && (!isString(expectedIssuer) || query.iss !== expectedIssuer)) ||
+              (isString(expectedIssuer) && isDef(query.iss) && query.iss !== expectedIssuer)) {
             return httpd.reply("Invalid OAuth callback", 400, "text/plain", headers)
           }
           var value
@@ -4920,6 +4925,9 @@ OpenWrap.server.prototype.httpd = {
 					req.uri = prefURI
 					uri = prefURI
 				}
+				// Reserved endpoints route on the path while retaining the raw query for protocol validation.
+				var routePath = uri.split("?")[0]
+				if (parent.__reservedRoutes[aPort][routePath]) uri = routePath
 				if (isFunction(parent.__preRoutes[aPort])) parent.__preRoutes[aPort](req, aHTTPd);
 				if (isFunction(parent.__routes[aPort][uri])) {
 					return parent.__routes[aPort][uri](req, aHTTPd);
@@ -6775,8 +6783,8 @@ OpenWrap.server.prototype.httpd.oauthResourceServer = function(options) {
         if (!dpop) return reject("invalid_token")
         var proofs = Object.keys(headers).filter(name => name.toLowerCase() === "dpop")
         if (proofs.length !== 1) return reject("invalid_dpop_proof")
-        var error = proofPolicy.check(request, headers[proofs[0]], binding.thumbprint, token[2])
-        if (isDef(error)) return reject(error)
+        var proof = proofPolicy.validate(request, headers[proofs[0]], binding.thumbprint, token[2])
+        if (isDef(proof.error)) return reject(proof.error)
       } else {
         if (dpop || String(Packages.openaf.plugins.HTTPServer.oauthPeerThumbprint(request)) !== binding.thumbprint) {
           return reject("invalid_token")

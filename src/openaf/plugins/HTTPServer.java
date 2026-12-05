@@ -449,16 +449,18 @@ public class HTTPServer extends ScriptableObject {
 	@JSConstructor
 	public void newHTTPd(int port, Object host, String keyStorePath, Object password, Object errorFunction, Object ws, int timeout, String aImpl, Object tlsProfile) throws IOException {
         Scriptable profile = tlsProfile instanceof Scriptable && !(tlsProfile instanceof Undefined) ? (Scriptable) tlsProfile : null;
-        oauthMutualTls = profile != null;
-        if (oauthMutualTls && (!"java".equals(aImpl) || keyStorePath == null || "undefined".equals(keyStorePath)
+        boolean oauthTls = profile != null;
+        Object requireClientAuth = oauthTls ? ScriptableObject.getProperty(profile, "clientAuth") : null;
+        oauthMutualTls = oauthTls && !Boolean.FALSE.equals(requireClientAuth);
+        if (oauthTls && (!"java".equals(aImpl) || keyStorePath == null || "undefined".equals(keyStorePath)
                 || password == null || password instanceof Undefined)) {
-            throw new IOException("OAuth mutual TLS requires a Java HTTPS listener");
+            throw new IOException("OAuth TLS configuration requires a Java HTTPS listener");
         }
         if (port <= 0 && (!"java".equals(aImpl) || (keyStorePath != null && !keyStorePath.equals("undefined")))) {
 			port = findRandomOpenPortOnAllLocalInterfaces();
 		}
 
-		if (!oauthMutualTls && (keyStorePath != null && !keyStorePath.equals("undefined") && password != null && !(password instanceof Undefined))) {
+		if (!oauthTls && (keyStorePath != null && !keyStorePath.equals("undefined") && password != null && !(password instanceof Undefined))) {
 			USE_JAVA_HTTP_SERVER = false;
 			USE_NWU2 = true;
 			this.impl = "nwu2"; // Default to NWU2 if keyStorePath is provided
@@ -528,12 +530,12 @@ public class HTTPServer extends ScriptableObject {
                 if (oauthMutualTls) {
                     Object file = ScriptableObject.getProperty(tlsProfile, "trustStore");
                     Object passwordEnv = ScriptableObject.getProperty(tlsProfile, "trustStorePasswordEnv");
-                    if (!(file instanceof String) || !(passwordEnv instanceof String)) {
+                    if (!(file instanceof CharSequence) || !(passwordEnv instanceof CharSequence)) {
                         throw new IOException("OAuth mutual TLS requires a client trust store");
                     }
-                    String trustPassword = System.getenv((String) passwordEnv);
+                    String trustPassword = System.getenv(passwordEnv.toString());
                     if (trustPassword == null) throw new IOException("OAuth client trust store password unavailable");
-                    sslContext.init(kmf.getKeyManagers(), ClientCertificateTlsProfile.trustManagers((String) file, trustPassword), null);
+                    sslContext.init(kmf.getKeyManagers(), ClientCertificateTlsProfile.trustManagers(file.toString(), trustPassword), null);
                     javaHttpsServer.setHttpsConfigurator(new HttpsConfigurator(sslContext) {
                         @Override
                         public void configure(HttpsParameters parameters) {

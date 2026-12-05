@@ -13,6 +13,7 @@
 - [ow.server.ldap](ldap/index.md)
 - [ow.server.locks](locks/index.md)
 - [ow.server.mcp](mcp/index.md)
+- [ow.server.oauth](oauth/index.md)
 - [ow.server.openafServer](openafserver/index.md)
 - [ow.server.queue](queue/index.md)
 - [ow.server.rest](rest/index.md)
@@ -30,7 +31,7 @@ Creates an agent registry for Agent-to-Agent (A2A) messaging over MCP. Agents ca
 
 Sources:
 
-- js/owrap.server.js:3133
+- js/owrap.server.js:3155
 
 <a id="api-ow-server-authappcheck-eb0fc909"></a>
 
@@ -148,7 +149,7 @@ To provide another custom `aListImplementation` it should contain the following 
 
 Sources:
 
-- js/owrap.server.js:3485
+- js/owrap.server.js:3507
 
 <a id="api-ow-server-clusterchspeersimpl-492946a3"></a>
 
@@ -179,7 +180,7 @@ There are several implementation options:
 
 Sources:
 
-- js/owrap.server.js:3802
+- js/owrap.server.js:3824
 
 <a id="api-ow-server-daemon-dd1a6506"></a>
 
@@ -332,7 +333,7 @@ Example usage:
 
 Sources:
 
-- js/owrap.server.js:2894
+- js/owrap.server.js:2916
 
 <a id="api-ow-server-processarguments-e580913c"></a>
 

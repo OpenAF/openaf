@@ -12,7 +12,7 @@ Tries to create a new aDataRowMap entry, identified by aIndexMap, on the REST aB
 
 Sources:
 
-- js/owrap.obj.js:2760
+- js/owrap.obj.js:2807
 
 <a id="api-ow-obj-rest-exceptionparse-c79e1899"></a>
 
@@ -24,7 +24,7 @@ Tries to parse the response of a rest call exception and the response also if it
 
 Sources:
 
-- js/owrap.obj.js:2656
+- js/owrap.obj.js:2702
 
 <a id="api-ow-obj-rest-get-e9ce6f5f"></a>
 
@@ -36,7 +36,7 @@ Tries to obtain aIndexMap from the REST aBaseURI service returning as a string (
 
 Sources:
 
-- js/owrap.obj.js:2708
+- js/owrap.obj.js:2754
 
 <a id="api-ow-obj-rest-getcontentlength-ee80880d"></a>
 
@@ -48,7 +48,7 @@ Tries to get the content lenght for the given aBaseURI. Optionally you can provi
 
 Sources:
 
-- js/owrap.obj.js:2669
+- js/owrap.obj.js:2715
 
 <a id="api-ow-obj-rest-head-84c50706"></a>
 
@@ -60,7 +60,7 @@ Tries to get the header map with aIndexMap entry from the REST aBaseURI service 
 
 Sources:
 
-- js/owrap.obj.js:3042
+- js/owrap.obj.js:3094
 
 <a id="api-ow-obj-rest-jsoncreate-5a01b34c"></a>
 
@@ -72,7 +72,7 @@ Tries to create a new aDataRowMap entry, identified by aIndexMap, on the REST aB
 
 Sources:
 
-- js/owrap.obj.js:2865
+- js/owrap.obj.js:2914
 
 <a id="api-ow-obj-rest-jsonget-4f568895"></a>
 
@@ -84,7 +84,7 @@ Tries to obtain aIndexMap from the REST aBaseURI service returning as a map (use
 
 Sources:
 
-- js/owrap.obj.js:2748
+- js/owrap.obj.js:2795
 
 <a id="api-ow-obj-rest-jsonpatch-28b3eb17"></a>
 
@@ -96,7 +96,7 @@ Tries to set aDataRowMap entry, identified by aIndexMap, on the REST aBaseURI se
 
 Sources:
 
-- js/owrap.obj.js:2980
+- js/owrap.obj.js:3031
 
 <a id="api-ow-obj-rest-jsonremove-d23958bf"></a>
 
@@ -108,7 +108,7 @@ Tries to remove aIndexMap entry from the REST aBaseURI service returning the rep
 
 Sources:
 
-- js/owrap.obj.js:3031
+- js/owrap.obj.js:3083
 
 <a id="api-ow-obj-rest-jsonset-b89fdb21"></a>
 
@@ -120,7 +120,7 @@ Tries to set aDataRowMap entry, identified by aIndexMap, on the REST aBaseURI se
 
 Sources:
 
-- js/owrap.obj.js:2923
+- js/owrap.obj.js:2973
 
 <a id="api-ow-obj-rest-jsonupload-8723e851"></a>
 
@@ -132,7 +132,7 @@ Tries to upload a new aDataRowMap entry (composed of name and in (a filename, a 
 
 Sources:
 
-- js/owrap.obj.js:2852
+- js/owrap.obj.js:2901
 
 <a id="api-ow-obj-rest-patch-ca1007a5"></a>
 
@@ -144,7 +144,7 @@ Tries to set aDataRowMap entry, identified by aIndexMap, on the REST aBaseURI se
 
 Sources:
 
-- js/owrap.obj.js:2936
+- js/owrap.obj.js:2986
 
 <a id="api-ow-obj-rest-remove-2f51799d"></a>
 
@@ -156,7 +156,7 @@ Tries to remove aIndexMap entry from the REST aBaseURI service returning the rep
 
 Sources:
 
-- js/owrap.obj.js:2992
+- js/owrap.obj.js:3043
 
 <a id="api-ow-obj-rest-set-fba49026"></a>
 
@@ -168,7 +168,7 @@ Tries to set aDataRowMap entry, identified by aIndexMap, on the REST aBaseURI se
 
 Sources:
 
-- js/owrap.obj.js:2878
+- js/owrap.obj.js:2927
 
 <a id="api-ow-obj-rest-upload-92fc6c13"></a>
 
@@ -180,7 +180,7 @@ Tries to upload a new aDataRowMap entry (composed of name and in (a filename, a 
 
 Sources:
 
-- js/owrap.obj.js:2805
+- js/owrap.obj.js:2853
 
 <a id="api-ow-obj-rest-writeindexes-0b508ebf"></a>
 
@@ -192,7 +192,7 @@ Given a map of REST API indexes (aPropsMap) will return a corresponding URI.
 
 Sources:
 
-- js/owrap.obj.js:3081
+- js/owrap.obj.js:3134
 
 <a id="api-ow-obj-rest-writequery-c87d9b7f"></a>
 
@@ -208,5 +208,5 @@ Given `aMap` will return a URL query string. Example:
 
 Sources:
 
-- js/owrap.obj.js:3099
+- js/owrap.obj.js:3152
 

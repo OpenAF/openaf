@@ -16,7 +16,7 @@ Adds a new HTTP aCodeNum number that will be referenced by the name aCodeRef.
 
 Sources:
 
-- js/owrap.server.js:5896
+- js/owrap.server.js:5925
 
 <a id="api-ow-server-httpd-addmimetype-719c2762"></a>
 
@@ -28,7 +28,7 @@ Adds a new aMimeType for the corresponding anExtension.
 
 Sources:
 
-- js/owrap.server.js:5886
+- js/owrap.server.js:5915
 
 <a id="api-ow-server-httpd-authbasic-bc6ae650"></a>
 
@@ -67,7 +67,7 @@ function(req) {
 
 Sources:
 
-- js/owrap.server.js:5831
+- js/owrap.server.js:5860
 
 <a id="api-ow-server-httpd-authoauth-a134965f"></a>
 
@@ -93,7 +93,7 @@ provides the OAuth configurations to follow:
 
 Sources:
 
-- js/owrap.server.js:5684
+- js/owrap.server.js:5713
 
 <a id="api-ow-server-httpd-getfromopenaf-c36927b5"></a>
 
@@ -105,7 +105,7 @@ Retrieves aResource, as anArrayOfBytes, from the openaf.jar. This resource can b
 
 Sources:
 
-- js/owrap.server.js:4816
+- js/owrap.server.js:4823
 
 <a id="api-ow-server-httpd-getfromzip-76497641"></a>
 
@@ -117,7 +117,7 @@ Retrieves aResource, as anArrayOfBytes, from aZipFile. This resource can be inBy
 
 Sources:
 
-- js/owrap.server.js:4827
+- js/owrap.server.js:4834
 
 <a id="api-ow-server-httpd-geths-24c1be0c"></a>
 
@@ -129,7 +129,7 @@ Returns the HTTPd object created, if any, for aPort.
 
 Sources:
 
-- js/owrap.server.js:4779
+- js/owrap.server.js:4784
 
 <a id="api-ow-server-httpd-getmimetype-6cad4947"></a>
 
@@ -141,7 +141,7 @@ Tries to determine the mime type of aFilename and returns it. If not determined 
 
 Sources:
 
-- js/owrap.server.js:5668
+- js/owrap.server.js:5697
 
 <a id="api-ow-server-httpd-maprouteswithlibs-2a37582f"></a>
 
@@ -153,7 +153,7 @@ Helper to use with ow.server.httpd.route to automatically add routes for JQuery,
 
 Sources:
 
-- js/owrap.server.js:4981
+- js/owrap.server.js:5004
 
 <a id="api-ow-server-httpd-mapwithexistingroutes-cc72e253"></a>
 
@@ -165,7 +165,7 @@ Builds a map of routes taking into account the already defined routes for aHTTPd
 
 Sources:
 
-- js/owrap.server.js:4946
+- js/owrap.server.js:4967
 
 <a id="api-ow-server-httpd-oauth2-583f7769"></a>
 
@@ -177,7 +177,7 @@ Creates a localhost OAuth2 authorization-code client. Requires authURL, tokenURL
 
 Sources:
 
-- js/owrap.server.js:4384
+- js/owrap.server.js:4408
 
 <a id="api-ow-server-httpd-oauthresourceserver-db4b988d"></a>
 
@@ -196,7 +196,7 @@ See [OAuth resource servers](../../../../oauth-resource-server.md) for all optio
 
 Sources:
 
-- js/owrap.server.js:6311
+- js/owrap.server.js:6292
 
 <a id="api-ow-server-httpd-reply-ba06a3e7"></a>
 
@@ -208,7 +208,7 @@ Builds the map response for a HTTP server request using aObject (map, array, str
 
 Sources:
 
-- js/owrap.server.js:5958
+- js/owrap.server.js:5987
 
 <a id="api-ow-server-httpd-replybrowse-20f2869b"></a>
 
@@ -227,7 +227,7 @@ provide the following functions:
 
 Sources:
 
-- js/owrap.server.js:5316
+- js/owrap.server.js:5339
 
 <a id="api-ow-server-httpd-replyfile-c734dae2"></a>
 
@@ -247,7 +247,7 @@ ow.server.httpd.route(hs, ow.server.httpd.mapRoutesWithLibs(hs, {
 
 Sources:
 
-- js/owrap.server.js:5096
+- js/owrap.server.js:5119
 
 <a id="api-ow-server-httpd-replyfilemd-1aa9a8d8"></a>
 
@@ -273,7 +273,7 @@ function(req) {
 
 Sources:
 
-- js/owrap.server.js:5156
+- js/owrap.server.js:5179
 
 <a id="api-ow-server-httpd-replyfn-a845b4b9"></a>
 
@@ -285,7 +285,7 @@ Provides a helper function to call aFunctionName over aInstance (default this) g
 
 Sources:
 
-- js/owrap.server.js:5284
+- js/owrap.server.js:5307
 
 <a id="api-ow-server-httpd-replyjsmap-6f700d10"></a>
 
@@ -305,7 +305,7 @@ r => hs.replyOKText("nothing here...")
 
 Sources:
 
-- js/owrap.server.js:5233
+- js/owrap.server.js:5256
 
 <a id="api-ow-server-httpd-replyjsonrpc-5f12c46e"></a>
 
@@ -338,7 +338,7 @@ false/omitted) are handled exactly as before -- zero behavior change.
 
 Sources:
 
-- js/owrap.server.js:5370
+- js/owrap.server.js:5393
 
 <a id="api-ow-server-httpd-replymcp-54fad509"></a>
 
@@ -372,7 +372,7 @@ left fully unchanged.
 
 Sources:
 
-- js/owrap.server.js:5524
+- js/owrap.server.js:5553
 
 <a id="api-ow-server-httpd-replyredirect-606665d3"></a>
 
@@ -384,7 +384,7 @@ Provides a helper aHTTPd reply that will redirect the request to the newLocation
 
 Sources:
 
-- js/owrap.server.js:5271
+- js/owrap.server.js:5294
 
 <a id="api-ow-server-httpd-resetroutes-16cf0c36"></a>
 
@@ -396,7 +396,7 @@ Given aHTTPd it will reset all internal mapped routes to a reply HTTP code 401 t
 
 Sources:
 
-- js/owrap.server.js:4799
+- js/owrap.server.js:4804
 
 <a id="api-ow-server-httpd-route-48eabfdf"></a>
 
@@ -429,7 +429,7 @@ ow.server.daemon();
 
 Sources:
 
-- js/owrap.server.js:4864
+- js/owrap.server.js:4845
 
 <a id="api-ow-server-httpd-setwebsocketroute-683a552a"></a>
 
@@ -441,7 +441,7 @@ Using aHTTPd sets aURI to act as a websocket server.
 
 Sources:
 
-- js/owrap.server.js:4789
+- js/owrap.server.js:4794
 
 <a id="api-ow-server-httpd-start-d9a26b88"></a>
 
@@ -469,7 +469,7 @@ the timeout for the server to wait for a request before closing the connection.
 
 Sources:
 
-- js/owrap.server.js:4696
+- js/owrap.server.js:4697
 
 <a id="api-ow-server-httpd-stop-ce3ac0b9"></a>
 
@@ -481,5 +481,5 @@ Will stop the aHTTPd server running.  (available after ow.loadServer())
 
 Sources:
 
-- js/owrap.server.js:4966
+- js/owrap.server.js:4987
 

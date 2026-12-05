@@ -10057,6 +10057,7 @@ const $jsonrpc = function (aOptions) {
 					aParams = _$(aParams, "aParams").isMap().default({})
 					var _restOptions = clone(aOptions.options)
 					if (isMap(aExecOptions.restOptions)) _restOptions = merge(_restOptions, aExecOptions.restOptions)
+					if (isDef(aOptions.__oauthClient)) _restOptions.auth = aOptions.__oauthClient
 					_restOptions.requestHeaders = _$(
 						_restOptions.requestHeaders,
 						"requestHeaders"
@@ -10197,6 +10198,7 @@ const $jsonrpc = function (aOptions) {
 				if (_r._listenerActive) return _r
 				if (["remote", "http", "sse"].indexOf(aOptions.type) < 0 || _mcpInfo.protocolVersion >= "2026-07-28") throw new Error("GET listener requires legacy Streamable HTTP")
 				var opts = merge(clone(aOptions.options || {}), options || {})
+				if (isDef(aOptions.__oauthClient)) opts.auth = aOptions.__oauthClient
 				opts.requestHeaders = merge(merge((aOptions.options || {}).requestHeaders || {}, (options || {}).requestHeaders || {}), { Accept: "text/event-stream" })
 				if (isDef(_session.mcpSessionId)) opts.requestHeaders["mcp-session-id"] = _session.mcpSessionId
 				if (isDef(_mcpInfo.protocolVersion)) opts.requestHeaders["mcp-protocol-version"] = _mcpInfo.protocolVersion
@@ -10251,7 +10253,7 @@ const $jsonrpc = function (aOptions) {
 				return
 			}
 			_r.stopListening()
-			if ((aOptions.type == "remote" || aOptions.type == "http" || aOptions.type == "sse") &&
+			if (isUnDef(aOptions.__oauthClient) && (aOptions.type == "remote" || aOptions.type == "http" || aOptions.type == "sse") &&
 				isDef(aOptions.url) && isDef(_session.mcpSessionId)) {
 				// clients that no longer need a session SHOULD explicitly terminate it; tolerate
 				// servers that don't support DELETE (405) or have already expired the session (404)
@@ -10518,7 +10520,14 @@ const $mcp = function(aOptions) {
 	})
 	aOptions.blacklist = _$(aOptions.blacklist, "aOptions.blacklist").isArray().default([])
 	aOptions.options = _$(aOptions.options, "aOptions.options").isMap().default(__)
-	aOptions.auth = _$(aOptions.auth, "aOptions.auth").isMap().default({})
+	// Keep the borrowed client by identity so transport option merges cannot clone it.
+	const _sharedOAuth = isMap(aOptions.auth) && isFunction(aOptions.auth.authenticate) &&
+		ow.loadServer().oauth.__clients.has(aOptions.auth) ? aOptions.auth : __
+	aOptions.__oauthClient = _sharedOAuth
+	if (isDef(_sharedOAuth) && ["remote", "http", "sse"].indexOf(aOptions.type) < 0) {
+		throw new Error("OAuth clients require an MCP HTTP transport")
+	}
+	aOptions.auth = isDef(_sharedOAuth) ? {} : _$(aOptions.auth, "aOptions.auth").isMap().default({})
 	aOptions.preFn = _$(aOptions.preFn, "aOptions.preFn").isFunction().default(__)
 	aOptions.posFn = _$(aOptions.posFn, "aOptions.posFn").isFunction().default(__)
 	aOptions.protocolVersion = _$(aOptions.protocolVersion, "aOptions.protocolVersion").isString().default("2025-06-18")
@@ -11129,7 +11138,10 @@ const $mcp = function(aOptions) {
                 // MCP owns the storage transaction, refresh and identity. The helper owns this login only.
                 if (_automaticOAuth) _reserveCallback(aOptions.auth.redirectURI)
                 var loginOptions = merge(aOptions.auth, {
-                    authURL: _getResolvedAuthURL(), tokenURL: tokenURL, resource: resource, tokenStore: false
+                    authURL: _getResolvedAuthURL(), tokenURL: tokenURL, resource: resource, tokenStore: false,
+                    authorizationServerIssuer: _auth.authorizationServerIssuer,
+                    authorizationResponseIssuerRequired: isMap(_auth.authorizationServerMetadata) &&
+                        _auth.authorizationServerMetadata.authorization_response_iss_parameter_supported === true
                 })
                 loginOptions.__callbackReservation = _callbackReservation
                 _oauthPending = ow.server.httpd.oauth2(loginOptions)
@@ -11340,7 +11352,7 @@ const $mcp = function(aOptions) {
 				"io.modelcontextprotocol/clientInfo": aOptions.clientInfo
 			}, isMap(params._meta) ? params._meta : {})
 		}
-		var _cacheKey = _cacheKeyOf(method, params, notification, execOptions)
+		var _cacheKey = isDef(_sharedOAuth) ? __ : _cacheKeyOf(method, params, notification, execOptions)
 		var _isHttp = (aOptions.type == "remote" || aOptions.type == "http" || aOptions.type == "sse")
 		var _authHeaders
 		if (_isHttp) {
@@ -12317,9 +12329,17 @@ const $mcp = function(aOptions) {
 			return _r
 		},
         // Explicit operator authentication; never returns credentials.
-        authenticate: () => { _getAuthHeaders(); return _authStatus(); },
-        getAuthStatus: () => _withOAuthOperation(() => { _resolveOAuthClient(true); return _automaticOAuth && isUnDef(_registration) ? _authStatus() : _withAuthStore(() => _authStatus()); }),
-        clearAuth: (options) => _withOAuthOperation(() => {
+        authenticate: () => {
+            if (isDef(_sharedOAuth)) {
+                if (_oauthDestroyed) throw new Error("MCP client destroyed")
+                ow.server.oauth.__clients.get(_sharedOAuth)(aOptions.url, "POST")
+                return _sharedOAuth.getAuthStatus()
+            }
+            _getAuthHeaders()
+            return _authStatus()
+        },
+        getAuthStatus: () => isDef(_sharedOAuth) ? _sharedOAuth.getAuthStatus() : _withOAuthOperation(() => { _resolveOAuthClient(true); return _automaticOAuth && isUnDef(_registration) ? _authStatus() : _withAuthStore(() => _authStatus()); }),
+        clearAuth: (options) => isDef(_sharedOAuth) ? _sharedOAuth.clearAuth() : _withOAuthOperation(() => {
             _resolveOAuthClient(true, true)
             var result = _automaticOAuth && isUnDef(_registration) ? _authStatus() : _withAuthStore(() => {
                 _resetAuth()

@@ -27,6 +27,15 @@ exports.testRESTClient = function() {
       return httpd.reply({ method: req.method }, 200, "application/json")
     },
     "/reports/redirect": () => httpd.reply("", 302, "text/plain", { Location: base + "/unrelated" }),
+    "/reports/mcp": req => {
+      if (req.header.authorization !== "Bearer fixture-access") return httpd.reply({}, 401, "application/json")
+      var raw = req.files && req.files.postData || req.data
+      var request = isString(raw) ? JSON.parse(raw) : raw
+      if (!request || isUnDef(request.id)) return httpd.reply("", 202)
+      return httpd.reply({ jsonrpc: "2.0", id: request.id, result: {
+        protocolVersion: "2025-06-18", capabilities: {}, serverInfo: { name: "test", version: "1" }
+      } }, 200, "application/json")
+    },
     "/reports/reject": () => {
       rejected.incrementAndGet()
       return httpd.reply({ error_description: "fixture-access" }, 401, "application/json")
@@ -47,6 +56,12 @@ exports.testRESTClient = function() {
     ow.test.assert(rest.post(base + "/reports", {}).method, "POST")
     ow.test.assert(isMap(rest.head(base + "/reports")), true)
     ow.test.assert(Number(tokens.get()), 1)
+    var mcp = $mcp({ type: "remote", url: base + "/reports/mcp", auth: client })
+    try {
+      mcp.initialize()
+      ow.test.assert(mcp.getAuthStatus().authenticated, true)
+      ow.test.assert(Number(tokens.get()), 1)
+    } finally { mcp.destroy() }
     var rewritten = $rest({ auth: client, throwExceptions: true, preAction: args => {
       args.aBaseURL = base + "/unrelated"
       return args
@@ -64,6 +79,21 @@ exports.testRESTClient = function() {
     var replies = parallel4Array([1, 2, 3, 4], () => $rest({ auth: client, throwExceptions: true }).get(base + "/reports"))
     ow.test.assert(replies.every(reply => reply.method === "GET"), true)
     ow.test.assert(Number(tokens.get()), 2)
+
+    // A configured store coalesces reuse across independently constructed clients.
+    var records = Object.create(null)
+    var profile = { profile: "fixture", withLock: (key, fn) => fn(), load: key => records[key],
+      save: (key, record) => { records[key] = record }, clear: key => { delete records[key] } }
+    var config = { clientId: "fixture", clientSecret: "secret", tokenEndpointAuthMethod: "client_secret_basic",
+      allowLoopbackHTTP: true, tokenURL: base + "/token", resource: base + "/reports", tokenStore: profile }
+    var first = ow.server.oauth.client(config), second = ow.server.oauth.client(config)
+    try {
+      ow.test.assert(first.authenticate().access_token, second.authenticate().access_token)
+      ow.test.assert(Number(tokens.get()), 3)
+      first.clearAuth()
+      second.authenticate()
+      ow.test.assert(Number(tokens.get()), 4)
+    } finally { first.close(); second.close() }
   } finally {
     client.close()
     httpd.stop(server)

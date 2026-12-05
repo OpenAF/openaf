@@ -63,3 +63,18 @@ For client credentials, an optional `tokenStore: { type: "sec", profile: "…" }
 stores bearer credentials for an explicitly configured resource. A custom store
 supplies `withLock`, `load`, `save` and `clear`. Use a profile specific to the
 deployment and keep the profile stable across cooperating processes.
+
+Set `tlsProfile: "x25519mlkem768"` on a machine client to require TLS 1.3
+hybrid key exchange for discovery, token acquisition and resource calls. The TLS
+profile uses SunJSSE and the JVM trust store. The peer must support
+`X25519MLKEM768`. ML-DSA assertion signing and hybrid TLS are configured
+independently.
+
+For direct mutual TLS, use `senderConstraint: { type: "mtls", keyStore,
+keyStorePasswordEnv, trustStore, trustStorePasswordEnv }`. The two stores use
+PKCS12 and the identity keystore contains one private-key entry. The default
+token endpoint authentication method for this profile is `tls_client_auth`.
+Use a separate client when rotating the certificate.
+
+To preserve a DPoP key across restarts, set `senderConstraint.keyStore` to
+`{ type: "sec", profile: "…" }` and configure the exact issuer and resource.

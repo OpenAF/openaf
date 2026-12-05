@@ -12,7 +12,7 @@ Given aSchema (produced by ow.obj.pmSchema.fromJavaParameterMap) and aJavaPM (a 
 
 Sources:
 
-- js/owrap.obj.js:3285
+- js/owrap.obj.js:3338
 
 <a id="api-ow-obj-pmschema-getschema-e4ccafb1"></a>
 
@@ -24,7 +24,7 @@ Builds a type schema from the provided aJavaPM (a Java Parameter Map) to be used
 
 Sources:
 
-- js/owrap.obj.js:3271
+- js/owrap.obj.js:3324
 
 <a id="api-ow-obj-pmschema-makekey-d653c34e"></a>
 
@@ -36,5 +36,5 @@ Produces a key for the aJavaPM (a Java parameter map or Map) to identify the pro
 
 Sources:
 
-- js/owrap.obj.js:3124
+- js/owrap.obj.js:3177
 

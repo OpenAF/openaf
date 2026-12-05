@@ -56,12 +56,38 @@ var proofHeader = jwt => JSON.parse(String(new java.lang.String(
   java.util.Base64.getUrlDecoder().decode(jwt.split(".")[0]), java.nio.charset.StandardCharsets.UTF_8)))
 var safeNonce = value => isString(value) && /^[A-Za-z0-9._~+\/-]{1,512}={0,2}$/.test(value)
 
-function proofKey(options) {
+function proofKey(options, client) {
   if (!isMap(options) || options.type !== "dpop" || (isDef(options.algorithm) && options.algorithm !== "ES256") ||
-      isDef(options.keyStore) || (isDef(options.keyPair) && !(options.keyPair instanceof java.security.KeyPair))) {
-    throw new Error("OAuth DPoP requires an ES256 key pair or an ephemeral key")
+      (isDef(options.keyPair) && !(options.keyPair instanceof java.security.KeyPair)) ||
+      (isDef(options.keyPair) && isDef(options.keyStore))) {
+    throw new Error("OAuth DPoP requires one ES256 key source")
   }
-  var pair = options.keyPair || ow.server.jwt.genKey("ES256")
+  var pair = options.keyPair
+  if (isDef(options.keyStore)) {
+    var config = options.keyStore
+    if (!isMap(config) || config.type !== "sec" || !isString(config.profile) || !config.profile.length ||
+        !isString(client.issuer) || !isString(client.resource)) throw new Error("Persistent DPoP requires an issuer, resource and key profile")
+    var key = "oauth-dpop-v1-" + sha256(JSON.stringify([config.profile, client.issuer, client.clientId, client.resource]))
+    var store = ow.server.httpd.__oauth2SecTokenStore(config, "oauth-dpop")
+    try {
+      store.withLock(key, () => {
+        var record = store.load(key)
+        if (isUnDef(record)) {
+          pair = ow.server.jwt.genKey("ES256")
+          var encoder = java.util.Base64.getEncoder()
+          store.save(key, { version: 1, publicKey: String(encoder.encodeToString(pair.getPublic().getEncoded())),
+            privateKey: String(encoder.encodeToString(pair.getPrivate().getEncoded())) })
+        } else {
+          if (!isMap(record) || record.version !== 1 || !isString(record.publicKey) || !isString(record.privateKey) ||
+              record.publicKey.length > 1024 || record.privateKey.length > 1024) throw new Error("Invalid DPoP key record")
+          var decoder = java.util.Base64.getDecoder(), factory = java.security.KeyFactory.getInstance("EC")
+          pair = new java.security.KeyPair(factory.generatePublic(new java.security.spec.X509EncodedKeySpec(decoder.decode(record.publicKey))),
+            factory.generatePrivate(new java.security.spec.PKCS8EncodedKeySpec(decoder.decode(record.privateKey))))
+        }
+      })
+    } catch(e) { throw new Error("OAuth DPoP key storage failed") }
+  }
+  if (isUnDef(pair)) pair = ow.server.jwt.genKey("ES256")
   var jwk = jose.security.Jwks.builder().key(pair.getPublic()).build()
   return (url, method, nonce, token) => {
     var builder = jose.Jwts.builder().header().type("dpop+jwt").add("jwk", jwk).and()
@@ -112,10 +138,10 @@ function proofVerifier(options, resource, loopback) {
   }
   return {
     required: options.mode === "required", nonce: nonce,
-    check: (request, proof, digest, token) => {
+    validate: (request, proof, digest, token) => {
       // Only an exact configured route can supply the public request target.
       if (!isString(request.uri) || request.uri.split("?")[0] !== path ||
-          !isString(proof) || proof.length > 4096 || !/^[\w-]+\.[\w-]+\.[\w-]+$/.test(proof)) return "invalid_dpop_proof"
+          !isString(proof) || proof.length > 4096 || !/^[\w-]+\.[\w-]+\.[\w-]+$/.test(proof)) return { error: "invalid_dpop_proof" }
       var h, claims, thumb, issued
       try {
         h = proofHeader(proof)
@@ -124,21 +150,22 @@ function proofVerifier(options, resource, loopback) {
             h.jwk.kty !== "EC" || h.jwk.crv !== "P-256" ||
             !isString(h.jwk.x) || !isString(h.jwk.y) || !/^[\w-]{43}$/.test(h.jwk.x) || !/^[\w-]{43}$/.test(h.jwk.y) ||
             Object.keys(h.jwk).some(key => ["kty", "crv", "x", "y", "alg", "kid", "use", "key_ops"].indexOf(key) < 0) ||
-            (isDef(h.jwk.alg) && h.jwk.alg !== "ES256")) return "invalid_dpop_proof"
+            (isDef(h.jwk.alg) && h.jwk.alg !== "ES256")) return { error: "invalid_dpop_proof" }
         var jwk = jose.security.Jwks.parser().build().parse(JSON.stringify(h.jwk))
         thumb = String(jwk.thumbprint())
-        if (thumb !== digest) return "invalid_dpop_proof"
+        if (isDef(digest) && thumb !== digest) return { error: "invalid_dpop_proof" }
         claims = jose.Jwts.parser().verifyWith(jwk.toKey()).build().parseSignedClaims(proof).getPayload()
         var iat = claims.getIssuedAt()
-        if (iat === null) return "invalid_dpop_proof"
+        if (iat === null) return { error: "invalid_dpop_proof" }
         issued = Number(iat.getTime())
         if (issued > now() + 5000 || issued + maxAge * 1000 < now() ||
             String(claims.get("htm")) !== request.method || String(claims.get("htu")) !== target ||
-            String(claims.get("ath")) !== tokenHash(token) || claims.getId() === null ||
-            !/^[\x21-\x7e]{1,128}$/.test(String(claims.getId()))) return "invalid_dpop_proof"
-        if (isDef(nonce) && String(claims.get("nonce")) !== nonce) return "use_dpop_nonce"
-      } catch(e) { return "invalid_dpop_proof" }
-      if (!claim(sha256(JSON.stringify([thumb, String(claims.getId())])), issued + maxAge * 1000)) return "invalid_dpop_proof"
+            (isDef(token) ? String(claims.get("ath")) !== tokenHash(token) : claims.get("ath") !== null) || claims.getId() === null ||
+            !/^[\x21-\x7e]{1,128}$/.test(String(claims.getId()))) return { error: "invalid_dpop_proof" }
+        if (isDef(nonce) && String(claims.get("nonce")) !== nonce) return { error: "use_dpop_nonce" }
+      } catch(e) { return { error: "invalid_dpop_proof" } }
+      if (!claim(sha256(JSON.stringify([thumb, String(claims.getId())])), issued + maxAge * 1000)) return { error: "invalid_dpop_proof" }
+      return { thumbprint: thumb }
     }
   }
 }
@@ -228,9 +255,104 @@ function oauthExchange(options, endpoint, parameters, legacy, binding, retried, 
   return body
 }
 
+// Claim proofs transactionally across JVMs using a dedicated PostgreSQL database.
+function postgresReplayStore(options) {
+  if (!isMap(options) || !isString(options.url) ||
+      !/^jdbc:postgresql:\/\/[A-Za-z0-9._:\[\]-]+\/[A-Za-z0-9_]+$/.test(options.url) ||
+      !isString(options.user) || !isString(options.passwordEnv)) throw new Error("Invalid OAuth replay database configuration")
+  var password = getEnv(options.passwordEnv)
+  var limit = _$(options.maxEntries).isNumber().default(100000)
+  if (!isString(password) || !password.length || !Number.isInteger(limit) || limit < 1 || limit > 1000000) {
+    throw new Error("Invalid OAuth replay database credentials or capacity")
+  }
+  var local = options.allowLoopbackPlaintext === true &&
+    /^jdbc:postgresql:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?\//.test(options.url)
+  var properties = new java.util.Properties()
+  properties.setProperty("user", options.user)
+  properties.setProperty("password", password)
+  properties.setProperty("sslmode", local ? "disable" : "verify-full")
+  properties.setProperty("connectTimeout", "5")
+  properties.setProperty("socketTimeout", "5")
+  var driver = new Packages.org.postgresql.Driver(), connection
+  var lock = new java.util.concurrent.locks.ReentrantLock()
+  var closed = false
+  var useConnection = fn => {
+    if (!lock.tryLock(5000, java.util.concurrent.TimeUnit.MILLISECONDS)) throw new Error("OAuth replay database busy")
+    try {
+      if (closed) throw new Error("OAuth replay store closed")
+      if (isUnDef(connection) || connection.isClosed()) connection = driver.connect(options.url, properties)
+      return fn(connection)
+    } catch(e) {
+      if (isDef(connection)) {
+        try { connection.close() } catch(ignored) {}
+        connection = __
+      }
+      throw new Error("OAuth replay database unavailable")
+    } finally { lock.unlock() }
+  }
+  var statement = (conn, sql, fn) => {
+    var query = conn.prepareStatement(sql)
+    try { query.setQueryTimeout(5); return fn(query) } finally { query.close() }
+  }
+  var execute = (conn, sql) => statement(conn, sql, query => query.execute())
+  var table = "openaf_oauth_proof_replay"
+  useConnection(conn => {
+    conn.setAutoCommit(false)
+    try {
+      execute(conn, "SELECT pg_advisory_xact_lock(1285222727, 1)")
+      execute(conn, "CREATE TABLE IF NOT EXISTS " + table +
+        " (namespace VARCHAR(64) NOT NULL, proof_id VARCHAR(64) NOT NULL, expiration BIGINT NOT NULL, PRIMARY KEY (namespace, proof_id))")
+      execute(conn, "CREATE INDEX IF NOT EXISTS openaf_oauth_proof_replay_expiration ON " + table + " (expiration)")
+      conn.commit()
+    } finally { if (!conn.isClosed()) { conn.rollback(); conn.setAutoCommit(true) } }
+  })
+  return Object.freeze({
+    claim: (namespace, key, expiresAt) => useConnection(conn => {
+      if (!isString(namespace) || !isString(key) || !Number.isFinite(expiresAt)) throw new Error("Invalid OAuth replay claim")
+      conn.setAutoCommit(false)
+      try {
+        // Serialize cleanup and admission with a transaction-scoped lock shared by all replicas.
+        execute(conn, "SELECT pg_advisory_xact_lock(1285222727, 1)")
+        var time = statement(conn, "SELECT floor(extract(epoch from clock_timestamp()) * 1000)", query => {
+          var row = query.executeQuery()
+          try { row.next(); return Number(row.getLong(1)) }
+          finally { row.close() }
+        })
+        statement(conn, "DELETE FROM " + table + " WHERE expiration <= ?", query => {
+          query.setLong(1, time)
+          query.executeUpdate()
+        })
+        var full = statement(conn, "SELECT count(*) FROM " + table, query => {
+          var row = query.executeQuery()
+          try { row.next(); return Number(row.getLong(1)) >= limit }
+          finally { row.close() }
+        })
+        if (full) throw new Error("OAuth replay capacity exhausted")
+        var accepted = statement(conn, "INSERT INTO " + table + " VALUES (?, ?, ?) ON CONFLICT DO NOTHING", query => {
+          query.setString(1, sha256(namespace))
+          query.setString(2, sha256(key))
+          // Retain a proof through the largest supported verification window across replicas.
+          query.setLong(3, Math.ceil(Math.max(expiresAt, time + 335000)))
+          return query.executeUpdate() === 1
+        })
+        conn.commit()
+        return accepted
+      } finally { if (!conn.isClosed()) { conn.rollback(); conn.setAutoCommit(true) } }
+    }),
+    close: () => {
+      lock.lock()
+      try {
+        closed = true
+        if (isDef(connection)) connection.close()
+      } finally { lock.unlock() }
+    }
+  })
+}
+
 OpenWrap.server.prototype.oauth = {
   __exchange: oauthExchange,
   __proofVerifier: proofVerifier,
+  postgresReplayStore: postgresReplayStore,
   __clients: new WeakMap(),
 
   /**
@@ -272,7 +394,7 @@ OpenWrap.server.prototype.oauth = {
       } catch(e) { throw new Error("OAuth client certificate configuration failed") }
       if (isUnDef(options.tokenEndpointAuthMethod)) options.tokenEndpointAuthMethod = "tls_client_auth"
     }
-    var binding = isDef(options.senderConstraint) && !mtls ? { sign: proofKey(options.senderConstraint) } : __
+    var binding = isDef(options.senderConstraint) && !mtls ? { sign: proofKey(options.senderConstraint, options) } : __
     var resourceNonce
     if ([options.clientSecret, options.clientSecretEnv, options.clientSecretSec].filter(isDef).length > 1) {
       throw new Error("Configure only one OAuth client secret")
@@ -306,8 +428,8 @@ OpenWrap.server.prototype.oauth = {
     if (isDef(endpoint)) checkEndpoint(endpoint)
 
     // Accept implicit issuer discovery only on the already selected resource origin.
-    var discover = () => {
-      if (isDef(endpoint)) return
+    var discover = needAuth => {
+      if (isDef(endpoint) && (!needAuth || isDef(options.authURL))) return
       if (isUnDef(issuer)) {
         if (isUnDef(resource)) throw new Error("OAuth discovery requires a resource or issuer")
         var metadata = oauthMetadata(oauthWellKnown(resource, "oauth-protected-resource"), tls) ||
@@ -325,25 +447,39 @@ OpenWrap.server.prototype.oauth = {
       }
       var server = oauthMetadata(oauthWellKnown(issuer, "oauth-authorization-server"), tls) ||
         oauthMetadata(oauthWellKnown(issuer, "openid-configuration", true), tls)
-      if (!isMap(server) || server.issuer !== options.issuer || !isString(server.token_endpoint)) {
+      if (!isMap(server) || server.issuer !== options.issuer ||
+          (isUnDef(endpoint) && !isString(server.token_endpoint))) {
         throw new Error("Invalid OAuth authorization server metadata")
       }
-      var tokenEndpoint = oauthURL(server.token_endpoint, loopback)
-      checkEndpoint(tokenEndpoint)
-      endpoint = tokenEndpoint
+      if (isUnDef(endpoint)) {
+        var tokenEndpoint = oauthURL(server.token_endpoint, loopback)
+        checkEndpoint(tokenEndpoint)
+        endpoint = tokenEndpoint
+      }
+      if (needAuth && isUnDef(options.authURL)) {
+        var authEndpoint = oauthURL(server.authorization_endpoint, loopback)
+        checkEndpoint(authEndpoint)
+        options.authURL = String(authEndpoint)
+      }
+      if (needAuth && server.authorization_response_iss_parameter_supported === true) options.authorizationResponseIssuerRequired = true
     }
     var lock = new java.util.concurrent.locks.ReentrantLock()
     var cached, closed = false, retryAt = 0, persistence
     var controller
 
     // Delegate interactive login to the existing PKCE and credential-storage controller.
+    var prepareController = () => {
+      if (isDef(controller)) return controller
+      discover(true)
+      controller = ow.server.httpd.oauth2(Object.assign({ tokenStore: false }, options, {
+        tokenURL: String(endpoint), interactive: options.interactive === true
+      }))
+      return controller
+    }
     if (grant === "authorization_code") {
       if (isDef(binding) || isDef(tls)) throw new Error("OAuth transport profile currently requires client credentials")
-      checkEndpoint(oauthURL(required("authURL"), loopback))
-      required("tokenURL")
-      controller = ow.server.httpd.oauth2(Object.assign({ tokenStore: false }, options, {
-        interactive: options.interactive === true
-      }))
+      if (isDef(options.authURL)) checkEndpoint(oauthURL(options.authURL, loopback))
+      if (isDef(options.authURL) && isDef(endpoint)) prepareController()
     } else {
       if (grant !== "client_credentials") throw new Error("Unsupported OAuth grant")
       if (!mtls && !isDef(options.clientSecret) && options.tokenEndpointAuthMethod !== "private_key_jwt" ||
@@ -423,7 +559,7 @@ OpenWrap.server.prototype.oauth = {
       return result
     }
     var acquire = () => {
-      if (isDef(controller)) return controller.authenticate()
+      if (grant === "authorization_code") return prepareController().authenticate()
       if (isDef(cached) && now() < cached.renewAt) return cached.token
       if (now() < retryAt) throw new Error("OAuth token acquisition is temporarily unavailable")
       try {
