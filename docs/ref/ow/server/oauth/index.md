@@ -12,5 +12,5 @@ Creates an OAuth client for a configured issuer or token endpoint.
 
 Sources:
 
-- js/owrap.server.oauth.js:237
+- js/owrap.server.oauth.js:359
 

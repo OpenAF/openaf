@@ -24,7 +24,7 @@ Provides a simple file browser for the provided `aURI`. The `aOptions` map can c
 
 Sources:
 
-- js/owrap.server.js:6867
+- js/owrap.server.js:6875
 
 <a id="api-ow-server-httpd-browse-odoc-571c1b36"></a>
 
@@ -43,7 +43,7 @@ Provides a simple oDoc browser. The `aOptions` map can contain the following key
 
 Sources:
 
-- js/owrap.server.js:7152
+- js/owrap.server.js:7160
 
 <a id="api-ow-server-httpd-browse-opacks-9d1ec6c5"></a>
 
@@ -62,5 +62,5 @@ Provides a simple oPack browser. The `aOptions` map can contain the following ke
 
 Sources:
 
-- js/owrap.server.js:7241
+- js/owrap.server.js:7249
 
