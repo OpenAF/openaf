@@ -91,8 +91,16 @@ run(base + 'var r=c.getConsoleReader();r.setExpandEvents(false);r.getCompletionH
     'print("WIDTH="+r.getTerminal().getWidth());print("RESULT="+c.readLinePrompt("READY> "));',
     [("READY> ", b"obj.naTAIL\x1b[D\x1b[D\x1b[D\x1b[D\t\n")],
     ["JniUnixSysTerminal", "WIDTH=101", "RESULT=obj.nameTAIL"])
-run(base + 'print("SECRET="+c.readLinePrompt("MASK> ","*"));print("HISTORY="+c.getConsoleReader().getHistory().size());',
-    [("MASK> ", b"secret\n")], ["SECRET=secret", "HISTORY=0"])
+run(base + 'var r=c.getConsoleReader(), calls=0;'
+    'r.getCompletionHandler().setPrintSpaceAfterFullCompletion(false);'
+    'r.addCompleter(new Packages.openaf.jline.OpenAFConsoleCompleter(function(b,p,a){'
+    'calls++;a.add("fixture-complete");return 0;}));'
+    'print("MASK_OK="+(String(c.readLinePrompt("MASK> ","*"))==="fixture"));'
+    'print("MASK_CALLS="+calls);print("HISTORY="+r.getHistory().size());'
+    'print("PLAIN_OK="+(String(c.readLinePrompt("NORMAL> "))==="fixture-complete"));'
+    'print("TOTAL_CALLS="+calls);',
+    [("MASK> ", b"fixture\t\n"), ("NORMAL> ", b"fixture\t\n")],
+    ["MASK_OK=true", "MASK_CALLS=0", "HISTORY=0", "PLAIN_OK=true", "TOTAL_CALLS=1"])
 run(base + 'print("POLL="+c.readCharNB());print("RAW_READY");print("RAW="+c.readCharB());print("LINE="+c.readLinePrompt("LINE> "));',
     [("RAW_READY", b"x"), ("LINE> ", b"hello\n")], ["POLL=-2", "RAW=120", "LINE=hello"])
 run(base + 'print("EOF="+c.readLinePrompt("EOF> "));', [("EOF> ", b"\x04")], ["EOF=null"])

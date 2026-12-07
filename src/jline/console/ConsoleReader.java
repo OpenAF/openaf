@@ -40,6 +40,7 @@ public class ConsoleReader implements Closeable {
     private boolean historyEnabled = true;
     private boolean expandEvents = true;
     private boolean handleUserInterrupt;
+    private boolean maskedRead;
     private BooleanSupplier idleCallback;
     private long pollInterval = 50;
 
@@ -108,6 +109,8 @@ public class ConsoleReader implements Closeable {
         return reader;
     }
     private boolean complete() {
+        // Do not hand masked input to legacy completers.
+        if (maskedRead) return true;
         String line = reader.getBuffer().toString();
         // Legacy offsets are UTF-16; JLine 4's buffer cursor counts code points.
         int cursor = reader.getBuffer().upToCursor().length();
@@ -165,6 +168,7 @@ public class ConsoleReader implements Closeable {
         synchronized (terminal) {
             BooleanSupplier previousCallback = idleCallback;
             long previousInterval = pollInterval;
+            boolean previousMaskedRead = maskedRead;
             LineReader lr = lineReader();
             lr.setVariable(LineReader.DISABLE_HISTORY, !historyEnabled || mask != null);
             String initial = cursorBuffer.toString();
@@ -172,6 +176,7 @@ public class ConsoleReader implements Closeable {
             try {
                 idleCallback = onIdle;
                 pollInterval = interval;
+                maskedRead = mask != null;
                 return lr.readLine(prompt == null ? "" : prompt, mask, initial);
             } catch (PromptCancelled e) {
                 return null;
@@ -187,6 +192,7 @@ public class ConsoleReader implements Closeable {
             } finally {
                 idleCallback = previousCallback;
                 pollInterval = previousInterval;
+                maskedRead = previousMaskedRead;
                 lr.setVariable(LineReader.DISABLE_HISTORY, !historyEnabled);
             }
         }
