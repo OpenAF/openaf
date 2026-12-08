@@ -2,10 +2,10 @@
   "generator": "genODocReference/v1",
   "complete": true,
   "counts": {
-    "files": 238,
-    "entries": 1924,
-    "variants": 1923,
-    "apis": 1913,
+    "files": 243,
+    "entries": 1949,
+    "variants": 1948,
+    "apis": 1933,
     "errors": 0
   },
   "files": [
@@ -101,6 +101,7 @@
     "ow/server/ldap/index.md",
     "ow/server/locks/index.md",
     "ow/server/mcp/index.md",
+    "ow/server/oauth/index.md",
     "ow/server/openafserver/index.md",
     "ow/server/queue/index.md",
     "ow/server/rest/index.md",

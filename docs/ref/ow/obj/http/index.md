@@ -12,7 +12,7 @@ Closes the current http connection response (if any) and releases any pooled con
 
 Sources:
 
-- js/owrap.obj.js:2308
+- js/owrap.obj.js:2345
 
 <a id="api-ow-obj-http-exec-a0ff6b63"></a>
 
@@ -36,7 +36,7 @@ Executes a GET request to aURL with the provided aIn, aRequestMap, isBytes, aTim
 
 Sources:
 
-- js/owrap.obj.js:2117
+- js/owrap.obj.js:2154
 
 <a id="api-ow-obj-http-getbytes-f1fa4935"></a>
 
@@ -48,7 +48,7 @@ Executes a GET request to aURL with the provided aIn, aRequestMap, aTimeout and 
 
 Sources:
 
-- js/owrap.obj.js:2127
+- js/owrap.obj.js:2164
 
 <a id="api-ow-obj-http-getcookiestore-45093339"></a>
 
@@ -72,7 +72,7 @@ Returns the response object with the response and responseBytes parsed as JSON i
 
 Sources:
 
-- js/owrap.obj.js:2155
+- js/owrap.obj.js:2192
 
 <a id="api-ow-obj-http-getresponse-0c571588"></a>
 
@@ -84,7 +84,7 @@ Returns the response object.
 
 Sources:
 
-- js/owrap.obj.js:2175
+- js/owrap.obj.js:2212
 
 <a id="api-ow-obj-http-getstream-66907d6c"></a>
 
@@ -96,7 +96,7 @@ Executes a GET request to aURL with the provided aIn, aRequestMap, aTimeout and 
 
 Sources:
 
-- js/owrap.obj.js:2136
+- js/owrap.obj.js:2173
 
 <a id="api-ow-obj-http-head-bef42887"></a>
 
@@ -120,7 +120,7 @@ Sets the login credentials to be used with the next request. If forceBasic is tr
 
 Sources:
 
-- js/owrap.obj.js:2184
+- js/owrap.obj.js:2221
 
 <a id="api-ow-obj-http-post-e7b58547"></a>
 
@@ -132,7 +132,7 @@ Executes a POST request to aURL with the provided aIn, aRequestMap, isBytes, aTi
 
 Sources:
 
-- js/owrap.obj.js:2145
+- js/owrap.obj.js:2182
 
 <a id="api-ow-obj-http-response-c972c98b"></a>
 
@@ -144,7 +144,7 @@ Returns the response as a string.
 
 Sources:
 
-- js/owrap.obj.js:2234
+- js/owrap.obj.js:2271
 
 <a id="api-ow-obj-http-responsebytes-3a92266e"></a>
 
@@ -156,7 +156,7 @@ Returns the response as bytes.
 
 Sources:
 
-- js/owrap.obj.js:2247
+- js/owrap.obj.js:2284
 
 <a id="api-ow-obj-http-responsecode-299b590d"></a>
 
@@ -168,7 +168,7 @@ Returns the response code.
 
 Sources:
 
-- js/owrap.obj.js:2260
+- js/owrap.obj.js:2297
 
 <a id="api-ow-obj-http-responseheaders-ba55a47a"></a>
 
@@ -180,7 +180,7 @@ Returns the response headers.
 
 Sources:
 
-- js/owrap.obj.js:2271
+- js/owrap.obj.js:2308
 
 <a id="api-ow-obj-http-responsestream-ea260222"></a>
 
@@ -192,7 +192,7 @@ Returns the response as a stream.
 
 Sources:
 
-- js/owrap.obj.js:2285
+- js/owrap.obj.js:2322
 
 <a id="api-ow-obj-http-responsetype-f01468ab"></a>
 
@@ -204,7 +204,7 @@ Returns the response content type.
 
 Sources:
 
-- js/owrap.obj.js:2297
+- js/owrap.obj.js:2334
 
 <a id="api-ow-obj-http-setcookiestore-75283501"></a>
 

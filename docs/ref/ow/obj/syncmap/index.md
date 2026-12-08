@@ -12,7 +12,7 @@ Clears the internal map.
 
 Sources:
 
-- js/owrap.obj.js:3539
+- js/owrap.obj.js:3592
 
 <a id="api-ow-obj-syncmap-containskey-b347bf31"></a>
 
@@ -24,7 +24,7 @@ Returns true if the internal map contains aKey.
 
 Sources:
 
-- js/owrap.obj.js:3579
+- js/owrap.obj.js:3632
 
 <a id="api-ow-obj-syncmap-containsvalue-eaa1a348"></a>
 
@@ -36,7 +36,7 @@ Returns true if the internal map contains aValue.
 
 Sources:
 
-- js/owrap.obj.js:3589
+- js/owrap.obj.js:3642
 
 <a id="api-ow-obj-syncmap-foreach-5688f0ad"></a>
 
@@ -48,7 +48,7 @@ Executes aFunction for each entry in the internal map. The function should have 
 
 Sources:
 
-- js/owrap.obj.js:3619
+- js/owrap.obj.js:3672
 
 <a id="api-ow-obj-syncmap-get-c8b6c4e7"></a>
 
@@ -60,7 +60,7 @@ Returns the value of aKey in the internal map.
 
 Sources:
 
-- js/owrap.obj.js:3517
+- js/owrap.obj.js:3570
 
 <a id="api-ow-obj-syncmap-getjavaobject-ae9f1d13"></a>
 
@@ -72,7 +72,7 @@ Returns the internal java object.
 
 Sources:
 
-- js/owrap.obj.js:3484
+- js/owrap.obj.js:3537
 
 <a id="api-ow-obj-syncmap-getkeys-fd6dfdd4"></a>
 
@@ -84,7 +84,7 @@ Returns an array with the entries of the internal map.
 
 Sources:
 
-- js/owrap.obj.js:3559
+- js/owrap.obj.js:3612
 
 <a id="api-ow-obj-syncmap-getvalues-27b3da00"></a>
 
@@ -96,7 +96,7 @@ Returns an array with the values of the internal map.
 
 Sources:
 
-- js/owrap.obj.js:3569
+- js/owrap.obj.js:3622
 
 <a id="api-ow-obj-syncmap-isempty-759894a6"></a>
 
@@ -108,7 +108,7 @@ Returns true if the internal map is empty.
 
 Sources:
 
-- js/owrap.obj.js:3599
+- js/owrap.obj.js:3652
 
 <a id="api-ow-obj-syncmap-put-1955e5ac"></a>
 
@@ -120,7 +120,7 @@ Puts aKey with aValue in the internal map.
 
 Sources:
 
-- js/owrap.obj.js:3494
+- js/owrap.obj.js:3547
 
 <a id="api-ow-obj-syncmap-putall-1a0d6783"></a>
 
@@ -132,7 +132,7 @@ Puts all the entries of aMap in the internal map.
 
 Sources:
 
-- js/owrap.obj.js:3505
+- js/owrap.obj.js:3558
 
 <a id="api-ow-obj-syncmap-remove-867ec6d6"></a>
 
@@ -144,7 +144,7 @@ Removes the entry identified by aKey from the internal map.
 
 Sources:
 
-- js/owrap.obj.js:3529
+- js/owrap.obj.js:3582
 
 <a id="api-ow-obj-syncmap-size-f1291845"></a>
 
@@ -156,7 +156,7 @@ Returns the current size of the internal map.
 
 Sources:
 
-- js/owrap.obj.js:3549
+- js/owrap.obj.js:3602
 
 <a id="api-ow-obj-syncmap-tomap-31b89f99"></a>
 
@@ -168,5 +168,5 @@ Returns the internal map as a javascript map.
 
 Sources:
 
-- js/owrap.obj.js:3609
+- js/owrap.obj.js:3662
 

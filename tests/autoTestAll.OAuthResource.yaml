@@ -1,0 +1,36 @@
+include:
+- autoTestAll.common.yaml
+
+jobs:
+
+# JWT validation and resource metadata
+- name: OAuthResource::JWTPolicy
+  to: OpenAF Test
+  exec: args.func = require("autoTestAll.OAuthResource.js").testJWTPolicy
+
+# JWKS discovery, rotation, bounds and outages
+- name: OAuthResource::KeyLifecycle
+  to: OpenAF Test
+  exec: args.func = require("autoTestAll.OAuthResource.js").testKeyLifecycle
+
+# Protected and public HTTP route boundaries
+- name: OAuthResource::HTTPBoundary
+  to: OpenAF Test
+  exec: args.func = require("autoTestAll.OAuthResource.js").testHTTPBoundary
+
+# Entra tenant binding and access-token profiles
+- name: OAuthResource::EntraProfiles
+  to: OpenAF Test
+  exec: args.func = require("autoTestAll.OAuthResource.js").testEntraProfiles
+
+# Opaque token introspection and revocation
+- name: OAuthResource::Introspection
+  to: OpenAF Test
+  exec: args.func = require("autoTestAll.OAuthResource.js").testIntrospection
+
+todo:
+- OAuthResource::JWTPolicy
+- OAuthResource::KeyLifecycle
+- OAuthResource::HTTPBoundary
+- OAuthResource::EntraProfiles
+- OAuthResource::Introspection

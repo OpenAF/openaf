@@ -789,7 +789,8 @@
                                 delta: {}
                             }
                         ]
-                    }
+                    },
+                    { choices: [], usage: { prompt_tokens: 80, completion_tokens: 5, total_tokens: 85 } }
                 ]);
             }
 
@@ -808,15 +809,21 @@
                             delta: {}
                         }
                     ]
-                }
+                },
+                { choices: [], usage: { prompt_tokens: 90, completion_tokens: 2, total_tokens: 92 } }
             ]);
         };
 
         var res = g.rawPromptStream("use tool", "gpt-6-luna", __, false, [ "echo" ]);
         requests.forEach(function(body) {
+            ow.test.assert(body.stream_options.include_usage, true, "Official Chat requests their terminal usage frame")
             ow.test.assert(body.reasoning_effort, "none", "Luna native tools use the Chat Completions compatibility effort")
             ow.test.assert(Object.prototype.hasOwnProperty.call(body, "temperature"), false, "Streaming leaves temperature to the provider")
         })
+        var stats = g.getLastStats()
+        ow.test.assert(stats.tokens.total, 92, "Legacy usage still describes the last model call")
+        ow.test.assert(stats.rounds.map(round => round.tokens.total), [85, 92], "Terminal usage from each native tool round")
+        ow.test.assert(stats.operationTokens.total, 177, "Operation usage counts each round once")
         ow.test.assert(res.content, "done", "Problem finishing OpenAI streaming tool recursion.");
         ow.test.assert(requests.length, 2, "Problem with number of OpenAI streaming tool recursion requests.");
         ow.test.assert(requests[1].messages.length, 3, "Problem duplicating OpenAI streaming tool recursion messages.");

@@ -1,0 +1,18 @@
+include:
+- autoTestAll.common.yaml
+
+jobs:
+
+# Exercise OAuth through public REST methods.
+- name: OAuthClient::RESTClient
+  to: OpenAF Test
+  exec: args.func = require("autoTestAll.OAuthClient.js").testRESTClient
+
+# Verify assertion typing, audience and signature.
+- name: OAuthClient::ClientAssertion
+  to: OpenAF Test
+  exec: args.func = require("autoTestAll.OAuthClient.js").testClientAssertion
+
+todo:
+- OAuthClient::RESTClient
+- OAuthClient::ClientAssertion

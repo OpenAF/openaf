@@ -41,6 +41,16 @@ import java.lang.String;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpHandler;
 import com.sun.net.httpserver.HttpServer;
+import com.sun.net.httpserver.HttpsExchange;
+import com.sun.net.httpserver.HttpsParameters;
+import javax.net.ssl.SSLParameters;
+import javax.net.ssl.SSLPeerUnverifiedException;
+import java.security.MessageDigest;
+import java.security.cert.Certificate;
+import java.util.Base64;
+import java.util.Collections;
+import java.util.WeakHashMap;
+import openaf.oauth.ClientCertificateTlsProfile;
 import com.sun.net.httpserver.HttpsConfigurator;
 import com.sun.net.httpserver.HttpsServer;
 import javax.net.ssl.SSLContext;
@@ -146,6 +156,12 @@ public class HTTPServer extends ScriptableObject {
     }
 	protected String impl;
 	protected boolean isSecure = false;
+    private boolean oauthMutualTls = false;
+    private static final Map<Scriptable, String> OAUTH_TLS_PEERS = Collections.synchronizedMap(new WeakHashMap<>());
+
+    public static String oauthPeerThumbprint(Scriptable request) {
+        return OAUTH_TLS_PEERS.get(request);
+    }
 	protected Map<String, HttpHandler> javaHandlers = new ConcurrentHashMap<>();
 	protected String defaultHandler = null;
 	
@@ -431,12 +447,20 @@ public class HTTPServer extends ScriptableObject {
 	 * </odoc>
 	 */
 	@JSConstructor
-	public void newHTTPd(int port, Object host, String keyStorePath, Object password, Object errorFunction, Object ws, int timeout, String aImpl) throws IOException {
+	public void newHTTPd(int port, Object host, String keyStorePath, Object password, Object errorFunction, Object ws, int timeout, String aImpl, Object tlsProfile) throws IOException {
+        Scriptable profile = tlsProfile instanceof Scriptable && !(tlsProfile instanceof Undefined) ? (Scriptable) tlsProfile : null;
+        boolean oauthTls = profile != null;
+        Object requireClientAuth = oauthTls ? ScriptableObject.getProperty(profile, "clientAuth") : null;
+        oauthMutualTls = oauthTls && !Boolean.FALSE.equals(requireClientAuth);
+        if (oauthTls && (!"java".equals(aImpl) || keyStorePath == null || "undefined".equals(keyStorePath)
+                || password == null || password instanceof Undefined)) {
+            throw new IOException("OAuth TLS configuration requires a Java HTTPS listener");
+        }
         if (port <= 0 && (!"java".equals(aImpl) || (keyStorePath != null && !keyStorePath.equals("undefined")))) {
 			port = findRandomOpenPortOnAllLocalInterfaces();
 		}
 
-		if ((keyStorePath != null && !keyStorePath.equals("undefined") && password != null && !(password instanceof Undefined)) ) {
+		if (!oauthTls && (keyStorePath != null && !keyStorePath.equals("undefined") && password != null && !(password instanceof Undefined))) {
 			USE_JAVA_HTTP_SERVER = false;
 			USE_NWU2 = true;
 			this.impl = "nwu2"; // Default to NWU2 if keyStorePath is provided
@@ -455,7 +479,7 @@ public class HTTPServer extends ScriptableObject {
 		
 		if (USE_JAVA_HTTP_SERVER) {
 			// Use Java built-in HTTP server implementation
-            initializeJavaHttpServer(Math.max(0, port), host, keyStorePath, password, errorFunction);
+            initializeJavaHttpServer(Math.max(0, port), host, keyStorePath, password, errorFunction, profile);
             port = serverport;
 		} else {
 			// Use existing NWU implementation
@@ -465,7 +489,7 @@ public class HTTPServer extends ScriptableObject {
 		id = Integer.toString(port) + this.hashCode();
 	}
 	
-	private void initializeJavaHttpServer(int port, Object host, String keyStorePath, Object password, Object errorFunction) throws IOException {
+	private void initializeJavaHttpServer(int port, Object host, String keyStorePath, Object password, Object errorFunction, Scriptable tlsProfile) throws IOException {
 		InetSocketAddress address;
 		if (host == null || host instanceof Undefined) {
 			address = new InetSocketAddress(port);
@@ -502,8 +526,28 @@ public class HTTPServer extends ScriptableObject {
 				javax.net.ssl.KeyManagerFactory kmf = javax.net.ssl.KeyManagerFactory.getInstance("SunX509");
 				kmf.init(ks, passwordChars);
 				
-				sslContext.init(kmf.getKeyManagers(), null, null);
-				javaHttpsServer.setHttpsConfigurator(new HttpsConfigurator(sslContext));
+                // Client identity is established by JSSE before serving the HTTP request.
+                if (oauthMutualTls) {
+                    Object file = ScriptableObject.getProperty(tlsProfile, "trustStore");
+                    Object passwordEnv = ScriptableObject.getProperty(tlsProfile, "trustStorePasswordEnv");
+                    if (!(file instanceof CharSequence) || !(passwordEnv instanceof CharSequence)) {
+                        throw new IOException("OAuth mutual TLS requires a client trust store");
+                    }
+                    String trustPassword = System.getenv(passwordEnv.toString());
+                    if (trustPassword == null) throw new IOException("OAuth client trust store password unavailable");
+                    sslContext.init(kmf.getKeyManagers(), ClientCertificateTlsProfile.trustManagers(file.toString(), trustPassword), null);
+                    javaHttpsServer.setHttpsConfigurator(new HttpsConfigurator(sslContext) {
+                        @Override
+                        public void configure(HttpsParameters parameters) {
+                            SSLParameters ssl = getSSLContext().getDefaultSSLParameters();
+                            ssl.setNeedClientAuth(true);
+                            parameters.setSSLParameters(ssl);
+                        }
+                    });
+                } else {
+                    sslContext.init(kmf.getKeyManagers(), null, null);
+                    javaHttpsServer.setHttpsConfigurator(new HttpsConfigurator(sslContext));
+                }
 				
                 javaExecutor = newJavaExecutor();
                 javaHttpsServer.setExecutor(javaExecutor);
@@ -1424,6 +1468,21 @@ public class HTTPServer extends ScriptableObject {
 			request.put("path", request, exchange.getRequestURI().getPath());
 			request.put("query", request, exchange.getRequestURI().getQuery());
 			
+            // The thumbprint is available only for a TLS-authenticated exchange.
+            if (oauthMutualTls && exchange instanceof HttpsExchange) {
+                try {
+                    Certificate[] peer = ((HttpsExchange) exchange).getSSLSession().getPeerCertificates();
+                    if (peer.length > 0) {
+                        byte[] digest = MessageDigest.getInstance("SHA-256").digest(peer[0].getEncoded());
+                        OAUTH_TLS_PEERS.put(request, Base64.getUrlEncoder().withoutPadding().encodeToString(digest));
+                    }
+                } catch (SSLPeerUnverifiedException ignored) {
+                    // Requests without verified evidence cannot use a certificate-bound token.
+                } catch (java.security.GeneralSecurityException e) {
+                    throw new IOException("Cannot obtain OAuth TLS peer identity", e);
+                }
+            }
+
 			// Headers
 			Scriptable headers = cx.newObject((Scriptable) AFCmdBase.jse.getGlobalscope());
 			exchange.getRequestHeaders().forEach((key, values) -> {

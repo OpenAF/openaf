@@ -3,6 +3,7 @@
 include:
    - autoTestAll.common.yaml
    - autoTestAll.ServerOAuth.yaml
+   - autoTestAll.OAuthResource.yaml
 
 jobs:
    # Server tests

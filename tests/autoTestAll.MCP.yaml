@@ -100,6 +100,41 @@ jobs:
      to  : OpenAF Test
      exec: args.func = args.tests.testMCPAutoClientLegacyOnlyDiscoverError
 
+   - name: MCP::modern server validates request headers
+     from: MCP::Init
+     to  : OpenAF Test
+     exec: args.func = args.tests.testMCPModernServerValidatesRequestHeaders
+
+   - name: MCP::modern caching hints
+     from: MCP::Init
+     to  : OpenAF Test
+     exec: args.func = args.tests.testMCPModernCacheHints
+
+   - name: MCP::client sends spec request headers
+     from: MCP::Init
+     to  : OpenAF Test
+     exec: args.func = args.tests.testMCPClientSendsSpecRequestHeaders
+
+   - name: MCP::client opt-in cache
+     from: MCP::Init
+     to  : OpenAF Test
+     exec: args.func = args.tests.testMCPClientOptInCache
+
+   - name: MCP::x-mcp-header annotations
+     from: MCP::Init
+     to  : OpenAF Test
+     exec: args.func = args.tests.testMCPHeaderAnnotations
+
+   - name: MCP::server validates Mcp-Param headers
+     from: MCP::Init
+     to  : OpenAF Test
+     exec: args.func = args.tests.testMCPServerValidatesParamHeaders
+
+   - name: MCP::client mirrors Mcp-Param headers
+     from: MCP::Init
+     to  : OpenAF Test
+     exec: args.func = args.tests.testMCPClientMirrorsParamHeaders
+
 todo:
    - MCP::OAuth discovery with client credentials
    - MCP::OAuth authorization URL includes resource and PKCE
@@ -119,3 +154,10 @@ todo:
    - MCP::JSON-RPC stdio concurrent exec
    - MCP::OAuth rejects insecure endpoints and issuer mismatch
    - MCP::auto client legacy-only discover error
+   - MCP::modern server validates request headers
+   - MCP::modern caching hints
+   - MCP::client sends spec request headers
+   - MCP::client opt-in cache
+   - MCP::x-mcp-header annotations
+   - MCP::server validates Mcp-Param headers
+   - MCP::client mirrors Mcp-Param headers

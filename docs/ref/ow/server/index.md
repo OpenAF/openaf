@@ -13,6 +13,7 @@
 - [ow.server.ldap](ldap/index.md)
 - [ow.server.locks](locks/index.md)
 - [ow.server.mcp](mcp/index.md)
+- [ow.server.oauth](oauth/index.md)
 - [ow.server.openafServer](openafserver/index.md)
 - [ow.server.queue](queue/index.md)
 - [ow.server.rest](rest/index.md)
@@ -30,7 +31,7 @@ Creates an agent registry for Agent-to-Agent (A2A) messaging over MCP. Agents ca
 
 Sources:
 
-- js/owrap.server.js:2375
+- js/owrap.server.js:3155
 
 <a id="api-ow-server-authappcheck-eb0fc909"></a>
 
@@ -148,7 +149,7 @@ To provide another custom `aListImplementation` it should contain the following 
 
 Sources:
 
-- js/owrap.server.js:2727
+- js/owrap.server.js:3507
 
 <a id="api-ow-server-clusterchspeersimpl-492946a3"></a>
 
@@ -179,7 +180,7 @@ There are several implementation options:
 
 Sources:
 
-- js/owrap.server.js:3044
+- js/owrap.server.js:3824
 
 <a id="api-ow-server-daemon-dd1a6506"></a>
 
@@ -278,8 +279,10 @@ The function will listen for incoming MCP requests on standard input and respond
 `opts`.rawToolResults (default false) preserves MCP content/structuredContent/isError envelopes returned by tools.
 `opts` is an optional map: { modern: false } (default). When modern is true this also serves the 2026-07-28
 stateless/per-request MCP protocol era (per-request _meta protocol version, server/discover, resultType,
-ttlMs/cacheScope on list results, UnsupportedProtocolVersionError) side-by-side with the legacy
+ttlMs/cacheScope on cacheable results, UnsupportedProtocolVersionError) side-by-side with the legacy
 initialize-handshake era used above, for any request that carries a modern _meta protocol version.
+`opts`.ttlMs (default 0) and `opts`.cacheScope (default "private") set the caching hints advertised on
+server/discover, list and resources/read results in the modern era.
 When modern is false (the default) behavior is 100% unchanged from previous releases.
 
 Example usage:
@@ -330,7 +333,7 @@ Example usage:
 
 Sources:
 
-- js/owrap.server.js:2147
+- js/owrap.server.js:2916
 
 <a id="api-ow-server-processarguments-e580913c"></a>
 

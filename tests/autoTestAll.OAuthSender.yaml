@@ -1,0 +1,12 @@
+include:
+- autoTestAll.common.yaml
+
+jobs:
+
+# Exercise DPoP token and resource proofs with a local issuer fixture.
+- name: OAuthSender::DPoP
+  to: OpenAF Test
+  exec: args.func = require("autoTestAll.OAuthSender.js").testDPoP
+
+todo:
+- OAuthSender::DPoP

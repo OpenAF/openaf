@@ -1005,10 +1005,11 @@ OpenWrap.ai.prototype.__gpttypes = {
                 _applyReasoning(body, true)
 
                 // Use terminal output for continuation and emit only text deltas to the callback.
-                var events = [], totals = {}, content = ""
+                var events = [], previousStats, content = ""
                 var input = _promptResponsesInput(messages)
                 for (var turn = 0; turn < 16; turn++) {
                     body.input = input
+                    if (isFunction(_r._miniACheckRequest)) _r._miniACheckRequest(body, body.model)
                     if (isDef(_debugCh)) $ch(_debugCh).set({ _t: nowNano(), _f: "client" }, body)
                     var response, streamError
                     if (streaming) {
@@ -1032,10 +1033,8 @@ OpenWrap.ai.prototype.__gpttypes = {
                     }
                     if (isDef(_debugCh)) $ch(_debugCh).set({ _t: nowNano(), _f: "llm" }, response)
                     var stats = _captureStats(response, body)
-                    if (stats && stats.tokens) {
-                        Object.keys(stats.tokens).forEach(key => { totals[key] = (totals[key] || 0) + stats.tokens[key] })
-                        stats.tokens = clone(totals)
-                    }
+                    if (turn > 0) _lastStats = ow.ai.__combineRoundStats(previousStats, stats, true)
+                    previousStats = _lastStats
                     if (!isMap(response) || response.error != null) return response
                     if (response.status == "failed") return merge(response, { error: { message: "OpenAI Responses request failed" } })
                     if (!isArray(response.output) || !["completed", "incomplete"].includes(response.status)) {
@@ -1062,7 +1061,7 @@ OpenWrap.ai.prototype.__gpttypes = {
                     var reason = response.status == "incomplete" ?
                         (response.incomplete_details && response.incomplete_details.reason == "max_output_tokens" ? "length" : "content_filter") :
                         (refusal.length ? "content_filter" : (calls.length ? "tool_calls" : "stop"))
-                    if (stats) stats.finishReasons = [reason]
+                    if (_lastStats) _lastStats.finishReasons = [reason]
                     var prepared = reason == "tool_calls" ? _prepareToolCalls(calls, body.tools) : __
                     content += text
                     if (isDef(prepared)) {
@@ -1371,6 +1370,7 @@ OpenWrap.ai.prototype.__gpttypes = {
                     }
                     if (isDef(po.temperature)) body.temperature = po.temperature
                     if (request.descriptor) body = _applyReasoning(merge(d.copy(aOptions.params || {}), body), transport == "responses")
+                    if (request.descriptor && isFunction(_r._miniACheckRequest)) _r._miniACheckRequest(body, request.model)
                     var raw = d.execution(() => _r._decisionRequest(_route(endpoint, request.model), body), "openai")
                     return { raw: raw, stats: _captureStats(raw, body) }
                 },
@@ -1449,6 +1449,7 @@ OpenWrap.ai.prototype.__gpttypes = {
                                 }
                                 if (isDef(temperature)) body.temperature = temperature
                                 _applyReasoning(body, toolTransport == "responses")
+                                if (isFunction(_r._miniACheckRequest)) _r._miniACheckRequest(body, model)
                                 var raw = d.execution(() => _r._decisionRequest(_route(toolTransport == "responses" ? "responses" : "chat/completions", model), body), "openai")
                                 execution = { raw: raw, stats: _captureStats(raw, body) }
                             } else execution = _r.rawStructuredPrompt(request)
@@ -1652,6 +1653,7 @@ OpenWrap.ai.prototype.__gpttypes = {
                         }
                     }
                     // Continue only the selected assistant turn and keep its calls together.
+                    _captureStats(_res, body)
                     var choice = isMap(_res) && isArray(_res.choices) ? _res.choices[0] : __
                     if (isMap(choice) && isMap(choice.message)) {
                         var message = merge({ role: "assistant" }, choice.message)
@@ -1660,12 +1662,14 @@ OpenWrap.ai.prototype.__gpttypes = {
                             var prepared = _prepareToolCalls(message.tool_calls, body.tools)
                             if (isDef(prepared)) {
                                 _r.conversation = _r.conversation.concat([message], _toolMessages(prepared))
-                                return _r.rawPrompt([], aModel, aTemperature, aJsonFlag, aTools)
+                                var precedingStats = _lastStats
+                                var continuation = _r.rawPrompt([], aModel, aTemperature, aJsonFlag, aTools)
+                                _lastStats = ow.ai.__combineRoundStats(precedingStats, _lastStats)
+                                return continuation
                             }
                         }
                         if (_res.error == null) _r.conversation = _r.conversation.concat(message)
                     }
-                    _captureStats(_res, body)
                     return _res
                 },
                 rawPromptStream: (aPrompt, aModel, aTemperature, aJsonFlag, aTools, aOnDelta) => {
@@ -1737,18 +1741,24 @@ OpenWrap.ai.prototype.__gpttypes = {
                     if (reasoningRoute == "none") body.reasoning_effort = "none"
                     if (isDef(_debugCh)) $ch(_debugCh).set({_t:nowNano(),_f:'client'}, merge({_t:nowNano(),_f:'client'}, body))
 
+                    // Request the final usage frame only on the official Chat endpoint.
+                    if (aOptions.mode == "openai" && /^https:\/\/api\.openai\.com(?:\/v1)?\/?$/.test(aOptions.url)) {
+                        body.stream_options = merge({ include_usage: true }, body.stream_options || {})
+                    }
                     var events = []
                     var content = ""
                     var toolCallsMap = {}
                     var lastResponse = __
                     var finishReason = __
                     var hasOutput = false
+                    var streamUsage
                     var readChatStream = () => _readSseStream(_r._requestStream(_route("chat/completions", aModel), body), payload => {
                         if (payload === "[DONE]") return true
                         var data = isMap(payload) ? payload : jsonParse(payload, __, __, true)
                         if (isDef(data)) {
                             events.push(data)
                             lastResponse = data
+                            if (isMap(data.usage)) streamUsage = data.usage
                             if (isArray(data.choices)) {
                                 data.choices.filter((choice, index) => (choice.index == null ? index : choice.index) === 0).forEach(choice => {
                                     if (isString(choice.finish_reason)) finishReason = choice.finish_reason
@@ -1786,6 +1796,7 @@ OpenWrap.ai.prototype.__gpttypes = {
                         if (retry == "none") {
                             body.reasoning_effort = "none"
                             events = []
+                            streamUsage = __
                             lastResponse = __
                             streamError = readChatStream()
                             if (isUnDef(streamError) && isDef(finishReason)) _toolReasoningRoutes.set(reasoningKey, retry)
@@ -1798,6 +1809,7 @@ OpenWrap.ai.prototype.__gpttypes = {
                         return streamError
                     }
                     if (isDef(_debugCh)) $ch(_debugCh).set({_t:nowNano(),_f:'llm'}, { _t: nowNano(), _f: "llm", events: events })
+                    _captureStats(isMap(streamUsage) ? merge(lastResponse || {}, { usage: streamUsage }) : lastResponse, body)
                     var toolCalls = Object.keys(toolCallsMap).map(k => toolCallsMap[k])
                     
                     // Only a completed tool turn may execute its assembled calls.
@@ -1806,7 +1818,9 @@ OpenWrap.ai.prototype.__gpttypes = {
                         var message = { role: "assistant", content: content || null, tool_calls: toolCalls }
                         if (isDef(prepared)) {
                             _r.conversation = _r.conversation.concat([message], _toolMessages(prepared))
+                            var precedingStats = _lastStats
                             var result = _r.rawPromptStream([], aModel, aTemperature, aJsonFlag, aTools, aOnDelta)
+                            _lastStats = ow.ai.__combineRoundStats(precedingStats, _lastStats)
                             if (isArray(result.events)) result.events = events.concat(result.events)
                             if (isString(result.content)) result.content = content + result.content
                             return result
@@ -1815,7 +1829,6 @@ OpenWrap.ai.prototype.__gpttypes = {
                     } else if (content.length > 0) {
                         _r.conversation = _r.conversation.concat({ role: "assistant", content: content })
                     }
-                    _captureStats(lastResponse, body)
                     return { content: content, events: events, toolCalls: toolCalls, finishReason: finishReason }
                 },
                 promptStream: (aPrompt, aModel, aTemperature, aJsonFlag, aTools, aOnDelta) => {
@@ -1955,10 +1968,28 @@ OpenWrap.ai.prototype.__gpttypes = {
                         return res
                     }
                 },
-                getModelInfo: (aModelId) => {
+                getModelLimits: (aModelId) => {
+                    aModelId = _$(aModelId, "aModelId").isString().default(_model)
+                    if (/^https:\/\/openrouter\.ai(?:\/|$)/i.test(aOptions.url)) {
+                        var response = _r._request(_route("models"), {}, "GET", 2000)
+                        var info = isMap(response) && isArray(response.data) ? response.data.find(m => m.id === aModelId) : __
+                        if (!isMap(info)) return {}
+                        var top = isMap(info.top_provider) ? info.top_provider : {}
+                        return {
+                            contextWindow: top.context_length > 0 ? Math.min(info.context_length || Infinity, top.context_length) : info.context_length,
+                            maxOutputTokens: top.max_completion_tokens,
+                            source: "OpenRouter model list"
+                        }
+                    }
+                    var info = _r.getModelInfo(aModelId, 2000)
+                    if (!isMap(info) || info.error) return {}
+                    return { contextWindow: info.context_length, maxInputTokens: info.max_input_tokens,
+                        maxOutputTokens: info.max_output_tokens, source: "provider metadata" }
+                },
+                getModelInfo: (aModelId, aTimeout) => {
                     aModelId = _$(aModelId, "aModelId").isString().default(_model)
                     var _modelId = encodeURIComponent(aModelId)
-                    return _r._request(_route("models/" + _modelId), {}, "GET")
+                    return _r._request(_route("models/" + _modelId), {}, "GET", aTimeout)
                 },
                 getEmbeddings: (aInput, aDimensions, aEmbeddingModel) => {
                     aInput = _$(aInput, "aInput").$_()
@@ -1979,14 +2010,14 @@ OpenWrap.ai.prototype.__gpttypes = {
                     _captureStats(_res, body)
                     return _res
                 },
-                _request: (aURI, aData, aVerb) => {
+                _request: (aURI, aData, aVerb, aTimeout) => {
                     _$(aURI, "aURI").isString().$_()
                     aData = _$(aData, "aData").isMap().default({})
                     aVerb = _$(aVerb, "aVerb").isString().default("POST")
                  
-                    var _h = new ow.obj.http(__, __, __, __, __, __, __, { timeout: _timeout })
+                    var _h = new ow.obj.http(__, __, __, __, __, __, __, { timeout: aTimeout || _timeout })
                     var __m = { 
-                       conTimeout    : 60000,
+                       conTimeout    : aTimeout || 60000,
                        httpClient    : _h,
                        requestHeaders: _headers("*/*")
                     } 
@@ -2606,6 +2637,7 @@ OpenWrap.ai.prototype.__gpttypes = {
                     if (isDef(_debugCh)) $ch(_debugCh).set({_t:nowNano(),_f:'client'}, merge({_t:nowNano(),_f:'client'}, body))
                     var _res = _r._request("models/" + aModel + ":generateContent", body)
                     if (isDef(_debugCh)) $ch(_debugCh).set({_t:nowNano(),_f:'llm'}, merge({_t:nowNano(),_f:'llm'}, _res))   
+                    _captureStats(_res, aModel)
                     // Process the same candidate the prompt wrapper exposes.
                     var candidate = isMap(_res) && isArray(_res.candidates) ? _res.candidates[0] : __
                     if (isMap(candidate) && candidate.finishReason == "STOP" && isMap(candidate.content) && isArray(candidate.content.parts)) {
@@ -2613,10 +2645,12 @@ OpenWrap.ai.prototype.__gpttypes = {
                         _r.conversation = _r.conversation.concat(newPrompts, [candidate.content])
                         if (results.length) {
                             _r.conversation.push({ role: "user", parts: results })
-                            return _r.rawPrompt([], aModel, aTemperature, aJsonFlag, aTools)
+                            var precedingStats = _lastStats
+                            var continuation = _r.rawPrompt([], aModel, aTemperature, aJsonFlag, aTools)
+                            _lastStats = ow.ai.__combineRoundStats(precedingStats, _lastStats)
+                            return continuation
                         }
                     }
-                    _captureStats(_res, aModel)
                     return _res
                 },
                 rawPromptStream: (aPrompt, aModel, aTemperature, aJsonFlag, aTools, aOnDelta) => {
@@ -2733,7 +2767,9 @@ OpenWrap.ai.prototype.__gpttypes = {
                     if (parts.length) _r.conversation = _r.conversation.concat(newPrompts, [{ role: "model", parts: parts }])
                     if (results.length) {
                         _r.conversation.push({ role: "user", parts: results })
+                        var precedingStats = _lastStats
                         var result = _r.rawPromptStream([], aModel, aTemperature, aJsonFlag, aTools, aOnDelta)
+                        _lastStats = ow.ai.__combineRoundStats(precedingStats, _lastStats)
                         if (isArray(result.events)) result.events = events.concat(result.events)
                         if (isString(result.content) && result.error == null) result.content = content + result.content
                         return result
@@ -2796,12 +2832,12 @@ OpenWrap.ai.prototype.__gpttypes = {
                     if (isDef(res.models)) res = res.models
                     return res
                 },
-                getModelInfo: (aModelId) => {
+                getModelInfo: (aModelId, aTimeout) => {
                     aModelId = _$(aModelId, "aModelId").isString().default(_model)
                     var _modelName = aModelId
                     if (_modelName.indexOf("models/") === 0) _modelName = _modelName.substring("models/".length)
                     _modelName = encodeURIComponent(_modelName)
-                    return _r._request("models/" + _modelName, {}, "GET")
+                    return _r._request("models/" + _modelName, {}, "GET", aTimeout)
                 },
                 getEmbeddings: (aInput, aDimensions, aEmbeddingModel) => {
                     aInput = _$(aInput, "aInput").$_()
@@ -2827,14 +2863,14 @@ OpenWrap.ai.prototype.__gpttypes = {
                     _captureStats(_res, aEmbeddingModel)
                     return _res
                 },
-                _request: (aURI, aData, aVerb) => {
+                _request: (aURI, aData, aVerb, aTimeout) => {
                     _$(aURI, "aURI").isString().$_()
                     aData = _$(aData, "aData").isMap().default({})
                     aVerb = _$(aVerb, "aVerb").isString().default("POST")
                  
-                    var _h = new ow.obj.http(__, __, __, __, __, __, __, { timeout: _timeout })
+                    var _h = new ow.obj.http(__, __, __, __, __, __, __, { timeout: aTimeout || _timeout })
                     var __m = { 
-                       conTimeout    : 60000,
+                       conTimeout    : aTimeout || 60000,
                        httpClient    : _h,
                        requestHeaders: merge(aOptions.headers, { 
                           //Authorization: "Bearer " + Packages.openaf.AFCmdBase.afc.dIP(_key),
@@ -3250,6 +3286,7 @@ OpenWrap.ai.prototype.__gpttypes = {
                     var _res = _r._request(uri, body)
                     if (isDef(_debugCh)) $ch(_debugCh).set({_t:nowNano(),_f:'llm'}, merge({_t:nowNano(),_f:'llm'}, _res))
 
+                    _captureStats(_res, aModel)
                     // Continue only after Ollama returns a completed assistant turn.
                     if (isMap(_res) && _res.error == null && isMap(_res.message)) {
                         var message = merge({ role: "assistant", content: "" }, _res.message)
@@ -3257,11 +3294,13 @@ OpenWrap.ai.prototype.__gpttypes = {
                             isArray(message.tool_calls) && message.tool_calls.length) {
                             var results = _prepareOllamaTools(message.tool_calls, aTools).map(_ollamaToolResult)
                             _r.conversation = _r.conversation.concat([message], results)
-                            return _r.rawPrompt([], aModel, aTemperature, aJsonFlag, aTools)
+                            var precedingStats = _lastStats
+                            var continuation = _r.rawPrompt([], aModel, aTemperature, aJsonFlag, aTools)
+                            _lastStats = ow.ai.__combineRoundStats(precedingStats, _lastStats)
+                            return continuation
                         }
                         _r.conversation.push(message)
                     }
-                    _captureStats(_res, aModel)
                     return _res
                 },
                 rawPromptStream: (aPrompt, aModel, aTemperature, aJsonFlag, aTools, aOnDelta) => {
@@ -3362,7 +3401,9 @@ OpenWrap.ai.prototype.__gpttypes = {
                         var results = _prepareOllamaTools(streamedToolCalls, aTools).map(_ollamaToolResult)
                         message.tool_calls = streamedToolCalls
                         _r.conversation = _r.conversation.concat([message], results)
+                        var precedingStats = _lastStats
                         var result = _r.rawPromptStream([], aModel, aTemperature, aJsonFlag, aTools, aOnDelta)
+                        _lastStats = ow.ai.__combineRoundStats(precedingStats, _lastStats)
                         if (isArray(result.events)) result.events = events.concat(result.events)
                         if (isString(result.content) && result.error == null) result.content = content + result.content
                         return result
@@ -3410,9 +3451,26 @@ OpenWrap.ai.prototype.__gpttypes = {
                         return res
                     }
                 },
-                getModelInfo: (aModelId) => {
+                getModelInfo: (aModelId, aTimeout) => {
                     aModelId = _$(aModelId, "aModelId").isString().default(_model)
-                    return _r._request("/api/show", { model: aModelId })
+                    return _r._request("/api/show", { model: aModelId }, "POST", aTimeout)
+                },
+                getModelLimits: (aModelId) => {
+                    aModelId = _$(aModelId, "aModelId").isString().default(_model)
+                    var filename = aModelId.split("/").pop()
+                    var canonical = filename.indexOf(":") < 0 && aModelId.indexOf("@") < 0 ? aModelId + ":latest" : aModelId
+                    var running = _r._request("/api/ps", {}, "GET", 2000)
+                    var loaded = isMap(running) && isArray(running.models) ? running.models.find(m => m.name === canonical || m.model === canonical) : __
+                    var allocated = isMap(loaded) && isNumber(loaded.context_length) && loaded.context_length > 0 ? loaded.context_length : __
+                    var requested = isNumber(_params.num_ctx) && _params.num_ctx > 0 ? _params.num_ctx : __
+                    if (isDef(requested)) {
+                        var info = _r.getModelInfo(aModelId, 2000)
+                        var fields = isMap(info) && isMap(info.model_info) ? info.model_info : {}
+                        var key = String(fields["general.architecture"] || "") + ".context_length"
+                        if (isNumber(fields[key]) && fields[key] > 0) requested = Math.min(requested, fields[key])
+                        return { contextWindow: requested, source: "Ollama num_ctx" }
+                    }
+                    return isDef(allocated) ? { contextWindow: allocated, source: "Ollama running allocation" } : {}
                 },
                 getEmbeddings: (aInput, aDimensions, aEmbeddingModel) => {
                     aInput = _$(aInput, "aInput").$_()
@@ -3433,18 +3491,18 @@ OpenWrap.ai.prototype.__gpttypes = {
                     _captureStats(_res, aEmbeddingModel)
                     return _res
                 },
-                _request: (aURI, aData, aVerb) => {
+                _request: (aURI, aData, aVerb, aTimeout) => {
                     _$(aURI, "aURI").isString().$_()
                     aData = _$(aData, "aData").isMap().default({})
                     aVerb = _$(aVerb, "aVerb").isString().default("POST")
                  
                     if (!aURI.startsWith("/")) aURI = "/" + aURI
 
-                    var _ownsClient = isUnDef(this._h)
-                    var _h = _ownsClient ? new ow.obj.http(__, __, __, __, __, __, __, { timeout: _timeout }) : this._h
+                    var _ownsClient = isDef(aTimeout) || isUnDef(this._h)
+                    var _h = _ownsClient ? new ow.obj.http(__, __, __, __, __, __, __, { timeout: aTimeout || _timeout }) : this._h
                     
                     var __r = { 
-                       conTimeout    : 60000,
+                       conTimeout    : aTimeout || 60000,
                        httpClient    : _h,
                        requestHeaders: {
                          Accept: "*/*"
@@ -3546,6 +3604,7 @@ OpenWrap.ai.prototype.__gpttypes = {
                     if (isDef(aResponse.usage.cache_read_input_tokens)) tokens.cacheRead = aResponse.usage.cache_read_input_tokens
                     if (Object.keys(tokens).length > 0) stats.tokens = tokens
                     stats.usage = aResponse.usage
+                    stats.cacheTokensAdditional = true
                 }
 
                 if (isArray(aResponse.content)) {
@@ -3929,7 +3988,10 @@ OpenWrap.ai.prototype.__gpttypes = {
                         _r.conversation.push({ role: "assistant", content: _res.content })
                         if (results.length) {
                             _r.conversation.push({ role: "user", content: results })
-                            return _r.rawPrompt([], aModel, _temperatureExplicit ? aTemperature : __, aJsonFlag, aTools)
+                            var precedingStats = _lastStats
+                            var continuation = _r.rawPrompt([], aModel, _temperatureExplicit ? aTemperature : __, aJsonFlag, aTools)
+                            _lastStats = ow.ai.__combineRoundStats(precedingStats, _lastStats)
+                            return continuation
                         }
                     }
                     return _res
@@ -4111,7 +4173,9 @@ OpenWrap.ai.prototype.__gpttypes = {
                                 { role: "assistant", content: contentBlocks },
                                 { role: "user", content: results }
                             ])
+                            var precedingStats = _lastStats
                             var result = _r.rawPromptStream([], aModel, _temperatureExplicit ? aTemperature : __, aJsonFlag, aTools, aOnDelta)
+                            _lastStats = ow.ai.__combineRoundStats(precedingStats, _lastStats)
                             if (isArray(result.events)) result.events = events.concat(result.events)
                             return result
                         }
@@ -4164,23 +4228,23 @@ OpenWrap.ai.prototype.__gpttypes = {
                         return res
                     }
                 },
-                getModelInfo: (aModelId) => {
+                getModelInfo: (aModelId, aTimeout) => {
                     aModelId = _$(aModelId, "aModelId").isString().default(_model)
                     var _modelId = encodeURIComponent(aModelId)
-                    return _r._request("v1/models/" + _modelId, {}, "GET")
+                    return _r._request("v1/models/" + _modelId, {}, "GET", aTimeout)
                 },
                 getEmbeddings: (aInput, aDimensions, aEmbeddingModel) => {
                     throw "Text embeddings not supported by Anthropic"
                 },
-                _request: (aURI, aData, aVerb) => {
+                _request: (aURI, aData, aVerb, aTimeout) => {
                     _$(aURI, "aURI").isString().$_()
                     aData = _$(aData, "aData").isMap().default({})
                     aVerb = _$(aVerb, "aVerb").isString().default("POST")
                  
-                    var _h = new ow.obj.http(__, __, __, __, __, __, __, { timeout: _timeout })
+                    var _h = new ow.obj.http(__, __, __, __, __, __, __, { timeout: aTimeout || _timeout })
                     var _reqHeaders = _anthropicHeaders("*/*")
                     var __m = { 
-                       conTimeout    : 60000,
+                       conTimeout    : aTimeout || 60000,
                        httpClient    : _h,
                        requestHeaders: _reqHeaders
                     } 
@@ -4453,6 +4517,47 @@ OpenWrap.ai.prototype.gpt.prototype.getModelInfo = function(aModelId) {
     }
 }
 
+// Keep the most recent request available alongside aggregate tool-round usage.
+OpenWrap.ai.prototype.__combineRoundStats = function(first, last, aggregate) {
+    var rounds = (first && first.rounds || [first]).concat(last && last.rounds || [last])
+    var stats = isMap(last) ? clone(last) : isMap(first) ? clone(first) : {}
+    var tokens = {}
+    rounds.forEach(round => {
+        if (!isMap(round) || !isMap(round.tokens)) return
+        Object.keys(round.tokens).forEach(key => {
+            var value = round.tokens[key]
+            if (isNumber(value) && isFinite(value) && value >= 0) tokens[key] = (tokens[key] || 0) + value
+        })
+    })
+    if (Object.keys(tokens).length > 0) {
+        stats.operationTokens = tokens
+        if (aggregate === true) stats.tokens = tokens
+    }
+    stats.rounds = rounds.map(round => isMap(round) ? round : {})
+    return stats
+}
+
+/**
+ * <odoc>
+ * <key>ow.ai.gpt.prototype.getModelLimits(aModelId) : Map</key>
+ * Returns available contextWindow, maxInputTokens and maxOutputTokens limits and their source.
+ * Unavailable limits are omitted. An adapter may also return the exact catalogModelId.
+ * </odoc>
+ */
+OpenWrap.ai.prototype.gpt.prototype.getModelLimits = function(aModelId) {
+    if (isFunction(this.model.getModelLimits)) return this.model.getModelLimits(aModelId)
+    if (!isFunction(this.model.getModelInfo)) return {}
+    var info = this.model.getModelInfo(aModelId, 2000)
+    if (!isMap(info) || info.error) return {}
+    var limits = isMap(info.capabilities) && isMap(info.capabilities.limits) ? info.capabilities.limits : {}
+    return {
+        contextWindow: limits.maxContextWindowTokens || info.context_length,
+        maxInputTokens: limits.maxPromptTokens || info.inputTokenLimit || info.max_input_tokens,
+        maxOutputTokens: limits.maxOutputTokens || info.outputTokenLimit || info.max_tokens,
+        source: "provider metadata"
+    }
+}
+
 /**
  * <odoc>
  * <key>ow.ai.gpt.prototype.getEmbeddings(aInput, aDimensions, aEmbeddingModel) : Object</key>
@@ -4506,6 +4611,7 @@ OpenWrap.ai.prototype.gpt.prototype.__executeDecision = function(state, question
         if (isDef(request.images) && (request.strategy != "native" || !caps.inputTypes || caps.inputTypes.indexOf("image") < 0)) d.invalid()
         if (isDef(request.input) && (provider != "gemini" || request.strategy != "native")) d.invalid()
         var hook = request.strategy == "native" ? "rawDecide" : "rawStructuredPrompt"
+        if (isFunction(this.model._miniACheckRequest)) this.model._miniACheckRequest(request, request.model)
         var execution = d.execution(() => this.model[hook](request), provider)
         if (!execution || !d.has(execution, "raw")) d.badResponse()
         var raw = execution.raw, model = raw && d.text(raw.model) ? raw.model : request.model
@@ -5329,9 +5435,10 @@ global.$gpt = function(aModel, aEmbeddingConfig) {
          * Returns the model information for aModelId (defaults to the current configured model when omitted).
          * </odoc>
          */
-        getModelInfo: (aModelId) => {
+        getModelInfo: (aModelId, aTimeout) => {
             return _getChat().getModelInfo(aModelId)
         },
+        getModelLimits: (aModelId) => _getChat().getModelLimits(aModelId),
         /**
          * <odoc>
          * <key>$gpt.getLastStats() : Map</key>

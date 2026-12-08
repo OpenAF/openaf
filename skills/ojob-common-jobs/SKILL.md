@@ -119,3 +119,13 @@ todo:
 ```
 
 Run `ojob records-shortcuts.yaml`. Expect `record: 1` and `record: 2`; use `records: []` to exercise `no records`. The set job writes `payload` to `skill.records`; the conditional and producer read that named store explicitly, without relying on argument propagation between todo entries. The condition is trusted JavaScript evaluated by `ojob if`; never build it by interpolating untrusted data. `each` is the engine's producer/consumer facility, with each consumer receiving the emitted record. Business arguments on shortcuts remain under `args`. Both forms should produce the same records; check contents rather than depending on parallel output order.
+
+
+## OAuth-protected jobs
+
+Use the native `oauth` map when exposing HTTP or MCP services. Set the exact
+issuer and public resource URL and configure scopes for each operation. For
+an OpenAF issuer, include `oJobOAuth.yaml` and call the `oauthServerStart`
+shortcut with an issuer map under `oauth`. Provision machine clients with
+secret references and assign each a resource audience. A certificate-bound
+HTTP service also needs the Java listener's `tlsProfile` trust configuration.

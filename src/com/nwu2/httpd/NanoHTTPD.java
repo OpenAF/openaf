@@ -769,6 +769,10 @@ public abstract class NanoHTTPD {
                         if ("content-length".equals(name) && headers.containsKey(name) && !headers.get(name).equals(value)) {
                             throw new ResponseException(Response.Status.BAD_REQUEST, "Conflicting Content-Length.");
                         }
+                        // Preserve repeated Authorization fields so bearer validation can reject them.
+                        if (name.equals("authorization") && headers.containsKey(name)) {
+                            value = headers.get(name) + ", " + value;
+                        }
                         headers.put(name, value);
                     }
                     line = in.readLine();

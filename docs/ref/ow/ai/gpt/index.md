@@ -16,7 +16,7 @@ Adds aPrompt (a string or an array of strings) with aRole (defaults to "develope
 
 Sources:
 
-- js/owrap.ai.js:5003
+- js/owrap.ai.js:5109
 
 <a id="api-ow-ai-gpt-addprompt-1acaaa15"></a>
 
@@ -28,7 +28,7 @@ Adds aPrompt (a string or an array of strings) with aRole (defaults to "user") t
 
 Sources:
 
-- js/owrap.ai.js:4969
+- js/owrap.ai.js:5075
 
 <a id="api-ow-ai-gpt-addsystemprompt-0807dda0"></a>
 
@@ -40,7 +40,7 @@ Adds aPrompt (a string or an array of strings) with aRole (defaults to "user") t
 
 Sources:
 
-- js/owrap.ai.js:4991
+- js/owrap.ai.js:5097
 
 <a id="api-ow-ai-gpt-adduserprompt-6a4ede38"></a>
 
@@ -52,7 +52,7 @@ Adds aPrompt (a string or an array of strings) with aRole (defaults to "user") t
 
 Sources:
 
-- js/owrap.ai.js:4980
+- js/owrap.ai.js:5086
 
 <a id="api-ow-ai-gpt-booleanprompt-cc28a915"></a>
 
@@ -64,7 +64,7 @@ Tries to prompt aPrompt (a string or an array of strings) with aRole (defaults t
 
 Sources:
 
-- js/owrap.ai.js:5074
+- js/owrap.ai.js:5180
 
 <a id="api-ow-ai-gpt-cleanprompt-2ec7e344"></a>
 
@@ -76,7 +76,7 @@ Cleans the current conversation.
 
 Sources:
 
-- js/owrap.ai.js:5014
+- js/owrap.ai.js:5120
 
 <a id="api-ow-ai-gpt-codeprompt-bfec5465"></a>
 
@@ -88,7 +88,7 @@ Tries to prompt aPrompt (a string or an array of strings) with aRole (defaults t
 
 Sources:
 
-- js/owrap.ai.js:5188
+- js/owrap.ai.js:5294
 
 <a id="api-ow-ai-gpt-decide-91793844"></a>
 
@@ -100,7 +100,7 @@ Evaluates text/JSON state with named choice, boolean and ordinal score questions
 
 Sources:
 
-- js/owrap.ai.js:4552
+- js/owrap.ai.js:4658
 
 <a id="api-ow-ai-gpt-decidewithstats-2b4325bf"></a>
 
@@ -112,7 +112,7 @@ Returns &#123; response, stats &#125; from one execution with request-scoped usa
 
 Sources:
 
-- js/owrap.ai.js:4573
+- js/owrap.ai.js:4679
 
 <a id="api-ow-ai-gpt-exportconversation-467de988"></a>
 
@@ -124,7 +124,7 @@ Exports the current conversation as a portable, provider-neutral format array. E
 
 Sources:
 
-- js/owrap.ai.js:4791
+- js/owrap.ai.js:4897
 
 <a id="api-ow-ai-gpt-getcapabilities-8527cdef"></a>
 
@@ -136,7 +136,7 @@ Returns implemented decision strategies, verified contracts and model availabili
 
 Sources:
 
-- js/owrap.ai.js:4473
+- js/owrap.ai.js:4578
 
 <a id="api-ow-ai-gpt-getconversation-80a52903"></a>
 
@@ -148,7 +148,7 @@ Returns the current conversation.
 
 Sources:
 
-- js/owrap.ai.js:4770
+- js/owrap.ai.js:4876
 
 <a id="api-ow-ai-gpt-getlaststats-1ab797f6"></a>
 
@@ -160,7 +160,7 @@ Returns the latest usage statistics reported by the underlying GPT model for the
 
 Sources:
 
-- js/owrap.ai.js:4583
+- js/owrap.ai.js:4689
 
 <a id="api-ow-ai-gpt-importconversation-667514a5"></a>
 
@@ -172,7 +172,7 @@ Imports a portable conversation previously exported via exportConversation() int
 
 Sources:
 
-- js/owrap.ai.js:4807
+- js/owrap.ai.js:4913
 
 <a id="api-ow-ai-gpt-jsonprompt-ebb1a64d"></a>
 
@@ -184,7 +184,7 @@ Tries to prompt aPrompt (a string or an array of strings) with aRole (defaults t
 
 Sources:
 
-- js/owrap.ai.js:5025
+- js/owrap.ai.js:5131
 
 <a id="api-ow-ai-gpt-jsonpromptwithstats-dc0f663c"></a>
 
@@ -196,7 +196,7 @@ Executes jsonPrompt and returns the parsed response together with any reported s
 
 Sources:
 
-- js/owrap.ai.js:5038
+- js/owrap.ai.js:5144
 
 <a id="api-ow-ai-gpt-jsonpromptwithstatsraw-7e7f34f9"></a>
 
@@ -208,7 +208,7 @@ Executes jsonPrompt and returns the raw response, parsed response, and statistic
 
 Sources:
 
-- js/owrap.ai.js:5052
+- js/owrap.ai.js:5158
 
 <a id="api-ow-ai-gpt-jsonschemaprompt-f7aed9fe"></a>
 
@@ -233,7 +233,7 @@ Only supported by the `openai` provider. Throws if the underlying provider does 
 
 Sources:
 
-- js/owrap.ai.js:4864
+- js/owrap.ai.js:4970
 
 <a id="api-ow-ai-gpt-jsonschemapromptwithstats-be5d1447"></a>
 
@@ -247,7 +247,7 @@ aResponseSchema should be a map with: name (string), description (string), schem
 
 Sources:
 
-- js/owrap.ai.js:4917
+- js/owrap.ai.js:5023
 
 <a id="api-ow-ai-gpt-parsecode-c724137e"></a>
 
@@ -259,7 +259,7 @@ Tries to parse anAnswer and return the code between &#92;&#96;&#96;&#96; and &#9
 
 Sources:
 
-- js/owrap.ai.js:5151
+- js/owrap.ai.js:5257
 
 <a id="api-ow-ai-gpt-pathprompt-d8a47eed"></a>
 
@@ -271,7 +271,7 @@ Tries to prompt aPrompt (a string or an array of strings) with aRole (defaults t
 
 Sources:
 
-- js/owrap.ai.js:5137
+- js/owrap.ai.js:5243
 
 <a id="api-ow-ai-gpt-prompt-898b2b69"></a>
 
@@ -283,7 +283,7 @@ Tries to prompt aPrompt (a string or an array of strings) with aRole (defaults t
 
 Sources:
 
-- js/owrap.ai.js:4637
+- js/owrap.ai.js:4743
 
 <a id="api-ow-ai-gpt-promptimage-dcc49481"></a>
 
@@ -295,7 +295,7 @@ Tries to prompt aPrompt (a string or an array of strings) with aImage (a file pa
 
 Sources:
 
-- js/owrap.ai.js:4760
+- js/owrap.ai.js:4866
 
 <a id="api-ow-ai-gpt-promptimggen-16163182"></a>
 
@@ -307,7 +307,7 @@ Tries to prompt aPrompt (a string or an array of strings), aModel (defaults to t
 
 Sources:
 
-- js/owrap.ai.js:4931
+- js/owrap.ai.js:5037
 
 <a id="api-ow-ai-gpt-promptstream-5e5cc7a0"></a>
 
@@ -319,7 +319,7 @@ Executes a streaming prompt, calling aOnDelta for each streamed chunk, and retur
 
 Sources:
 
-- js/owrap.ai.js:4648
+- js/owrap.ai.js:4754
 
 <a id="api-ow-ai-gpt-promptstreamjson-9b659828"></a>
 
@@ -331,7 +331,7 @@ Executes a streaming JSON prompt and returns the parsed JSON response.
 
 Sources:
 
-- js/owrap.ai.js:4704
+- js/owrap.ai.js:4810
 
 <a id="api-ow-ai-gpt-promptstreamjsonwithstats-300ac9eb"></a>
 
@@ -343,7 +343,7 @@ Executes a streaming JSON prompt and returns the parsed response with statistics
 
 Sources:
 
-- js/owrap.ai.js:4718
+- js/owrap.ai.js:4824
 
 <a id="api-ow-ai-gpt-promptstreamjsonwithstatsraw-0a0f9d18"></a>
 
@@ -355,7 +355,7 @@ Executes a streaming JSON prompt and returns the raw response, parsed response, 
 
 Sources:
 
-- js/owrap.ai.js:4733
+- js/owrap.ai.js:4839
 
 <a id="api-ow-ai-gpt-promptstreamwithstats-b57d45ae"></a>
 
@@ -367,7 +367,7 @@ Executes a streaming prompt and returns a map with the aggregated response and s
 
 Sources:
 
-- js/owrap.ai.js:4678
+- js/owrap.ai.js:4784
 
 <a id="api-ow-ai-gpt-promptwithstats-f4137da4"></a>
 
@@ -379,7 +379,7 @@ Executes prompt and returns a map with the model response and any reported stati
 
 Sources:
 
-- js/owrap.ai.js:4748
+- js/owrap.ai.js:4854
 
 <a id="api-ow-ai-gpt-rawdecide-fef7e1cd"></a>
 
@@ -391,7 +391,7 @@ Returns &#123; contractVersion, provider, model, strategy, raw &#125; from one e
 
 Sources:
 
-- js/owrap.ai.js:4563
+- js/owrap.ai.js:4669
 
 <a id="api-ow-ai-gpt-rawimggen-bafe1e42"></a>
 
@@ -403,7 +403,7 @@ Tries to generate an image based on aPrompt (a string or an array of strings) wi
 
 Sources:
 
-- js/owrap.ai.js:4958
+- js/owrap.ai.js:5064
 
 <a id="api-ow-ai-gpt-rawprompt-e56edcf4"></a>
 
@@ -415,7 +415,7 @@ Tries to prompt aPrompt (a string or an array of strings) with aRole (defaults t
 
 Sources:
 
-- js/owrap.ai.js:4833
+- js/owrap.ai.js:4939
 
 <a id="api-ow-ai-gpt-rawpromptstream-43e3f4e1"></a>
 
@@ -427,7 +427,7 @@ Executes a streaming prompt and returns the raw streaming payloads together with
 
 Sources:
 
-- js/owrap.ai.js:4660
+- js/owrap.ai.js:4766
 
 <a id="api-ow-ai-gpt-rawpromptstreamwithstats-0dc2d52b"></a>
 
@@ -439,7 +439,7 @@ Executes a streaming prompt and returns the raw streaming payloads, aggregated r
 
 Sources:
 
-- js/owrap.ai.js:4691
+- js/owrap.ai.js:4797
 
 <a id="api-ow-ai-gpt-rawpromptwithstats-ec01c96a"></a>
 
@@ -451,7 +451,7 @@ Executes rawPrompt and returns the raw response together with any reported stati
 
 Sources:
 
-- js/owrap.ai.js:4844
+- js/owrap.ai.js:4950
 
 <a id="api-ow-ai-gpt-setconversation-361017fe"></a>
 
@@ -463,7 +463,7 @@ Sets the current conversation to aConversation.
 
 Sources:
 
-- js/owrap.ai.js:4780
+- js/owrap.ai.js:4886
 
 <a id="api-ow-ai-gpt-setdebugch-94047317"></a>
 
@@ -475,7 +475,7 @@ Sets the debug channel name to aChName. When defined, creates an OpenAF channel 
 
 Sources:
 
-- js/owrap.ai.js:4822
+- js/owrap.ai.js:4928
 
 <a id="api-ow-ai-gpt-setinstructions-9bf64dd9"></a>
 
@@ -487,7 +487,7 @@ Sets the instructions for the current conversation. aType can be a string (e.g. 
 
 Sources:
 
-- js/owrap.ai.js:5098
+- js/owrap.ai.js:5204
 
 <a id="api-ow-ai-gpt-settool-3f8dbffa"></a>
 
@@ -499,7 +499,7 @@ Sets a tool with aName, aDesc (description), aParams (a json schema) and aFn (a 
 
 Sources:
 
-- js/owrap.ai.js:5087
+- js/owrap.ai.js:5193
 
 <a id="api-ow-ai-gpt-sqlprompt-91efb48e"></a>
 
@@ -511,5 +511,5 @@ Tries to prompt aPrompt (a string or an array of strings) with aRole (defaults t
 
 Sources:
 
-- js/owrap.ai.js:5122
+- js/owrap.ai.js:5228
 

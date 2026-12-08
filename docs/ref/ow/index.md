@@ -45,7 +45,7 @@ Loads OpenWrap channels functionality.
 
 Sources:
 
-- js/openaf.js:7636
+- js/openaf.js:7642
 
 <a id="api-ow-loaddebug-54a2a1fe"></a>
 
@@ -69,7 +69,7 @@ Loads the optional provider-independent HTML desktop facade. JavaFX support is s
 
 Sources:
 
-- js/openaf.js:7667
+- js/openaf.js:7673
 
 <a id="api-ow-loaddev-15cf20aa"></a>
 
@@ -105,7 +105,7 @@ Loads the opt-in generic instrumentation module. Loading does not enable capture
 
 Sources:
 
-- js/openaf.js:7602
+- js/openaf.js:7608
 
 <a id="api-ow-loadjava-1548a9a8"></a>
 
@@ -117,7 +117,7 @@ Loads OpenWrap Java functionality.
 
 Sources:
 
-- js/openaf.js:7659
+- js/openaf.js:7665
 
 <a id="api-ow-loadmetrics-6c2ad268"></a>
 
@@ -129,7 +129,7 @@ Loads OpenWrap Metrics functionality. Basically functions to wrap access to serv
 
 Sources:
 
-- js/openaf.js:7596
+- js/openaf.js:7602
 
 <a id="api-ow-loadnet-dfd7a18a"></a>
 
@@ -153,7 +153,7 @@ Loads OpenWrap oBook functionality.
 
 Sources:
 
-- js/openaf.js:7652
+- js/openaf.js:7658
 
 <a id="api-ow-loadojob-f77963b7"></a>
 
@@ -165,7 +165,7 @@ Loads OpenWrap oJob functionality.
 
 Sources:
 
-- js/openaf.js:7644
+- js/openaf.js:7650
 
 <a id="api-ow-loadobj-a0765cfa"></a>
 
@@ -177,7 +177,7 @@ Loads OpenWrap object functionality.
 
 Sources:
 
-- js/openaf.js:7628
+- js/openaf.js:7634
 
 <a id="api-ow-loadpython-f5f7d5ff"></a>
 
@@ -189,7 +189,7 @@ Loads OpenWrap Python functionality.
 
 Sources:
 
-- js/openaf.js:7612
+- js/openaf.js:7618
 
 <a id="api-ow-loadscreen-c411ad75"></a>
 
@@ -201,7 +201,7 @@ Loads the OpenWrap Screen TUI and terminal styling/layout library. Provides full
 
 Sources:
 
-- js/openaf.js:7681
+- js/openaf.js:7687
 
 <a id="api-ow-loadsec-f5b03943"></a>
 
@@ -237,7 +237,7 @@ Loads OpenWrap template functionality. Basically functions to wrap access to Han
 
 Sources:
 
-- js/openaf.js:7620
+- js/openaf.js:7626
 
 <a id="api-ow-loadtest-2cffd044"></a>
 

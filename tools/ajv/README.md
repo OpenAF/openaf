@@ -7,7 +7,7 @@ npm ci --prefix tools/ajv --ignore-scripts
 npm run build --prefix tools/ajv
 ```
 
-`package.json` pins Ajv 8.20.0, ajv-formats 3.0.1, Browserify 17.0.1, Babel 7.28.5, and Terser 5.44.1. `package-lock.json` pins the complete dependency tree and integrity hashes. The generated `js/ajv.js` is self-contained and includes the draft-07, 2019-09, and 2020-12 constructors. OpenAF builds and runtime use this checked-in file without Node or npm.
+`package.json` pins Ajv 8.20.0, ajv-formats 3.0.1, Browserify 17.0.1, Babel 7.28.5, and Terser 5.51.3. `package-lock.json` pins the complete dependency tree and integrity hashes. The generated `js/ajv.js` is self-contained and includes the draft-07, 2019-09, and 2020-12 constructors. OpenAF builds and runtime use this checked-in file without Node or npm.
 
 The entrypoint preserves the global `Ajv` constructor and exposes internal `Ajv.OpenAF` helpers used by the OpenAF wrapper. It bundles ajv-formats, preserves custom format overrides, and isolates unknown-format rejection from Ajv's general strict-schema policy. The wrapper retains v6 equivalent-schema caching and routes schema registrations across draft engines.
 

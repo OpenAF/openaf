@@ -12,7 +12,7 @@ Tries to decode the JWT aToken provided.
 
 Sources:
 
-- js/owrap.server.js:5444
+- js/owrap.server.js:6261
 
 <a id="api-ow-server-jwt-genkey-038400cc"></a>
 
@@ -24,7 +24,7 @@ Generates a key for the provided aAlgorithm (defaults to HS256). If aAlgorithm i
 
 Sources:
 
-- js/owrap.server.js:5289
+- js/owrap.server.js:6106
 
 <a id="api-ow-server-jwt-sign-01fc276a"></a>
 
@@ -49,7 +49,7 @@ Expected keys for `aData`:
 
 Sources:
 
-- js/owrap.server.js:5381
+- js/owrap.server.js:6198
 
 <a id="api-ow-server-jwt-verify-ba4a1f75"></a>
 
@@ -61,5 +61,5 @@ Verifies the JWT provided with aToken using aSecret1 (key (either a string or ja
 
 Sources:
 
-- js/owrap.server.js:5326
+- js/owrap.server.js:6143
 

@@ -1752,6 +1752,253 @@ OpenWrap.server.prototype.mcp = {
         invalidParams                  : -32602
     },
 
+    // Methods whose complete results carry CacheableResult hints (ttlMs/cacheScope) in the modern era
+    cacheableMethods: ["server/discover", "tools/list", "prompts/list", "resources/list", "resources/templates/list", "resources/read"],
+
+    /**
+     * <odoc>
+     * <key>ow.server.mcp.headerValue(aHeaders, aName) : String</key>
+     * Returns the value of the HTTP header aName from the aHeaders map using a case-insensitive name lookup
+     * (HTTP header names are case-insensitive), or __ if not present.
+     * </odoc>
+     */
+    headerValue: function(aHeaders, aName) {
+        if (!isMap(aHeaders) || !isString(aName)) return __
+        var _name = aName.toLowerCase()
+        var _key = Object.keys(aHeaders).filter(k => String(k).toLowerCase() === _name)[0]
+        return isDef(_key) && isDef(aHeaders[_key]) && !isNull(aHeaders[_key]) ? String(aHeaders[_key]) : __
+    },
+
+    /**
+     * <odoc>
+     * <key>ow.server.mcp.encodeHeaderValue(aValue) : String</key>
+     * Encodes aValue for a MCP request metadata header (e.g. Mcp-Name). Values that are not plain printable ASCII,
+     * or that already look like the Base64 sentinel, are encoded as `=?base64?{UTF-8 Base64}?=`; other values are
+     * returned unchanged.
+     * </odoc>
+     */
+    encodeHeaderValue: function(aValue) {
+        var _v = String(aValue)
+        if (/^[\x20-\x7E]*$/.test(_v) && !/^=\?base64\?.*\?=$/.test(_v) && _v.trim() === _v) return _v
+        return "=?base64?" + String(java.util.Base64.getEncoder().encodeToString(new java.lang.String(_v).getBytes("UTF-8"))) + "?="
+    },
+
+    /**
+     * <odoc>
+     * <key>ow.server.mcp.decodeHeaderValue(aValue) : String</key>
+     * Decodes a MCP request metadata header value: a `=?base64?{UTF-8 Base64}?=` sentinel is decoded, any other
+     * value is returned unchanged. Returns __ if aValue is undefined or the sentinel isn't valid Base64.
+     * </odoc>
+     */
+    decodeHeaderValue: function(aValue) {
+        if (isUnDef(aValue) || isNull(aValue)) return __
+        var _v = String(aValue)
+        var _m = _v.match(/^=\?base64\?(.*)\?=$/)
+        if (!_m) return _v
+        try {
+            return String(new java.lang.String(java.util.Base64.getDecoder().decode(_m[1]), "UTF-8"))
+        } catch(e) {
+            return __
+        }
+    },
+
+    /**
+     * <odoc>
+     * <key>ow.server.mcp.nameSourceOf(reqObj) : String</key>
+     * Returns the request body value that the Mcp-Name header must mirror: params.name for tools/call and
+     * prompts/get, params.uri for resources/read, params.taskId for tasks/get, tasks/update and tasks/cancel
+     * (tasks extension), or __ for any other method.
+     * </odoc>
+     */
+    nameSourceOf: function(reqObj) {
+        if (!isMap(reqObj) || !isMap(reqObj.params)) return __
+        // Core transport sources plus the tasks extension's taskId routing header
+        var _field = ({ "tools/call": "name", "prompts/get": "name", "resources/read": "uri", "tasks/get": "taskId", "tasks/update": "taskId", "tasks/cancel": "taskId" })[reqObj.method]
+        if (isUnDef(_field) || isUnDef(reqObj.params[_field]) || isNull(reqObj.params[_field])) return __
+        return String(reqObj.params[_field])
+    },
+
+    /**
+     * <odoc>
+     * <key>ow.server.mcp.headerMismatchError(anId, aMessage) : Map</key>
+     * Builds a JSON-RPC HeaderMismatch (-32020) error response.
+     * </odoc>
+     */
+    headerMismatchError: function(anId, aMessage) {
+        return { jsonrpc: "2.0", id: isDef(anId) ? anId : null, error: { code: this.errorCodes.headerMismatch, message: aMessage } }
+    },
+
+    /**
+     * <odoc>
+     * <key>ow.server.mcp.headerAnnotations(anInputSchema) : Map</key>
+     * Collects the `x-mcp-header` annotations of a tool's inputSchema (2026-07-28 Streamable HTTP custom headers).
+     * Returns { valid, error, params } where params is an array of { header, path, type }: header is the
+     * `Mcp-Param-{header}` name portion, path the chain of property names inside the tool arguments and type the
+     * property's JSON type. An annotation is invalid (valid false, error says why) unless it is reached only
+     * through `properties` keywords, is a non-empty HTTP token (RFC 9110 tchar), is case-insensitively unique and
+     * annotates a property of type "string", "integer" or "boolean".
+     * </odoc>
+     */
+    headerAnnotations: function(anInputSchema) {
+        var _params = [], _seen = {}, _error
+
+        // Walk the schema; only pure "properties" chains may carry an annotation
+        var _walk = (node, path, pure) => {
+            if (isDef(_error)) return
+            if (isArray(node)) return node.forEach(n => _walk(n, path, false))
+            if (!isMap(node)) return
+            if (Object.prototype.hasOwnProperty.call(node, "x-mcp-header")) {
+                var _h = node["x-mcp-header"]
+                if (!pure || path.length == 0) return _error = "x-mcp-header is only allowed on properties reached through 'properties' (at '" + path.join(".") + "')"
+                if (!isString(_h) || !/^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/.test(_h)) return _error = "invalid x-mcp-header value '" + _h + "' for '" + path.join(".") + "'"
+                if (isDef(_seen[_h.toLowerCase()])) return _error = "duplicate x-mcp-header value '" + _h + "'"
+                if (["string", "integer", "boolean"].indexOf(node.type) < 0) return _error = "x-mcp-header '" + _h + "' must annotate a string, integer or boolean property"
+                _seen[_h.toLowerCase()] = true
+                _params.push({ header: _h, path: path, type: node.type })
+            }
+            Object.keys(node).forEach(k => {
+                if (k == "x-mcp-header") return
+                if (k == "properties" && isMap(node.properties)) {
+                    Object.keys(node.properties).forEach(p => _walk(node.properties[p], path.concat([p]), pure))
+                } else {
+                    _walk(node[k], path, false)
+                }
+            })
+        }
+        _walk(anInputSchema, [], true)
+
+        if (isDef(_error)) return { valid: false, error: _error, params: [] }
+        return { valid: true, error: __, params: _params }
+    },
+
+    /**
+     * <odoc>
+     * <key>ow.server.mcp.paramValueOf(anArguments, aPath) : Object</key>
+     * Returns the tool argument value at aPath (array of property names) or __ if absent or null.
+     * </odoc>
+     */
+    paramValueOf: function(anArguments, aPath) {
+        var _v = anArguments
+        for (var i = 0; i < aPath.length; i++) {
+            if (!isMap(_v) || !Object.prototype.hasOwnProperty.call(_v, aPath[i])) return __
+            _v = _v[aPath[i]]
+        }
+        return (isUnDef(_v) || isNull(_v)) ? __ : _v
+    },
+
+    /**
+     * <odoc>
+     * <key>ow.server.mcp.paramHeaders(anInputSchema, anArguments) : Map</key>
+     * Returns the `Mcp-Param-{Name}` request headers a client must send for a tools/call with anArguments given
+     * the tool's anInputSchema (strings as-is, integers in decimal, booleans as "true"/"false", Base64 sentinel
+     * encoded when needed). Absent or null arguments produce no header. Returns {} for invalid annotations.
+     * </odoc>
+     */
+    paramHeaders: function(anInputSchema, anArguments) {
+        var _ann = this.headerAnnotations(anInputSchema), _res = {}
+        if (!_ann.valid) return _res
+        _ann.params.forEach(p => {
+            var _v = this.paramValueOf(anArguments, p.path)
+            if (isDef(_v)) _res["Mcp-Param-" + p.header] = this.encodeHeaderValue(isBoolean(_v) ? (_v ? "true" : "false") : String(_v))
+        })
+        return _res
+    },
+
+    /**
+     * <odoc>
+     * <key>ow.server.mcp.validateHeaders(aHeaders, reqObj, aVersion, aTools) : Map</key>
+     * Validates the 2026-07-28 Streamable HTTP request metadata headers of a modern-era request against its body:
+     * MCP-Protocol-Version must equal aVersion (the params._meta protocol version), Mcp-Method must equal the
+     * JSON-RPC method and, for the methods listed in `ow.server.mcp.nameSourceOf`, Mcp-Name (Base64 sentinel
+     * decoded) must equal the corresponding params.name/params.uri/params.taskId. Header values are compared
+     * case-sensitively. For tools/call, when aTools (an array of tool definitions, or a function returning one)
+     * is given, every `x-mcp-header` annotated argument present in the body must be mirrored by its
+     * `Mcp-Param-{Name}` header and every such header must match its argument (integers compared numerically).
+     * Returns a HeaderMismatch (-32020) error response map, to be sent with HTTP 400, or __ if the headers are valid.
+     * </odoc>
+     */
+    validateHeaders: function(aHeaders, reqObj, aVersion, aTools) {
+        var _id = isMap(reqObj) ? reqObj.id : __
+        var _checks = [
+            { header: "MCP-Protocol-Version", body: aVersion, decode: false },
+            { header: "Mcp-Method", body: isMap(reqObj) ? reqObj.method : __, decode: false }
+        ]
+        var _name = this.nameSourceOf(reqObj)
+        if (isDef(_name)) _checks.push({ header: "Mcp-Name", body: _name, decode: true })
+
+        // Check each required header is present and mirrors the body
+        for (var i = 0; i < _checks.length; i++) {
+            var _c = _checks[i]
+            var _raw = this.headerValue(aHeaders, _c.header)
+            if (isUnDef(_raw)) return this.headerMismatchError(_id, "Missing required header: " + _c.header)
+            var _hv = _c.decode ? this.decodeHeaderValue(_raw) : _raw
+            if (_hv !== String(_c.body)) return this.headerMismatchError(_id, "Header mismatch: " + _c.header + " header value '" + _raw + "' does not match body value '" + _c.body + "'")
+        }
+
+        // Check the custom headers declared by the called tool's x-mcp-header annotations
+        if (reqObj.method == "tools/call" && isDef(aTools) && isMap(reqObj.params)) {
+            var _tools = isFunction(aTools) ? aTools() : aTools
+            var _tool = isArray(_tools) ? _tools.filter(t => isMap(t) && t.name === reqObj.params.name)[0] : __
+            if (isMap(_tool)) {
+                var _ann = this.headerAnnotations(_tool.inputSchema)
+                if (_ann.valid) {
+                    for (var j = 0; j < _ann.params.length; j++) {
+                        var _p = _ann.params[j], _hname = "Mcp-Param-" + _p.header
+                        var _bv = this.paramValueOf(reqObj.params.arguments, _p.path)
+                        var _hraw = this.headerValue(aHeaders, _hname)
+                        if (isUnDef(_hraw) && isUnDef(_bv)) continue
+                        if (isUnDef(_hraw)) return this.headerMismatchError(_id, "Missing required header: " + _hname)
+                        if (isUnDef(_bv)) return this.headerMismatchError(_id, "Header mismatch: " + _hname + " header value '" + _hraw + "' has no corresponding body value")
+                        if (!/^[\x20-\x7E\t]*$/.test(_hraw)) return this.headerMismatchError(_id, "Invalid characters in header: " + _hname)
+                        var _hdec = this.decodeHeaderValue(_hraw)
+                        var _ok = isDef(_hdec) && (_p.type == "integer"
+                            ? (_hdec.trim().length > 0 && isNumber(_bv) && Number(_hdec) === _bv)
+                            : _hdec === (isBoolean(_bv) ? (_bv ? "true" : "false") : String(_bv)))
+                        if (!_ok) return this.headerMismatchError(_id, "Header mismatch: " + _hname + " header value '" + _hraw + "' does not match body value '" + _bv + "'")
+                    }
+                }
+            }
+        }
+        return __
+    },
+
+    /**
+     * <odoc>
+     * <key>ow.server.mcp.toolsOf(mapOfFunctions, opts) : Function</key>
+     * Returns a function listing the server's tool definitions for `Mcp-Param-{Name}` validation: opts.tools (an
+     * array or a function returning one) when given, otherwise the tools returned by mapOfFunctions["tools/list"]
+     * (following nextCursor), or __ when neither is available.
+     * </odoc>
+     */
+    toolsOf: function(mapOfFunctions, opts) {
+        if (isMap(opts) && isDef(opts.tools)) return isFunction(opts.tools) ? opts.tools : () => opts.tools
+        if (!isMap(mapOfFunctions) || !isFunction(mapOfFunctions["tools/list"])) return __
+        return () => {
+            var _all = [], _cursor, _pages = 0
+            do {
+                var _res = mapOfFunctions["tools/list"](isDef(_cursor) ? { cursor: _cursor } : {})
+                if (!isMap(_res) || !isArray(_res.tools)) break
+                _all = _all.concat(_res.tools)
+                _cursor = _res.nextCursor
+                _pages++
+            } while (isDef(_cursor) && _pages < 100)
+            return _all
+        }
+    },
+
+    /**
+     * <odoc>
+     * <key>ow.server.mcp.normalizeCacheHints(aTTL, aScope) : Map</key>
+     * Returns valid CacheableResult hints { ttlMs, cacheScope }: ttlMs is an integer >= 0 (default 0) and cacheScope
+     * is "public" or "private" (default "private").
+     * </odoc>
+     */
+    normalizeCacheHints: function(aTTL, aScope) {
+        var _ttl = Number(aTTL)
+        _ttl = (isNumber(_ttl) && isFinite(_ttl) && _ttl > 0) ? Math.floor(_ttl) : 0
+        return { ttlMs: _ttl, cacheScope: (aScope === "public" || aScope === "private") ? aScope : "private" }
+    },
+
     /**
      * <odoc>
      * <key>ow.server.mcp.isModern(aVersion) : boolean</key>
@@ -1853,9 +2100,11 @@ OpenWrap.server.prototype.mcp = {
      * <key>ow.server.mcp.wrapResult(aBody, anEra, opts) : Map</key>
      * Wraps a MCP result body per the negotiated era. Legacy eras ("legacy-initialize"/"legacy-stateless") return
      * aBody unchanged -- zero behavior change for existing callers. The "modern" era merges in the required
-     * resultType ("complete"), and, when opts.isList is true, CacheableResult fields (ttlMs, cacheScope) with
-     * sensible defaults (opts.ttlMs default 0, opts.cacheScope default "private"). When opts.serverInfo is given,
-     * it is advertised (SHOULD, per spec) as result._meta["io.modelcontextprotocol/serverInfo"].
+     * resultType ("complete"), and, when opts.isList is true (any cacheable method, see
+     * `ow.server.mcp.cacheableMethods`) and the result is complete, CacheableResult fields (ttlMs, cacheScope)
+     * normalized by `ow.server.mcp.normalizeCacheHints` (opts.ttlMs default 0, opts.cacheScope default "private").
+     * Interim (e.g. input_required) results carry no caching hints. When opts.serverInfo is given, it is advertised
+     * (SHOULD, per spec) as result._meta["io.modelcontextprotocol/serverInfo"].
      * </odoc>
      */
     wrapResult: function(aBody, anEra, opts) {
@@ -1863,11 +2112,8 @@ OpenWrap.server.prototype.mcp = {
         opts = isMap(opts) ? opts : {}
         // Keep nested protocol payloads opaque when adding top-level result fields.
         var _res = Object.assign({ resultType: "complete" }, aBody)
-        if (opts.isList === true) {
-            _res = Object.assign({
-                ttlMs     : isNumber(opts.ttlMs) ? opts.ttlMs : 0,
-                cacheScope: isString(opts.cacheScope) ? opts.cacheScope : "private"
-            }, _res)
+        if (opts.isList === true && _res.resultType == "complete") {
+            _res = Object.assign(this.normalizeCacheHints(opts.ttlMs, opts.cacheScope), _res)
         }
         if (isMap(opts.serverInfo)) {
             _res._meta = merge({ "io.modelcontextprotocol/serverInfo": opts.serverInfo }, isMap(_res._meta) ? _res._meta : {})
@@ -1877,19 +2123,21 @@ OpenWrap.server.prototype.mcp = {
 
     /**
      * <odoc>
-     * <key>ow.server.mcp.discoverResult(initData) : Map</key>
+     * <key>ow.server.mcp.discoverResult(initData, opts) : Map</key>
      * Builds the mandatory server/discover response (modern era) advertising this server's supported protocol
-     * versions, capabilities and identity.
+     * versions, capabilities and identity, plus the required caching hints from the optional opts map
+     * ({ ttlMs, cacheScope }, normalized by `ow.server.mcp.normalizeCacheHints`; default 0 and "private").
      * </odoc>
      */
-    discoverResult: function(initData) {
+    discoverResult: function(initData, opts) {
         initData = isMap(initData) ? initData : {}
-        return {
+        opts = isMap(opts) ? opts : {}
+        return Object.assign({
             resultType      : "complete",
             protocolVersions: this.versions.supported,
             capabilities    : initData.capabilities || {},
             serverInfo      : initData.serverInfo || {}
-        }
+        }, this.normalizeCacheHints(opts.ttlMs, opts.cacheScope))
     }
 }
 
@@ -2221,8 +2469,11 @@ OpenWrap.server.prototype.mcp.openWorkflows = function(definitions, options) {
     records.put(id, text)
     commit()
     index(record)
+    if (isUnDef(record.phase) && isUnDef(record.claim)) delete identities[id]
   }
+  var identities = Object.create(null)
   var remove = id => {
+    delete identities[id]
     records.remove(id)
     commit()
     delete pending[id]
@@ -2366,10 +2617,10 @@ OpenWrap.server.prototype.mcp.openWorkflows = function(definitions, options) {
       finish(record, "completed", output)
     }
   }
-  var execute = (id, record, phase, callback) => {
+  var execute = (id, record, phase, callback, identity) => {
     var output, failed = false
     try {
-      output = callback(copy(record.arguments || {}), callbackContext(record))
+      output = callback(copy(record.arguments || {}), callbackContext(record), identity)
     } catch (e) {
       failed = true
     } finally {
@@ -2462,7 +2713,8 @@ OpenWrap.server.prototype.mcp.openWorkflows = function(definitions, options) {
         record.claim = genUUID(true)
         save(id, record)
         running[id] = record.mode === "external" ? now() + deadline : Infinity
-        $doV(() => execute(id, record, phase, callback))
+        var identity = identities[id]
+        $doV(() => execute(id, record, phase, callback, identity))
       })
     })
   }
@@ -2491,13 +2743,17 @@ OpenWrap.server.prototype.mcp.openWorkflows = function(definitions, options) {
       safeArguments(value[key], depth + 1)
     })
   }
-  var call = (params, owner, fallback) => {
+  var call = (params, owner, fallback, identity) => {
     authorize(owner)
     var definition = definitions[params.name], caps = clientCaps(params)
     var modern = mcp.isModern(mcp.metaProtocolVersion({ params: params }))
     var args = params.arguments || params.input || {}
     if (!isMap(args)) invalid("Expected tool arguments")
     safeArguments(args, 0)
+    if (isDef(identity)) {
+      args = copy(args)
+      delete args._mcpauth
+    }
     if (definition.mode !== "inline" && (!modern || !hasTasks(caps))) {
       if (definition.fallback === "sync" && !isDef(params.requestState) && !isDef(params.inputResponses)) {
         var fallbackArgs = copy(args)
@@ -2519,6 +2775,7 @@ OpenWrap.server.prototype.mcp.openWorkflows = function(definitions, options) {
       var record = { id: id, mode: definition.mode, owner: owner, tool: params.name, arguments: copy(args),
                      status: "working", phase: "start", created: time, updated: time, expires: time + ttl }
       save(id, record)
+      if (isDef(identity)) identities[id] = identity
       return publicTask(record, "task")
     })
 
@@ -2535,7 +2792,7 @@ OpenWrap.server.prototype.mcp.openWorkflows = function(definitions, options) {
       })
       handler = definition.resume
     }
-    var output = handler(copy(args), ctx)
+    var output = handler(copy(args), ctx, identity)
     if (!isMap(output) || output.status !== "input_required") return output
     if (!definition.elicitation) fail(-32603, "Elicitation is disabled for this workflow")
     return atomic(() => {
@@ -2546,12 +2803,15 @@ OpenWrap.server.prototype.mcp.openWorkflows = function(definitions, options) {
       return { resultType: "input_required", requestState: token, inputRequests: inputRequests }
     })
   }
-  var task = (method, params, owner) => atomic(() => {
+  var ownedTask = (id, owner) => {
+    var record = isString(id) ? get(id) : __
+    if (isDef(record) && record.mode !== "inline" && record.owner === owner && record.expires > now()) return record
+  }
+  var task = (method, params, owner, identity) => atomic(() => {
     authorize(owner)
     if (!mcp.isModern(mcp.metaProtocolVersion({ params: params }))) fail(-32601, "Method not found")
-    var record = isMap(params) && isString(params.taskId) ? get(params.taskId) : __
-    if (isUnDef(record) || record.mode === "inline" || record.owner !== owner || record.expires <= now())
-      invalid("Unknown MCP task")
+    var record = isMap(params) ? ownedTask(params.taskId, owner) : __
+    if (isUnDef(record)) invalid("Unknown MCP task")
     if (method === "get") return publicTask(record, "complete")
     if (method === "update" && record.status === "input_required") {
       var answers = formAnswers(record.inputRequests, params.inputResponses, false)
@@ -2563,6 +2823,7 @@ OpenWrap.server.prototype.mcp.openWorkflows = function(definitions, options) {
         record.updated = now()
         delete record.inputRequests
         save(record.id, record)
+        if (isDef(identity)) identities[record.id] = identity
       }
     }
     if (method === "cancel" && !terminal(record.status)) {
@@ -2578,6 +2839,7 @@ OpenWrap.server.prototype.mcp.openWorkflows = function(definitions, options) {
         }
       }
       save(record.id, record)
+      if (isDef(identity) && (isDef(record.phase) || isDef(record.claim))) identities[record.id] = identity
     }
     return { resultType: "complete" }
   })
@@ -2590,6 +2852,7 @@ OpenWrap.server.prototype.mcp.openWorkflows = function(definitions, options) {
     try {
       if (!closed) {
         closed = true
+        Object.keys(identities).forEach(id => { delete identities[id] })
         store.close()
       }
     } finally {
@@ -2619,23 +2882,30 @@ OpenWrap.server.prototype.mcp.openWorkflows = function(definitions, options) {
       extensions[extension] = {}
       return merge(description, { capabilities: { extensions: extensions } })
     },
-    bind: (methods, request, owner) => {
+    toolForTask: (id, owner) => atomic(() => {
+      authorize(owner)
+      var record = ownedTask(id, owner)
+      if (isDef(record)) return record.tool
+    }),
+    bind: (methods, request, owner, identity, resolveTool) => {
       // Notifications cannot start work or consume a form answer.
       var notifier = isUnDef(request.id) || isNull(request.id)
       var supplied = isArray(request.params) ? request.params[0] : request.params
-      if (request.method === "tools/call" && isMap(supplied) && isString(supplied.name) && own(definitions, supplied.name)) {
+      var tool = isMap(supplied) && isString(supplied.name) ?
+        (isFunction(resolveTool) ? resolveTool(supplied.name) : supplied.name) : __
+      if (request.method === "tools/call" && isDef(tool) && own(definitions, tool)) {
         var fallback = methods["tools/call"]
         methods["tools/call"] = params => {
           if (notifier) return
           if (!isMap(request.params)) invalid("Expected named tool parameters")
-          return call(params, owner, fallback)
+          return call(Object.assign({}, params, { name: tool }), owner, fallback, identity)
         }
       }
       if (taskModes && ["tasks/get", "tasks/update", "tasks/cancel"].indexOf(request.method) >= 0)
         methods[request.method] = params => {
           if (notifier) return
           if (!isMap(request.params)) invalid("Expected named task parameters")
-          return task(request.method.substring(6), params, owner)
+          return task(request.method.substring(6), params, owner, identity)
         }
       return methods
     }
@@ -2654,8 +2924,10 @@ OpenWrap.server.prototype.mcp.openWorkflows = function(definitions, options) {
  * `opts`.rawToolResults (default false) preserves MCP content/structuredContent/isError envelopes returned by tools.
  * `opts` is an optional map: { modern: false } (default). When modern is true this also serves the 2026-07-28
  * stateless/per-request MCP protocol era (per-request _meta protocol version, server/discover, resultType,
- * ttlMs/cacheScope on list results, UnsupportedProtocolVersionError) side-by-side with the legacy
+ * ttlMs/cacheScope on cacheable results, UnsupportedProtocolVersionError) side-by-side with the legacy
  * initialize-handshake era used above, for any request that carries a modern _meta protocol version.
+ * `opts`.ttlMs (default 0) and `opts`.cacheScope (default "private") set the caching hints advertised on
+ * server/discover, list and resources/read results in the modern era.
  * When modern is false (the default) behavior is 100% unchanged from previous releases.
  *
  * Example usage:
@@ -2776,7 +3048,7 @@ OpenWrap.server.prototype.mcpStdio = function(initData, fnsMeta, fns, lgF, opts)
         }
         // Wraps a result per the negotiated era (no-op for legacy eras) and, for the modern era, advertises this
         // server's identity on every result per the spec's per-response protocol fields.
-        var _wrap = (aBody, isList) => ow.server.mcp.wrapResult(aBody, _era, { isList: isList === true, serverInfo: initData.serverInfo })
+        var _wrap = (aBody, isList) => ow.server.mcp.wrapResult(aBody, _era, { isList: isList === true, serverInfo: initData.serverInfo, ttlMs: opts.ttlMs, cacheScope: opts.cacheScope })
 
         var _methods = merge({
             // Only agree to a requested version this server supports (and that uses the initialize handshake);
@@ -2851,10 +3123,10 @@ OpenWrap.server.prototype.mcpStdio = function(initData, fnsMeta, fns, lgF, opts)
                 return global.__a2a__.send(params.id, params.message, params.options || {}, params.context || {})
             }*/
         }, opts.modern ? {
-            "server/discover": () => ow.server.mcp.discoverResult(isDef(opts.workflows) ? opts.workflows.describe(initData) : initData)
+            "server/discover": () => ow.server.mcp.discoverResult(isDef(opts.workflows) ? opts.workflows.describe(initData) : initData, { ttlMs: opts.ttlMs, cacheScope: opts.cacheScope })
         } : {})
         if (isDef(opts.skillCatalog)) Object.keys(opts.skillCatalog.methods).forEach(method => {
-            _methods[method] = params => _wrap(opts.skillCatalog.methods[method](params))
+            _methods[method] = params => _wrap(opts.skillCatalog.methods[method](params), ow.server.mcp.cacheableMethods.indexOf(method) >= 0)
         })
         if (opts.modern && isDef(opts.workflows)) {
             var selected = _pline.method
@@ -2862,7 +3134,7 @@ OpenWrap.server.prototype.mcpStdio = function(initData, fnsMeta, fns, lgF, opts)
             opts.workflows.bind(_methods, _pline, opts.workflowOwner)
             if (isFunction(_methods[selected]) && _methods[selected] !== original) {
                 var workflow = _methods[selected]
-                _methods[selected] = params => _wrap(workflow(params))
+                _methods[selected] = params => _wrap(workflow(params), ow.server.mcp.cacheableMethods.indexOf(selected) >= 0)
             }
         }
         var _res = ow.server.jsonRPC(_pline, _methods)
@@ -3962,6 +4234,8 @@ OpenWrap.server.prototype.clusterChsPeersImpl = {
 
 OpenWrap.server.prototype.httpd = {
 	__routes: {},
+	__reservedRoutes: {},
+	__routeLock: new java.util.concurrent.locks.ReentrantLock(),
 	__defaultRoutes: {},
 	__preRoutes: {},
 	__servers: {},
@@ -4345,7 +4619,12 @@ OpenWrap.server.prototype.httpd = {
               query[k] = decodeURIComponent((eq < 0 ? "" : pair.substring(eq + 1)).replace(/\+/g, " "))
             })
           } catch(e) { return httpd.reply("Invalid OAuth callback", 400, "text/plain", headers); }
-          if (req.method !== "GET" || query.state !== state) {
+          // Validate issuer identification before processing either a code or an authorization error.
+          var expectedIssuer = aOptions.issuer || aOptions.authorizationServerIssuer
+          var issuerRequired = aOptions.authorizationResponseIssuerRequired === true
+          if (req.method !== "GET" || query.state !== state ||
+              (issuerRequired && (!isString(expectedIssuer) || query.iss !== expectedIssuer)) ||
+              (isString(expectedIssuer) && isDef(query.iss) && query.iss !== expectedIssuer)) {
             return httpd.reply("Invalid OAuth callback", 400, "text/plain", headers)
           }
           var value
@@ -4373,30 +4652,7 @@ OpenWrap.server.prototype.httpd = {
       } finally { stop(attempt); if (pending === attempt) pending = __; }
     }
     var exchange = function(params) {
-      params = merge(aOptions.extraParams || {}, params)
-      params.client_id = aOptions.clientId
-      if (isDef(aOptions.clientSecret) && ["none", "client_secret_basic"].indexOf(aOptions.tokenEndpointAuthMethod) < 0) params.client_secret = aOptions.clientSecret;
-      ["scope", "resource", "audience"].forEach(function(k) { if (isDef(aOptions[k])) params[k] = aOptions[k]; })
-      var connection = ow.loadObj().rest.connectionFactory(), response, code
-      try {
-        connection.setThrowExceptions(false)
-        var timeout = positive(aOptions.tokenTimeoutMs, "tokenTimeoutMs", 60000)
-        connection.client = connection.client.newBuilder().followRedirects(false).followSslRedirects(false)
-          .callTimeout(timeout, java.util.concurrent.TimeUnit.MILLISECONDS).build()
-        var tokenHeaders = {}
-        if (aOptions.tokenEndpointAuthMethod == "client_secret_basic") {
-          var enc = function(v) { return String(java.net.URLEncoder.encode(String(v), "UTF-8")) }
-          tokenHeaders.Authorization = "Basic " + af.fromBytes2String(af.toBase64Bytes(af.fromString2Bytes(enc(aOptions.clientId) + ":" + enc(aOptions.clientSecret))))
-        }
-        response = $rest({ httpClient: connection, requestHeaders: tokenHeaders, urlEncode: true, timeout: timeout,
-          readTimeout: timeout, callTimeout: timeout }).post(aOptions.tokenURL, params)
-        code = connection.responseCode()
-      } catch(e) { throw new Error("OAuth token request failed; check connectivity and provider configuration"); }
-      finally { try { connection.close(); } catch(ignoreClose) {} }
-      if (code < 200 || code >= 300 || !isMap(response) || !isString(response.access_token) || !response.access_token.length) {
-        throw oauthError("OAuth token request failed; provider did not return an access token", isMap(response) ? response.error : __)
-      }
-      return response
+      return ow.server.oauth.__exchange(aOptions, aOptions.tokenURL, params, true)
     }
     var authenticate = function(fp, retrying) {
       if (isString(token) && expiresAt > now() + _$(aOptions.refreshWindowMs).isNumber().default(30000)) {
@@ -4466,9 +4722,13 @@ OpenWrap.server.prototype.httpd = {
 	 * ]]>
 	 * </odoc>
 	 */
-	start: function(aPort, aHost, keyStorePath, password, errorFunction, aWebSockets, aTimeout, aImpl) {
-		if (isNumber(aPort) && isDef(this.__servers[aPort])) return this.__servers[aPort]
+	start: function(aPort, aHost, keyStorePath, password, errorFunction, aWebSockets, aTimeout, aImpl, tlsProfile) {
+		if (isNumber(aPort) && isDef(this.__servers[aPort])) {
+			if (isDef(tlsProfile)) throw new Error("OAuth TLS profile requires a dedicated listener")
+			return this.__servers[aPort]
+		}
 		aImpl = _$(aImpl).isString().default(__flags.HTTPD_DEFAULT_IMPL)
+		if (isDef(tlsProfile) && (aImpl !== "java" || !isMap(tlsProfile))) throw new Error("OAuth TLS profile requires the Java listener")
 
 		plugin("HTTPServer");
 		
@@ -4514,7 +4774,7 @@ OpenWrap.server.prototype.httpd = {
 			if (isDef(aWebSockets) && isMap(aWebSockets)) 
 				throw "WebSockets are not supported in the Java HTTPd implementation."
 			else
-				hs = new HTTPd(aPort, aHost, keyStorePath, password, errorFunction, __, aTimeout, aImpl);
+				hs = new HTTPd(aPort, aHost, keyStorePath, password, errorFunction, __, aTimeout, aImpl, tlsProfile);
 
 			break
 		}
@@ -4552,7 +4812,9 @@ OpenWrap.server.prototype.httpd = {
 	 * </odoc>
 	 */
 	resetRoutes: function(aHTTPd) {
-		this.__routes[Number(aHTTPd.getPort())] = {}
+    var port = Number(aHTTPd.getPort())
+    if (Object.keys(this.__reservedRoutes[port] || {}).length > 0) throw new Error("Cannot reset reserved HTTP routes")
+		this.__routes[port] = {}
 		this.__defaultRoutes[Number(aHTTPd.getPort())] = {}
 		this.__preRoutes[Number(aHTTPd.getPort())] = {}
 
@@ -4586,10 +4848,12 @@ OpenWrap.server.prototype.httpd = {
 	
 	/**
 	 * <odoc format="markdown">
-	 * <key>ow.server.httpd.route(aHTTPd, aMapOfRoutes, aDefaultRoute, aPath, aPreRouteFunc)</key>
+	 * <key>ow.server.httpd.route(aHTTPd, aMapOfRoutes, aDefaultRoute, aPath, aPreRouteFunc, reservedRoutes)</key>
 	 * <![CDATA[
 	 * Adds a request router to `aHTTPd` given `aMapOfRoutes`. This router will use `aPath` if defined or /r otherwise.
-	 * Optionally you can also specify `aPreRouteFunc` that will run before any routing is made.
+	 * Optionally specify `aPreRouteFunc` to run before routing. Pass `reservedRoutes` (an array of paths)
+	 * as the sixth argument to register those paths exclusively. An existing handler cannot be replaced
+	 * by a reservation, and later calls cannot replace a reserved handler until the server stops.
 	 * Example:
 	 *
 	 * ```javascript
@@ -4611,7 +4875,7 @@ OpenWrap.server.prototype.httpd = {
 	 * ]]>
 	 * </odoc>
 	 */
-	route: function(aHTTPd, aMapOfRoutes, aDefaultRoute, aPath, aPreRouteFunc) {
+	route: function(aHTTPd, aMapOfRoutes, aDefaultRoute, aPath, aPreRouteFunc, reservedRoutes) {
 		aMapOfRoutes  = _$(aMapOfRoutes, "aMapOfRoutes").isMap().default({})
 		aDefaultRoute = _$(aDefaultRoute, "aDefaultRoute").isFunction().default(function(r) { return aHTTPd.reply("", "", 401, {}) })
 
@@ -4623,14 +4887,26 @@ OpenWrap.server.prototype.httpd = {
 		var aPort = Number(aHTTPd.getPort())
 		var aP    = String(aPath);
 		
-		if (isUnDef(this.__routes[aPort])) this.__routes[aPort] = {}
-		Object.keys(aMapOfRoutes).forEach(uri => {
-			parent.__routes[aPort][uri] = aMapOfRoutes[uri]
-		})
-		//this.__routes[aPort] = aMapOfRoutes;
-		if (isDef(aDefaultRoute)) this.__defaultRoutes[aPort] = aDefaultRoute;
-		if (isDef(aPreRouteFunc)) this.__preRoutes[aPort] = aPreRouteFunc;
-		
+    // Validate the entire registration before publishing any paths.
+    parent.__routeLock.lock()
+    try {
+      var existing = parent.__routes[aPort] || Object.create(null)
+      var reserved = parent.__reservedRoutes[aPort] || Object.create(null)
+      var exclusive = _$(reservedRoutes, "reservedRoutes").isArray().default([])
+      exclusive.forEach(uri => {
+        if (!isString(uri) || !isFunction(aMapOfRoutes[uri]) || Object.prototype.hasOwnProperty.call(existing, uri))
+          throw new Error("HTTP route reservation conflict at " + uri)
+      })
+      Object.keys(aMapOfRoutes).forEach(uri => {
+        if (reserved[uri] && existing[uri] !== aMapOfRoutes[uri]) throw new Error("HTTP route is reserved at " + uri)
+      })
+      parent.__routes[aPort] = Object.assign(Object.create(null), existing, aMapOfRoutes)
+      exclusive.forEach(uri => { reserved[uri] = true })
+      parent.__reservedRoutes[aPort] = reserved
+      if (isDef(aDefaultRoute)) parent.__defaultRoutes[aPort] = aDefaultRoute
+      if (isDef(aPreRouteFunc)) parent.__preRoutes[aPort] = aPreRouteFunc
+    } finally { parent.__routeLock.unlock() }
+
 		const cnvt2string = m => {
 			if (Object.keys(m).indexOf("bytes") >= 0) {
 				m.bdata = String((java.lang.String(m.bytes, "UTF-8")))
@@ -4649,6 +4925,9 @@ OpenWrap.server.prototype.httpd = {
 					req.uri = prefURI
 					uri = prefURI
 				}
+				// Reserved endpoints route on the path while retaining the raw query for protocol validation.
+				var routePath = uri.split("?")[0]
+				if (parent.__reservedRoutes[aPort][routePath]) uri = routePath
 				if (isFunction(parent.__preRoutes[aPort])) parent.__preRoutes[aPort](req, aHTTPd);
 				if (isFunction(parent.__routes[aPort][uri])) {
 					return parent.__routes[aPort][uri](req, aHTTPd);
@@ -4676,7 +4955,7 @@ OpenWrap.server.prototype.httpd = {
 				}
 			} catch(e) {
 				if (ow.instrumentation && ow.instrumentation.isEnabled("http")) req.__openafInstrumentationError = true
-				printErr("HTTPd route error: " + af.toSLON(req) + " | " + e)
+				printErr("HTTPd route error while handling " + req.method)
 			}
 		}
         aHTTPd.add(aPath, function(req) {
@@ -4720,11 +4999,13 @@ OpenWrap.server.prototype.httpd = {
 	 * </odoc>
 	 */
 	stop: function(aHTTPd) {
+		var port = Number(aHTTPd.getPort())
 		aHTTPd.stop();
-		delete this.__routes[Number(aHTTPd.getPort())]
-		delete this.__defaultRoutes[Number(aHTTPd.getPort())]
-		delete this.__preRoutes[Number(aHTTPd.getPort())]
-		delete this.__servers[Number(aHTTPd.getPort())]
+		delete this.__reservedRoutes[port]
+		delete this.__routes[port]
+		delete this.__defaultRoutes[port]
+		delete this.__preRoutes[port]
+		delete this.__servers[port]
 	},
 	
 	/**
@@ -5135,9 +5416,13 @@ OpenWrap.server.prototype.httpd = {
      * requests carrying a modern (2026-07-28+) per-`request` _meta protocol version are validated against
      * `ow.server.mcp.versions.supported` (replying with an UnsupportedProtocolVersionError otherwise), results are
      * wrapped with the required resultType (plus ttlMs/cacheScope for methods listed in `opts`.listMethods, default
-     * ["tools/list","prompts/list","resources/list","resources/templates/list"]), and the negotiated version is
-     * echoed back via the MCP-Protocol-Version response header. Legacy requests (the default, and everything when
-     * modern is false/omitted) are handled exactly as before -- zero behavior change.
+     * `ow.server.mcp.cacheableMethods`, using `opts`.ttlMs (default 0) and `opts`.cacheScope (default "private")),
+     * the MCP-Protocol-Version, Mcp-Method and Mcp-Name request headers must mirror the body (otherwise HTTP 400 with
+     * a HeaderMismatch -32020 error, see `ow.server.mcp.validateHeaders`; tools/call `Mcp-Param-{Name}` headers are
+     * checked against the `x-mcp-header` annotations of `opts`.tools, an array of tool definitions or a function
+     * returning one, defaulting to the result of mapOfFunctions["tools/list"]), and the negotiated version is echoed
+     * back via the MCP-Protocol-Version response header. Legacy requests (the default, and everything when modern is
+     * false/omitted) are handled exactly as before -- zero behavior change.
      * ]]>
      * </odoc>
      */
@@ -5146,8 +5431,10 @@ OpenWrap.server.prototype.httpd = {
 		debugFn = _$(debugFn, "debugFn").isFunction().default(() => {})
 		opts = _$(opts, "opts").isMap().default({})
 		opts.modern = _$(opts.modern, "opts.modern").isBoolean().default(false)
-		opts.listMethods = _$(opts.listMethods, "opts.listMethods").isArray().default(["tools/list", "prompts/list", "resources/list", "resources/templates/list"])
+		opts.listMethods = _$(opts.listMethods, "opts.listMethods").isArray().default(ow.server.mcp.cacheableMethods)
 		opts.serverInfo = _$(opts.serverInfo, "opts.serverInfo").isMap().default(__)
+		opts.ttlMs = _$(opts.ttlMs, "opts.ttlMs").isNumber().default(0)
+		opts.cacheScope = _$(opts.cacheScope, "opts.cacheScope").isString().default("private")
 
         try {
             if (request.method !== "POST") {
@@ -5205,9 +5492,21 @@ OpenWrap.server.prototype.httpd = {
                     logFn("Invalid JSON-RPC request: " + request.method + " " + request.uri + " - Missing required client capabilities")
                     return ow.server.httpd.reply(ow.server.mcp.invalidParamsError(reqObj.id, "Missing required params._meta[\"io.modelcontextprotocol/clientCapabilities\"]"), 400, "application/json", {})
                 }
+                // Request metadata headers must mirror the body (Streamable HTTP, 2026-07-28)
+                var _hdrError = ow.server.mcp.validateHeaders(request.header, reqObj, _reqVersion, ow.server.mcp.toolsOf(mapOfFunctions, opts))
+                if (isDef(_hdrError)) {
+                    logFn("Invalid JSON-RPC request: " + request.method + " " + request.uri + " - " + _hdrError.error.message)
+                    return ow.server.httpd.reply(_hdrError, 400, "application/json", {})
+                }
                 _respHeaders["MCP-Protocol-Version"] = _reqVersion
             }
-            if (opts.modern && isDef(opts.workflows)) opts.workflows.bind(mapOfFunctions, reqObj, opts.workflowOwner)
+            // Let the HTTP adapter reject an operation before any dispatch or workflow mutation.
+            if (isFunction(opts.authorizeRequest)) {
+                var denied = opts.authorizeRequest(reqObj)
+                if (isDef(denied)) return denied
+            }
+            if (opts.modern && isDef(opts.workflows))
+                opts.workflows.bind(mapOfFunctions, reqObj, opts.workflowOwner, opts.workflowIdentity, opts.resolveWorkflowTool)
             // JSON-RPC notification (no id): the Streamable HTTP transport requires a bare
             // 202 Accepted with no body - HTTP 404 is reserved for an expired session
             if (isUnDef(reqObj.id) || isNull(reqObj.id)) {
@@ -5231,7 +5530,7 @@ OpenWrap.server.prototype.httpd = {
             }
             try {
                 var result = isArray(reqObj.params) ? fn.apply(null, reqObj.params) : fn(reqObj.params)
-                result = ow.server.mcp.wrapResult(result, _era, { isList: opts.listMethods.indexOf(reqObj.method) >= 0, serverInfo: opts.serverInfo })
+                result = ow.server.mcp.wrapResult(result, _era, { isList: opts.listMethods.indexOf(reqObj.method) >= 0, serverInfo: opts.serverInfo, ttlMs: opts.ttlMs, cacheScope: opts.cacheScope })
                 debugFn("JSON-RPC request result: " + stringify(result));
                 return ow.server.httpd.reply({
                     jsonrpc: "2.0",
@@ -5280,9 +5579,10 @@ OpenWrap.server.prototype.httpd = {
      *  })
      * ```
      *
-     * `opts` is an optional map: { modern: false, listMethods: [...] } -- see `ow.server.httpd.replyJSONRPC` for the
-     * meaning of both; the same opt-in 2026-07-28 modern-era handling (version validation, resultType/ttlMs/
-     * cacheScope wrapping, MCP-Protocol-Version response header) applies here, with legacy behavior (default)
+     * `opts` is an optional map: { modern: false, listMethods: [...], ttlMs: 0, cacheScope: "private", tools: __ } -- see
+     * `ow.server.httpd.replyJSONRPC` for their meaning; the same opt-in 2026-07-28 modern-era handling (version and
+     * request header validation, resultType/ttlMs/cacheScope wrapping, MCP-Protocol-Version response header)
+     * applies here, with legacy behavior (default)
      * left fully unchanged.
      * ]]>
      * </odoc>
@@ -5292,8 +5592,10 @@ OpenWrap.server.prototype.httpd = {
 		debugFn = _$(debugFn, "debugFn").isFunction().default(function() {})
 		opts = _$(opts, "opts").isMap().default({})
 		opts.modern = _$(opts.modern, "opts.modern").isBoolean().default(false)
-		opts.listMethods = _$(opts.listMethods, "opts.listMethods").isArray().default(["tools/list", "prompts/list", "resources/list", "resources/templates/list"])
+		opts.listMethods = _$(opts.listMethods, "opts.listMethods").isArray().default(ow.server.mcp.cacheableMethods)
 		opts.serverInfo = _$(opts.serverInfo, "opts.serverInfo").isMap().default(__)
+		opts.ttlMs = _$(opts.ttlMs, "opts.ttlMs").isNumber().default(0)
+		opts.cacheScope = _$(opts.cacheScope, "opts.cacheScope").isString().default("private")
         try {
 			debugFn("Processing MCP request: " + stringify(request))
             if (request.method !== "POST") {
@@ -5351,6 +5653,12 @@ OpenWrap.server.prototype.httpd = {
 					logFn("Invalid MCP request: " + request.method + " " + request.uri + " - Missing required client capabilities")
                     return ow.server.httpd.reply(ow.server.mcp.invalidParamsError(reqObj.id, "Missing required params._meta[\"io.modelcontextprotocol/clientCapabilities\"]"), 400, "application/json", {})
                 }
+                // Request metadata headers must mirror the body (Streamable HTTP, 2026-07-28)
+                var _hdrError = ow.server.mcp.validateHeaders(request.header, reqObj, _reqVersion, ow.server.mcp.toolsOf(mapOfFunctions, opts))
+                if (isDef(_hdrError)) {
+                    logFn("Invalid MCP request: " + request.method + " " + request.uri + " - " + _hdrError.error.message)
+                    return ow.server.httpd.reply(_hdrError, 400, "application/json", {})
+                }
                 _respHeaders["MCP-Protocol-Version"] = _reqVersion
             }
             var isNotification = isUnDef(reqObj.id) || isNull(reqObj.id)
@@ -5366,7 +5674,7 @@ OpenWrap.server.prototype.httpd = {
             }
             try {
                 var result = isArray(reqObj.params) ? fn.apply(null, reqObj.params) : fn(reqObj.params)
-                result = ow.server.mcp.wrapResult(result, _era, { isList: opts.listMethods.indexOf(reqObj.method) >= 0, serverInfo: opts.serverInfo })
+                result = ow.server.mcp.wrapResult(result, _era, { isList: opts.listMethods.indexOf(reqObj.method) >= 0, serverInfo: opts.serverInfo, ttlMs: opts.ttlMs, cacheScope: opts.cacheScope })
 				debugFn("MCP request result: " + stringify(result))
                 if (isNotification) return ow.server.httpd.reply("", 204, "text/plain", _respHeaders)
                 return ow.server.httpd.reply({
@@ -5978,6 +6286,588 @@ OpenWrap.server.prototype.jwt = {
 			claims : jsonParse( af.fromBytes2String( af.fromBase64( parts[1] ) ) )
 		}
 	}
+}
+
+// Fixed-algorithm signature verification for resource servers. Keep legacy jwt.verify compatible.
+OpenWrap.server.prototype.jwt.__publicVerifier = function(key, algorithm, clockSkew) {
+  var builder = Packages.io.jsonwebtoken.Jwts.parser().verifyWith(key).clockSkewSeconds(clockSkew)
+  builder.sig().clear().add(Packages.io.jsonwebtoken.Jwts.SIG.get().forKey(algorithm)).and()
+  var parser = builder.build()
+  return token => parser.parseSignedClaims(token)
+}
+
+/**
+ * <odoc format="markdown">
+ * <key>ow.server.httpd.oauthResourceServer(options) : Map</key>
+ * <![CDATA[
+ * Creates an OAuth 2.0 bearer resource server with an explicit issuer and public resource URL.
+ * Defaults to JWT access tokens (RFC 9068), RS256, discovery and the resource URL as audience.
+ * Set `validation: "introspection"` to use an RFC 7662 endpoint with a secret reference.
+ * Use `wrap(handler, scopes)` to protect an HTTP route and `metadataHandler` at `metadataPath()`.
+ * `authenticate(request)` returns `{ ok, context }` or `{ ok, error }`. Pass successful contexts
+ * to `authorize(context, scopes)` and failures to `challenge(error, scopes)`. `metadata()` and
+ * `metadataURI()` describe discovery. `invalidate()` clears caches and `close()` releases resources.
+ * See [OAuth resource servers](../../../../oauth-resource-server.md) for all options and examples.
+ * ]]>
+ * </odoc>
+ */
+OpenWrap.server.prototype.httpd.oauthResourceServer = function(options) {
+  if (!isMap(options)) throw new Error("OAuth resource server requires an options map")
+
+  // Read only recognized configuration. Never include a value in a configuration error.
+  var own = (map, key) => Object.prototype.hasOwnProperty.call(map, key)
+  var fail = name => { throw new Error("Invalid OAuth resource server option: " + name) }
+  var allowed = ("issuer resource audience validation discovery metadataURL jwksURI introspectionURL " +
+    "discoveredEndpointOrigins scopesSupported requiredScopes algorithms clockSkew jwtProfile scopeClaim claimAllowlist " +
+    "accessTokenClaim accessTokenValue allowLoopbackHTTP timeoutMs maxResponseBytes maxTokenBytes jwksCacheTTL " +
+    "maxJwksKeys refreshCooldownMs introspectionCacheTTL introspectionCacheMax maxIntrospectionRequests " +
+    "introspectionAuthMethod clientId clientIdEnv clientSecretEnv clientSecretSec senderConstraint").split(" ")
+  Object.keys(options).forEach(name => { if (allowed.indexOf(name) < 0) fail("unknown setting") })
+  var value = (name, fallback) => own(options, name) ? options[name] : fallback
+  var string = v => isString(v) && v.length > 0 && v.length <= 2048 && !/[\x00-\x1f\x7f]/.test(v)
+  var setting = (name, fallback, predicate) => {
+    var v = value(name, fallback)
+    if (!predicate(v)) fail(name)
+    return v
+  }
+  var choice = (name, fallback, choices) => setting(name, fallback, v => choices.indexOf(v) >= 0)
+  var integer = (name, fallback, minimum, maximum) => setting(name, fallback,
+    v => Number.isInteger(v) && v >= minimum && v <= maximum)
+  var list = (v, valid) => isArray(v) && v.length <= 128 && v.every(valid)
+  var unique = values => values.filter((x, i) => values.indexOf(x) === i)
+  var scopeToken = v => isString(v) && v.length > 0 && v.length <= 128 && !/[^\x21\x23-\x5b\x5d-\x7e]/.test(v)
+  var scopeList = (v, label) => {
+    if (isString(v)) v = v.split(" ").filter(s => s.length > 0)
+    if (!list(v, scopeToken) || v.join(" ").length > 4096) fail(label)
+    return unique(v)
+  }
+  var claimName = v => string(v) && ["__proto__", "constructor", "prototype"].indexOf(v) < 0
+  var loopback = setting("allowLoopbackHTTP", false, isBoolean)
+  var parseURL = (url, name, allowQuery) => {
+    if (!string(url) || /[^\x21-\x7e]|["\\]/.test(url)) fail(name)
+    var uri
+    try { uri = new java.net.URI(url) } catch (e) { fail(name) }
+    var host = uri.getHost(), scheme = String(uri.getScheme()).toLowerCase()
+    if (host === null || uri.getRawUserInfo() !== null || uri.getRawFragment() !== null ||
+        (!allowQuery && uri.getRawQuery() !== null) || uri.getPort() > 65535 ||
+        (scheme !== "https" && !(loopback && scheme === "http" &&
+          ["127.0.0.1", "localhost", "[::1]"].indexOf(String(host).toLowerCase()) >= 0))) fail(name)
+    return uri
+  }
+  var origin = uri => {
+    var scheme = String(uri.getScheme()).toLowerCase(), port = uri.getPort()
+    return scheme + "://" + String(uri.getHost()).toLowerCase() +
+      (port < 0 || port === (scheme === "https" ? 443 : 80) ? "" : ":" + port)
+  }
+  var authority = uri => String(uri.getScheme()) + "://" + String(uri.getRawAuthority())
+  var issuer = value("issuer"), resource = value("resource")
+  var issuerURI = parseURL(issuer, "issuer", false), resourceURI = parseURL(resource, "resource", true)
+  var metadataPath = "/.well-known/oauth-protected-resource" + String(resourceURI.getRawPath()).replace(/\/$/, "")
+  var metadataURL = authority(resourceURI) + metadataPath +
+    (resourceURI.getRawQuery() === null ? "" : "?" + String(resourceURI.getRawQuery()))
+  var audience = setting("audience", resource, string)
+  var validation = choice("validation", "jwt", ["jwt", "introspection"])
+  var jwtMode = validation === "jwt", discovery = setting("discovery", true, isBoolean)
+  var explicitMetadata = value("metadataURL")
+  var endpointOption = jwtMode ? "jwksURI" : "introspectionURL"
+  var endpoint = value(endpointOption)
+  if (own(options, jwtMode ? "introspectionURL" : "jwksURI")) fail(jwtMode ? "introspectionURL" : "jwksURI")
+  if (own(options, endpointOption)) parseURL(endpoint, endpointOption, true)
+  if (own(options, "metadataURL")) {
+    if (!discovery || isDef(endpoint)) fail("metadataURL")
+    parseURL(explicitMetadata, "metadataURL", true)
+  }
+  if (!discovery && isUnDef(endpoint)) fail(endpointOption)
+  var trustedOrigins = [origin(issuerURI)]
+  setting("discoveredEndpointOrigins", [], v => list(v, string)).forEach(url => {
+    var uri = parseURL(url, "discoveredEndpointOrigins", false)
+    if (["", "/"].indexOf(String(uri.getRawPath())) < 0) fail("discoveredEndpointOrigins")
+    trustedOrigins.push(origin(uri))
+  })
+  var supportedScopes = scopeList(value("scopesSupported", []), "scopesSupported")
+  var requiredScopes = scopeList(value("requiredScopes", []), "requiredScopes")
+  var algorithms = unique(setting("algorithms", ["RS256"], v => list(v, a =>
+    ["RS256", "RS384", "RS512", "PS256", "PS384", "PS512", "ES256", "ES384", "ES512"].indexOf(a) >= 0) && v.length))
+  var profile = choice("jwtProfile", "rfc9068", ["rfc9068", "keycloak", "typed", "entra-v2-delegated", "entra-v2-app"])
+  var entra = profile.startsWith("entra-v2-"), entraApp = profile === "entra-v2-app"
+  var guid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i
+  var tenant, defaultScopeClaim = "scope"
+  if (entra) {
+    var path = String(issuerURI.getRawPath()).split("/")
+    if (path.length !== 3 || !guid.test(path[1]) || path[2] !== "v2.0") fail("tenant-specific Entra v2 issuer")
+    if (!guid.test(audience) || algorithms.length !== 1 || algorithms[0] !== "RS256") fail("Entra API audience or algorithm")
+    tenant = path[1]
+    defaultScopeClaim = entraApp ? "roles" : "scp"
+  }
+  var scopeClaim = setting("scopeClaim", defaultScopeClaim, claimName)
+  if (entra && scopeClaim !== defaultScopeClaim) fail("scopeClaim")
+  if (!jwtMode && ["jwtProfile", "algorithms"].some(name => own(options, name))) fail("JWT options on introspection instance")
+  if (jwtMode && ["clientId", "clientIdEnv", "clientSecretEnv", "clientSecretSec", "introspectionAuthMethod",
+    "introspectionCacheTTL", "introspectionCacheMax", "maxIntrospectionRequests"].some(name => own(options, name)))
+    fail("introspection options on JWT instance")
+  var tokenClaim, tokenValue
+  if (jwtMode && profile === "typed") {
+    tokenClaim = setting("accessTokenClaim", __, claimName)
+    tokenValue = setting("accessTokenValue", __, string)
+    if (["iss", "aud", "sub", "scope", "client_id", "azp", "iat", "jti", scopeClaim].indexOf(tokenClaim) >= 0) fail("accessTokenClaim")
+  } else if (own(options, "accessTokenClaim") || own(options, "accessTokenValue")) {
+    fail("accessTokenClaim")
+  }
+  var claimAllowlist = unique(setting("claimAllowlist", [], v => list(v, claimName)))
+  var skew = integer("clockSkew", 30, 0, 300)
+  var timeout = integer("timeoutMs", 3000, 50, 30000)
+  var responseLimit = integer("maxResponseBytes", 262144, 1024, 4194304)
+  var tokenLimit = integer("maxTokenBytes", 16384, 256, 65536)
+  var keyTTL = integer("jwksCacheTTL", 300000, 100, 86400000)
+  var maxKeys = integer("maxJwksKeys", 64, 1, 256)
+  var cooldown = integer("refreshCooldownMs", 3000, 100, 60000)
+  var introspectionTTL = integer("introspectionCacheTTL", 0, 0, 3600000)
+  var maxEntries = integer("introspectionCacheMax", 256, 1, 10000)
+  var maxConcurrent = integer("maxIntrospectionRequests", 16, 1, 128)
+  var authMethod = choice("introspectionAuthMethod", "client_secret_basic", ["client_secret_basic", "client_secret_post"])
+
+  // Resolve introspection credentials only from trusted local configuration.
+  var envName = v => isString(v) && /^[A-Za-z_]/.test(v) && !/[^A-Za-z0-9_]/.test(v)
+  var clientId, clientSecret
+  if (!jwtMode) {
+    if (own(options, "clientId") && own(options, "clientIdEnv")) fail("clientId")
+    if (own(options, "clientSecretEnv") === own(options, "clientSecretSec")) fail("clientSecretEnv or clientSecretSec")
+    clientId = own(options, "clientIdEnv") ? getEnv(setting("clientIdEnv", __, envName)) : value("clientId")
+    if (!string(clientId)) fail("clientId or clientIdEnv")
+    if (own(options, "clientSecretEnv")) {
+      clientSecret = getEnv(setting("clientSecretEnv", __, envName))
+    } else {
+      var ref = value("clientSecretSec")
+      if (!isMap(ref) || !claimName(ref.key) || !isString(ref.repo) || !/^[A-Za-z0-9_-]+$/.test(ref.repo) ||
+          ref.repo === "system" || Object.keys(ref).some(k => ["key", "repo", "bucket", "lockSecret", "mainSecret", "file"].indexOf(k) < 0)) fail("clientSecretSec")
+      try {
+        var secrets = ow.server.httpd.__oauth2SecTokenStore(ref, "oauth-resource")
+        clientSecret = secrets.withLock(ref.key, () => secrets.load(ref.key))
+      } catch (e) { fail("clientSecretSec") }
+    }
+    if (!string(clientSecret)) fail("introspection client secret reference")
+  }
+
+  // Set a strict JSON policy and a private, bounded HTTP transport.
+  var jackson = Packages.com.fasterxml.jackson
+  var jsonFactory = jackson.core.JsonFactory.builder().streamReadConstraints(
+    jackson.core.StreamReadConstraints.builder().maxNestingDepth(32).maxNumberLength(32)
+      .maxStringLength(Math.max(tokenLimit, responseLimit)).build())
+    .enable(jackson.core.StreamReadFeature.STRICT_DUPLICATE_DETECTION).build()
+  var mapper = new jackson.databind.ObjectMapper(jsonFactory).enable(jackson.databind.DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+  var jsonObject = bytes => {
+    var utf8 = java.nio.charset.StandardCharsets.UTF_8.newDecoder()
+    var node = mapper.readTree(String(utf8.decode(java.nio.ByteBuffer.wrap(bytes))))
+    if (node === null || !node.isObject()) throw new Error("Expected a JSON object")
+    return JSON.parse(String(node))
+  }
+  var base64url = java.util.Base64.getUrlDecoder()
+  var unit = java.util.concurrent.TimeUnit.MILLISECONDS
+  var http = new Packages.okhttp3.OkHttpClient.Builder().proxy(java.net.Proxy.NO_PROXY)
+    .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false)
+    .connectTimeout(timeout, unit).readTimeout(timeout, unit).callTimeout(timeout, unit).build()
+  var ms = () => Number(java.lang.System.nanoTime()) / 1000000
+  var closed = new java.util.concurrent.atomic.AtomicBoolean(false)
+  var counters = {}
+  ;["authenticated", "rejected", "denied", "jwksRefreshes", "jwksFailures", "introspectionRequests",
+    "introspectionFailures", "introspectionMs", "cacheHits", "cacheMisses", "cacheEvictions"].forEach(name => {
+    counters[name] = new java.util.concurrent.atomic.LongAdder()
+  })
+  var count = name => counters[name].increment()
+  var stats = () => {
+    var result = {}
+    Object.keys(counters).forEach(name => { result[name] = Number(counters[name].sum()) })
+    return result
+  }
+  var fetch = (url, form, basic) => {
+    if (closed.get()) throw new Error("OAuth resource server is closed")
+    var request = new Packages.okhttp3.Request.Builder().url(url).header("Accept", "application/json")
+    if (isDef(form)) {
+      request.post(form)
+      if (isDef(basic)) request.header("Authorization", basic)
+    }
+    var response = http.newCall(request.build()).execute()
+    try {
+      var status = response.code()
+      if (status !== 200) return { status: status }
+      var body = response.body()
+      var source = body.source()
+      if (body.contentLength() > responseLimit || source.request(responseLimit + 1)) throw new Error("OAuth response exceeds limit")
+      return { status: status, body: jsonObject(source.readByteArray()) }
+    } finally { response.close() }
+  }
+  var discover = () => {
+    if (isDef(endpoint)) return endpoint
+    var path = String(issuerURI.getRawPath()).replace(/\/$/, ""), base = authority(issuerURI)
+    var urls = isDef(explicitMetadata) ? [explicitMetadata] : unique([
+      base + "/.well-known/oauth-authorization-server" + path,
+      base + "/.well-known/openid-configuration" + path,
+      base + path + "/.well-known/openid-configuration"
+    ])
+    for (var i = 0; i < urls.length; i++) {
+      var response = fetch(urls[i])
+      if (response.status === 404 || response.status === 405) continue
+      if (response.status !== 200 || response.body.issuer !== issuer) throw new Error("Invalid issuer metadata")
+      var url = response.body[jwtMode ? "jwks_uri" : "introspection_endpoint"]
+      if (trustedOrigins.indexOf(origin(parseURL(url, "discovered endpoint", true))) < 0) throw new Error("Untrusted discovered endpoint")
+      return url
+    }
+    throw new Error("OAuth issuer metadata not found")
+  }
+
+  // Cache only public keys tied to this instance's issuer and validation policy.
+  var lock = new java.util.concurrent.locks.ReentrantLock()
+  var keyState = new java.util.concurrent.atomic.AtomicReference()
+  var keyRetryAt = -Infinity, keyFailure = false
+  var keyId = (kid, alg) => JSON.stringify([kid, alg])
+  var jwkParser = Packages.io.jsonwebtoken.security.Jwks.parser().build()
+  var curves = { ES256: "P-256", ES384: "P-384", ES512: "P-521" }
+  var refreshKeys = () => {
+    var response = fetch(discover())
+    if (response.status !== 200 || !isArray(response.body.keys) || response.body.keys.length > maxKeys) throw new Error("Invalid JWKS")
+    var keys = Object.create(null), fingerprints = Object.create(null)
+    response.body.keys.forEach(jwk => {
+      if (!isMap(jwk) || !string(jwk.kid) || jwk.kid.length > 256 || ["d", "p", "q", "dp", "dq", "qi", "oth"].some(name => own(jwk, name)) ||
+          (own(jwk, "use") && jwk.use !== "sig") ||
+          (own(jwk, "key_ops") && (!isArray(jwk.key_ops) || jwk.key_ops.length !== 1 || jwk.key_ops[0] !== "verify"))) return
+      // Entra JWKS can contain keys restricted to a tenant. Substitute only the configured tenant.
+      if (entra && (!isString(jwk.issuer) || jwk.issuer.replace(/\{tenantid\}/gi, tenant) !== issuer)) return
+      var eligible = algorithms.filter(alg => (!own(jwk, "alg") || jwk.alg === alg) &&
+        (jwk.kty === "RSA" && /^[RP]S/.test(alg) || jwk.kty === "EC" && jwk.crv === curves[alg] && /^ES/.test(alg)))
+      if (eligible.length !== 1) return
+      var alg = eligible[0], id = keyId(jwk.kid, alg), publicJwk
+      if (own(keys, id)) throw new Error("Ambiguous JWKS key ID")
+      if (jwk.kty === "RSA") {
+        if (!isString(jwk.n) || !/^[A-Za-z0-9_-]{342,1366}$/.test(jwk.n) ||
+            !isString(jwk.e) || !/^[A-Za-z0-9_-]{1,8}$/.test(jwk.e)) throw new Error("Invalid RSA JWK")
+        publicJwk = { kty: "RSA", n: jwk.n, e: jwk.e }
+      } else {
+        if (!isString(jwk.x) || !isString(jwk.y) || !/^[A-Za-z0-9_-]{43,88}$/.test(jwk.x) ||
+            !/^[A-Za-z0-9_-]{43,88}$/.test(jwk.y)) throw new Error("Invalid EC JWK")
+        publicJwk = { kty: "EC", crv: jwk.crv, x: jwk.x, y: jwk.y }
+      }
+      var key = jwkParser.parse(JSON.stringify(publicJwk)).toKey()
+      if (jwk.kty === "RSA" && (key.getModulus().bitLength() < 2048 || key.getModulus().bitLength() > 8192)) throw new Error("Invalid RSA key size")
+      var fingerprint = String(java.util.Base64.getEncoder().encodeToString(key.getEncoded()))
+      if (own(fingerprints, fingerprint) && fingerprints[fingerprint] !== alg) throw new Error("JWKS key has conflicting algorithms")
+      fingerprints[fingerprint] = alg
+      keys[id] = ow.server.jwt.__publicVerifier(key, alg, skew)
+    })
+    return { keys: keys, until: ms() + keyTTL }
+  }
+  var unavailable = {}
+  var verifierFor = id => {
+    var current = keyState.get()
+    if (current !== null && current.until > ms() && own(current.keys, id)) return current.keys[id]
+    if (!lock.tryLock(timeout, unit)) throw unavailable
+    try {
+      if (closed.get()) throw unavailable
+      current = keyState.get()
+      var t = ms(), fresh = current !== null && current.until > t
+      if (fresh && own(current.keys, id)) return current.keys[id]
+      if (t < keyRetryAt && (fresh || keyFailure)) {
+        if (keyFailure) throw unavailable
+        return
+      }
+      count("jwksRefreshes")
+      keyFailure = true
+      try {
+        current = refreshKeys()
+        keyState.set(current)
+        keyFailure = false
+        return current.keys[id]
+      } finally {
+        if (keyFailure) count("jwksFailures")
+        keyRetryAt = ms() + cooldown
+      }
+    } finally { lock.unlock() }
+  }
+
+  // Keep the validated token binding internal until the request proof succeeds.
+  var constraint = value("senderConstraint", __), proofPolicy, acceptsMtls = false
+  if (isDef(constraint)) {
+    if (!isMap(constraint) || ["required", "optional"].indexOf(constraint.mode) < 0 ||
+        !list(constraint.methods, method => ["dpop", "mtls"].indexOf(method) >= 0) || constraint.methods.length === 0) fail("senderConstraint")
+    acceptsMtls = constraint.methods.indexOf("mtls") >= 0
+    if (constraint.methods.indexOf("dpop") >= 0) {
+      proofPolicy = ow.server.oauth.__proofVerifier(Object.assign({}, constraint, { methods: ["dpop"] }), resource, loopback)
+    }
+  }
+  var confirmation = Symbol("OAuth confirmation")
+
+  // Validate time and identity for both modes before creating an authenticated context.
+  var contextMarker = Symbol("OAuth resource context")
+  var contextSeal = {}
+  var numericDate = v => isNumber(v) && isFinite(v) && v >= 0 && v <= 8640000000000
+  var safeClaim = v => isString(v) || isBoolean(v) || (isNumber(v) && isFinite(v))
+  var identity = claims => {
+    var time = now(), leeway = jwtMode ? skew * 1000 : 0
+    var audiences = isString(claims.aud) ? [claims.aud] : claims.aud
+    if ((!own(claims, "iss") && jwtMode || own(claims, "iss") && claims.iss !== issuer) ||
+        !string(claims.sub) || !list(audiences, string) || audiences.indexOf(audience) < 0 ||
+        !numericDate(claims.exp) || claims.exp * 1000 + leeway <= time ||
+        (own(claims, "nbf") && (!numericDate(claims.nbf) || claims.nbf * 1000 - leeway > time)) ||
+        (own(claims, "iat") && (!numericDate(claims.iat) || claims.iat * 1000 - leeway > time))) return
+    var binding
+    if (own(claims, "cnf")) {
+      if (!isMap(claims.cnf) || Object.keys(claims.cnf).length !== 1) return
+      var method = own(claims.cnf, "jkt") && isDef(proofPolicy) ? "dpop" :
+        own(claims.cnf, "x5t#S256") && acceptsMtls ? "mtls" : __
+      var digest = claims.cnf[method === "dpop" ? "jkt" : "x5t#S256"]
+      if (isUnDef(method) || !isString(digest) || !/^[\w-]{43}$/.test(digest)) return
+      binding = { type: method, thumbprint: digest }
+    }
+    var scopes
+    try { scopes = scopeList(own(claims, scopeClaim) ? claims[scopeClaim] : [], "token scopes") }
+    catch (e) { return }
+    var extra = {}
+    claimAllowlist.forEach(name => {
+      if (!own(claims, name)) return
+      var v = claims[name]
+      if (safeClaim(v)) extra[name] = v
+      else if (list(v, safeClaim)) extra[name] = Object.freeze(v.slice())
+    })
+    var result = { authenticated: true, method: "oauth2", issuer: issuer, subject: claims.sub,
+      principal: "oauth2:" + sha256(JSON.stringify([issuer, claims.sub])), audience: Object.freeze(audiences.slice()),
+      scopes: Object.freeze(scopes), expiresAt: claims.exp * 1000, claims: Object.freeze(extra) }
+    Object.defineProperty(result, confirmation, { value: binding })
+    return Object.freeze(result)
+  }
+  var jwt = token => {
+    var parts = token.split(".")
+    if (parts.length !== 3 || parts.some(p => !/^[A-Za-z0-9_-]+$/.test(p)) || parts[0].length > 4096) return
+    var header, claims
+    try {
+      header = jsonObject(base64url.decode(parts[0]))
+      if (algorithms.indexOf(header.alg) < 0 || !string(header.kid) || header.kid.length > 256 ||
+          ["crit", "zip", "b64", "jwk", "jku", "x5u", "x5c"].some(name => own(header, name))) return
+      claims = jsonObject(base64url.decode(parts[1]))
+    } catch (e) { return }
+    var type = isString(header.typ) ? header.typ.toLowerCase() : ""
+    var typed = type === "at+jwt" || type === "application/at+jwt"
+    if (profile === "rfc9068" && (!typed || !numericDate(claims.iat) || !string(claims.client_id) || !string(claims.jti))) return
+    if (profile === "keycloak" && (!(typed || type === "jwt") || claims.typ !== "Bearer")) return
+    if (profile === "typed" && (!(typed || type === "jwt") || !own(claims, tokenClaim) || claims[tokenClaim] !== tokenValue)) return
+
+    if (entra && (type !== "jwt" || claims.ver !== "2.0" || claims.tid !== tenant ||
+        !string(claims.azp) || !guid.test(claims.azp) || !isString(claims.aud) ||
+        (entraApp ? claims.idtyp !== "app" || own(claims, "scp") || !isArray(claims.roles) || claims.roles.length === 0 :
+          claims.idtyp === "app" || !isString(claims.scp) || claims.scp.trim().length === 0))) return
+
+    // Reject invalid claims before an unknown key can cause any network activity.
+    if (claims.iss !== issuer || !numericDate(claims.exp) || claims.exp * 1000 + skew * 1000 <= now()) return
+    var audiences = isString(claims.aud) ? [claims.aud] : claims.aud
+    if (!list(audiences, string) || audiences.indexOf(audience) < 0) return
+    var verify = verifierFor(keyId(header.kid, header.alg))
+    if (isUnDef(verify)) return
+    try { verify(token) } catch (e) { return }
+    return identity(claims)
+  }
+
+  // Bound introspection concurrency and cache only positive results, keyed by a token digest.
+  var slots = new java.util.concurrent.Semaphore(maxConcurrent)
+  var cache = new java.util.LinkedHashMap(16, 0.75, true)
+  var cacheLock = new java.util.concurrent.locks.ReentrantLock()
+  var generation = new java.util.concurrent.atomic.AtomicLong()
+  var cacheAccess = fn => {
+    cacheLock.lock()
+    try { return fn() } finally { cacheLock.unlock() }
+  }
+  var discoveredIntrospection, discoveryRetry = -Infinity
+  var introspectionEndpoint = () => {
+    if (isDef(endpoint)) return endpoint
+    if (!lock.tryLock(timeout, unit)) throw unavailable
+    try {
+      if (closed.get()) throw unavailable
+      if (isDef(discoveredIntrospection) && discoveredIntrospection.until > ms()) return discoveredIntrospection.url
+      if (ms() < discoveryRetry) throw unavailable
+      try {
+        var url = discover()
+        discoveredIntrospection = { url: url, until: ms() + keyTTL }
+        return url
+      } catch (e) {
+        discoveryRetry = ms() + cooldown
+        throw unavailable
+      }
+    } finally { lock.unlock() }
+  }
+  var formEncode = v => String(java.net.URLEncoder.encode(v, "UTF-8"))
+  var introspect = token => {
+    var key, startedGeneration = Number(generation.get())
+    if (introspectionTTL > 0) {
+      key = sha256(token)
+      var hit = cacheAccess(() => {
+        var entry = cache.get(key)
+        if (entry === null) return
+        if (entry.until > ms() && entry.context.expiresAt > now()) return entry.context
+        cache.remove(key)
+        count("cacheEvictions")
+      })
+      if (isDef(hit)) {
+        count("cacheHits")
+        return hit
+      }
+      count("cacheMisses")
+    }
+    if (!slots.tryAcquire()) throw unavailable
+    var started = ms(), result
+    try {
+      var url = introspectionEndpoint()
+      var form = new Packages.okhttp3.FormBody.Builder().add("token", token).add("token_type_hint", "access_token")
+      var basic
+      if (authMethod === "client_secret_basic") {
+        var credentials = formEncode(clientId) + ":" + formEncode(clientSecret)
+        basic = "Basic " + String(java.util.Base64.getEncoder().encodeToString(af.fromString2Bytes(credentials)))
+      } else {
+        form.add("client_id", clientId).add("client_secret", clientSecret)
+      }
+      count("introspectionRequests")
+      var response = fetch(url, form.build(), basic)
+      if (response.status !== 200 || !isBoolean(response.body.active)) throw unavailable
+      if (!response.body.active || (own(response.body, "token_type") &&
+          (!isString(response.body.token_type) ||
+            (response.body.token_type.toLowerCase() !== "bearer" &&
+              !(isDef(proofPolicy) && response.body.token_type.toLowerCase() === "dpop" && own(response.body, "cnf")))))) return
+      result = identity(response.body)
+    } catch (e) {
+      count("introspectionFailures")
+      throw unavailable
+    } finally {
+      counters.introspectionMs.add(Math.round(ms() - started))
+      slots.release()
+    }
+    if (isDef(result) && introspectionTTL > 0 && result.expiresAt > now()) cacheAccess(() => {
+      if (closed.get() || Number(generation.get()) !== startedGeneration) return
+      cache.put(key, { context: result, until: started + introspectionTTL })
+      if (cache.size() > maxEntries) {
+        var iterator = cache.keySet().iterator()
+        iterator.next()
+        iterator.remove()
+        count("cacheEvictions")
+      }
+    })
+    return result
+  }
+
+  // Enforce header-only bearer usage and return HTTP challenges without diagnostic secrets.
+  var reject = error => {
+    count("rejected")
+    return { ok: false, error: error }
+  }
+  var authenticate = request => {
+    if (closed.get()) return reject("unavailable")
+    var headers = isMap(request) && isMap(request.header) ? request.header : {}
+    var names = Object.keys(headers).filter(name => name.toLowerCase() === "authorization")
+    if (isMap(request) && isMap(request.params) && own(request.params, "access_token")) return reject("invalid_request")
+    if (names.length === 0) return reject("missing")
+    if (names.length !== 1) return reject("invalid_request")
+    var header = headers[names[0]]
+    var validHeader = isString(header) && header.length <= tokenLimit + 64 && !/[\x00-\x1f\x7f]/.test(header)
+    var token = validHeader ? /^(Bearer|DPoP) +([A-Za-z0-9._~+\/-]+=*)$/i.exec(header) : null
+    if (token === null) {
+      // A well-formed credential for another scheme is equivalent to a missing bearer credential.
+      var scheme = validHeader && /^([A-Za-z][A-Za-z0-9+.-]*) [^,]+$/.exec(header)
+      return reject(scheme && scheme[1].toLowerCase() !== "bearer" ? "missing" : "invalid_request")
+    }
+    var dpop = token[1].toLowerCase() === "dpop"
+    if (dpop && isUnDef(proofPolicy)) return reject("missing")
+    if (token[2].length > tokenLimit) return reject("invalid_token")
+    try {
+      var context = jwtMode ? jwt(token[2]) : introspect(token[2])
+      if (closed.get()) return reject("unavailable")
+      if (isUnDef(context)) return reject("invalid_token")
+      var binding = context[confirmation], result = Object.assign({}, context)
+      if (isUnDef(binding)) {
+        if (dpop || (isDef(constraint) && constraint.mode === "required")) return reject("invalid_token")
+      } else if (binding.type === "dpop") {
+        if (!dpop) return reject("invalid_token")
+        var proofs = Object.keys(headers).filter(name => name.toLowerCase() === "dpop")
+        if (proofs.length !== 1) return reject("invalid_dpop_proof")
+        var proof = proofPolicy.validate(request, headers[proofs[0]], binding.thumbprint, token[2])
+        if (isDef(proof.error)) return reject(proof.error)
+      } else {
+        if (dpop || String(Packages.openaf.plugins.HTTPServer.oauthPeerThumbprint(request)) !== binding.thumbprint) {
+          return reject("invalid_token")
+        }
+      }
+      if (isDef(binding)) result.senderConstraint = Object.freeze(binding)
+      Object.defineProperty(result, contextMarker, { value: contextSeal })
+      count("authenticated")
+      return { ok: true, context: Object.freeze(result) }
+    } catch (e) { return reject("unavailable") }
+  }
+  var authorize = (context, scopes) => {
+    if (!context || context[contextMarker] !== contextSeal || context.expiresAt + (jwtMode ? skew * 1000 : 0) <= now())
+      return { ok: false, error: "invalid_token" }
+    if (closed.get()) return { ok: false, error: "unavailable" }
+    var required = unique(requiredScopes.concat(scopeList(isUnDef(scopes) ? [] : scopes, "requiredScopes")))
+    if (required.every(scope => context.scopes.indexOf(scope) >= 0)) return { ok: true }
+    count("denied")
+    return { ok: false, error: "insufficient_scope" }
+  }
+  var challenge = (error, scopes) => {
+    var headers = { "Cache-Control": "no-store" }
+    var status = { missing: 401, invalid_request: 400, invalid_token: 401, insufficient_scope: 403, invalid_dpop_proof: 401, use_dpop_nonce: 401, unavailable: 503 }[error]
+    if (!isNumber(status)) throw new Error("Unknown OAuth resource server failure")
+    if (status !== 503) {
+      var required = unique(requiredScopes.concat(scopeList(isUnDef(scopes) ? [] : scopes, "requiredScopes")))
+      var params = ['resource_metadata="' + metadataURL + '"']
+      if (error !== "missing") params.unshift('error="' + error + '"')
+      if (required.length > 0) params.push('scope="' + required.join(" ") + '"')
+      var proofChallenge = isDef(proofPolicy) && (proofPolicy.required || error === "invalid_dpop_proof" || error === "use_dpop_nonce")
+      headers["WWW-Authenticate"] = (proofChallenge ? "DPoP " : "Bearer ") + params.join(", ")
+      if (proofChallenge && isDef(proofPolicy.nonce)) headers["DPoP-Nonce"] = proofPolicy.nonce
+    }
+    return { data: "", mimetype: "text/plain", status: status, header: headers }
+  }
+  var metadata = () => {
+    var result = { resource: resource, authorization_servers: [issuer], bearer_methods_supported: ["header"] }
+    if (isDef(proofPolicy)) result.dpop_signing_alg_values_supported = ["ES256"]
+    if (supportedScopes.length > 0) result.scopes_supported = supportedScopes.slice()
+    return result
+  }
+  var invalidate = () => {
+    lock.lock()
+    try {
+      keyState.set(null)
+      keyRetryAt = discoveryRetry = -Infinity
+      keyFailure = false
+      discoveredIntrospection = __
+      cacheAccess(() => {
+        generation.incrementAndGet()
+        cache.clear()
+      })
+    } finally { lock.unlock() }
+  }
+  return {
+    authenticate: authenticate, authorize: authorize, challenge: challenge, metadata: metadata,
+    metadataURI: () => metadataURL, metadataPath: () => metadataPath, stats: stats, invalidate: invalidate,
+    normalizeScopes: scopes => scopeList(scopes, "scopes"),
+    metadataHandler: req => req.method === "GET" || req.method === "HEAD"
+      ? { data: req.method === "GET" ? JSON.stringify(metadata()) : "", mimetype: "application/json", status: 200, header: {} }
+      : { data: "", mimetype: "text/plain", status: 405, header: { Allow: "GET, HEAD" } },
+    wrap: (handler, scopes) => {
+      if (!isFunction(handler)) throw new Error("OAuth resource server handler must be a function")
+      var requestedScopes = scopeList(isUnDef(scopes) ? [] : scopes, "requiredScopes")
+      return (request, server) => {
+        var auth = authenticate(request)
+        if (!auth.ok) return challenge(auth.error, requestedScopes)
+        var access = authorize(auth.context, requestedScopes)
+        if (!access.ok) return challenge(access.error, requestedScopes)
+        var headers = Object.assign({}, request.header)
+        Object.keys(headers).forEach(key => {
+          if (["authorization", "proxy-authorization", "dpop"].indexOf(key.toLowerCase()) >= 0) delete headers[key]
+        })
+        return handler(Object.assign({}, request, { header: headers }), server, auth.context)
+      }
+    },
+    close: () => {
+      if (!closed.compareAndSet(false, true)) return
+      http.dispatcher().cancelAll()
+      http.connectionPool().evictAll()
+      invalidate()
+    }
+  }
 }
 
 OpenWrap.server.prototype.httpd.browse = {
