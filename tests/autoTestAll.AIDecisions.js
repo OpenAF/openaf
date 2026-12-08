@@ -338,7 +338,7 @@
     ow.test.assert(caps.native.contract, "verified", "Documented Microsoft contract")
     ow.test.assert(caps.native.availability, "unknown", "Deployment availability unknown")
     ow.test.assert(caps.native.probabilityDecimals, 4, "Microsoft precision")
-    ow.test.assert(caps.inputTypes, ["text", "json"], "Microsoft text and JSON inputs")
+    ow.test.assert(caps.inputTypes, ["text", "json", "image"], "Microsoft text, JSON and image assets")
     var q = copy(questions); q.urgent.criteria = { "false": "No", "true": "Yes" };
     ["text", { ticket: "data" }, ["data"]].forEach(state => {
       var r = g.decideWithStats(state, q, { requireProbabilities: true, model: "override-deployment" })
@@ -663,11 +663,13 @@
     ow.test.assert(calls[0].images, images, "Preserve image order")
     ow.test.assert(calls[0].images === images, false, "Copy image input")
     ow.test.assert(g.getCapabilities().inputTypes, ["text", "json", "image"], "Advertise image input")
-    g.rawDecide("a".repeat(65536), questions, { images: images })
-    var body = calls[1], overhead = af.fromString2Bytes(JSON.stringify(body), "UTF-8").length - body.state.length
-    var exact = "a".repeat(32 * 1024 * 1024 - overhead)
+    // Text and schema (excluding images) <= 64 KiB; whole request <= 32 MiB
+    var textOverhead = af.fromString2Bytes(JSON.stringify({ model: "clef-flash", state: "", questions: merge(copy(questions), { urgent: merge(copy(questions.urgent), { type: "noul" }) }) }), "UTF-8").length
+    var exact = "a".repeat(65536 - textOverhead)
     g.rawDecide(exact, questions, { images: images })
-    expectError(function() { g.rawDecide(exact + "a", questions, { images: images }); }, "LLM_DECISION_INVALID_REQUEST");
+    expectError(function() { g.rawDecide(exact + "a", questions, { images: images }); }, "LLM_DECISION_INVALID_REQUEST")
+    g.rawDecide("state", questions, { images: ["A".repeat(32 * 1024 * 1024 - 4096)] })
+    expectError(function() { g.rawDecide("state", questions, { images: ["A".repeat(32 * 1024 * 1024)] }); }, "LLM_DECISION_INVALID_REQUEST");
     [[], "aGVsbG8=", [""], ["https://example.com/x.png"], ["data:image/png;base64,aGVsbG8="], ["abc"], ["a=== "], [123]].forEach(function(value) {
       expectError(function() { g.decide("state", questions, { images: value }); }, "LLM_DECISION_INVALID_REQUEST")
     });
@@ -786,6 +788,88 @@
       expectError(function() { g.rawDecide("state", questions); }, "LLM_DECISION_INVALID_RESPONSE")
       ow.test.assert(records.length, 9, "No extra inference on HTTP errors")
     } finally { ow.obj.http = original; }
+  }
+  // System One contract refresh verified 2026-12-08 (Ollama limits, sign-in link, Microsoft assets/legend).
+  exports.testDecisionSystemOneUpdates = function() {
+    ow.loadAI()
+
+    // Ollama question limits (score 2-10 levels, 1-64 questions)
+    var g = make("ollama"), calls = []
+    g.getGPT().model._decisionRequest = function(uri, body) { calls.push(body); return nativeFixture() }
+    var score = n => ({ s: { type: "score", instructions: "Rate.", criteria: Array(n).fill("level") } })
+    g.rawDecide("state", score(10))
+    expectError(() => g.rawDecide("state", score(11)), "LLM_DECISION_INVALID_REQUEST")
+    var many = n => { var q = {}; for (var i = 0; i < n; i++) q["q" + i] = { type: "boolean", instructions: "Yes?" }; return q }
+    g.rawDecide("state", many(64))
+    expectError(() => g.rawDecide("state", many(65)), "LLM_DECISION_INVALID_REQUEST")
+    var choices = {}; for (var i = 0; i < 26; i++) choices["c" + i] = "Option " + i
+    g.rawDecide("state", { c: { type: "choice", instructions: "Pick.", criteria: choices } })
+    ow.test.assert(calls.length, 3, "Accepted limits reach HTTP")
+
+    // Ollama cloud limits (images, sizes, question names)
+    var five = Array(5).fill("YWJj"), named = { "a b": { type: "boolean", instructions: "Yes?" } }
+    g.rawDecide("state", named, { images: five })
+    var cloud = make("ollama", { model: "nimble:cloud" }), cloudCalls = 0
+    cloud.getGPT().model._decisionRequest = function() { cloudCalls++; return nativeFixture() }
+    expectError(() => cloud.rawDecide("state", questions, { images: five }), "LLM_DECISION_INVALID_REQUEST")
+    expectError(() => cloud.rawDecide("state", named), "LLM_DECISION_INVALID_REQUEST")
+    expectError(() => cloud.rawDecide("state", questions, { images: ["A".repeat(5600000)] }), "LLM_DECISION_INVALID_REQUEST")
+    cloud.rawDecide("state", questions, { images: Array(4).fill("YWJj") })
+    ow.test.assert(cloud.decide("state", questions).answers.route.value, "billing", "Cloud response without routing suffix")
+    var hosted = make("ollama", { url: "https://ollama.com" })
+    hosted.getGPT().model._decisionRequest = function() { cloudCalls++; return nativeFixture() }
+    expectError(() => hosted.rawDecide("state", named), "LLM_DECISION_INVALID_REQUEST")
+    ow.test.assert(cloudCalls, 2, "Cloud limits rejected before HTTP")
+    var big = "x".repeat(70000)
+    expectError(() => g.rawDecide(big, questions, { images: ["YWJj"] }), "LLM_DECISION_INVALID_REQUEST")
+
+    // Ollama legend stays required
+    g.getGPT().model._decisionRequest = function() { var f = nativeFixture(); delete f.answers.priority.legend; return f }
+    expectError(() => g.decide("state", questions), "LLM_DECISION_INVALID_RESPONSE")
+
+    // Sign-in link kept on HTTP 401
+    var original = ow.obj.http
+    var builder = { retryOnConnectionFailure: function() { return this }, build: function() { return this }, newBuilder: function() { return this } }
+    try {
+      ow.obj.http = function() {
+        this.client = builder; this.setThrowExceptions = function() {}; this.close = function() {}
+        this.exec = function() { return { responseCode: 401, response: '{"error":"unauthorized","signin_url":"https://ollama.com/connect?key=abc"}' } }
+      }
+      var e = expectError(() => make("ollama", { model: "clef:cloud" }).decide("state", questions), "LLM_DECISION_PROVIDER_ERROR")
+      ow.test.assert(e.status, 401, "Sign-in status")
+      ow.test.assert(e.signinUrl, "https://ollama.com/connect?key=abc", "Sign-in link")
+    } finally { ow.obj.http = original }
+
+    // Microsoft assets and optional legend
+    var config = { mode: "foundry", decisionApi: "microsoft", url: "https://resource.services.ai.azure.com", model: "deployment" }
+    var ms = make("openai", config), bodies = [], fixture = microsoftFixture()
+    ms.getGPT().model._decisionRequest = function(uri, body) { bodies.push(copy(body)); return copy(fixture) }
+    var assets = { screen: { type: "image", format: "png", data_base64: "YWJj" } }
+    ms.decide("image:screen", questions, { assets: assets })
+    ow.test.assert(bodies[0].assets, assets, "Assets sent unchanged")
+    ow.test.assert(Object.keys(bodies[0]).sort(), ["assets", "model", "questions", "state"], "Microsoft asset request")
+    delete fixture.answers.priority.legend
+    ow.test.assert(ms.decide("state", questions).answers.priority.level, 2, "Microsoft score without legend")
+    fixture = microsoftFixture(); fixture.answers.priority.legend["0"] = "wrong"
+    expectError(() => ms.decide("state", questions), "LLM_DECISION_INVALID_RESPONSE")
+    var before = bodies.length;
+    [{ screen: { type: "image", format: "gif", data_base64: "YWJj" } }, { screen: { type: "audio", format: "png", data_base64: "YWJj" } },
+      { screen: { type: "image", format: "png", data_base64: "data:image/png;base64,YWJj" } }, { screen: { type: "image", format: "png", data_base64: "YWJj", url: "x" } },
+      {}, { " ": { type: "image", format: "png", data_base64: "YWJj" } }].forEach(a => {
+      expectError(() => ms.decide("state", questions, { assets: a }), "LLM_DECISION_INVALID_REQUEST")
+    })
+    expectError(() => ms.decide("state", questions, { assets: assets, images: ["YWJj"] }), "LLM_DECISION_INVALID_REQUEST")
+    expectError(() => ms.decide("state", questions, { assets: assets, strategy: "structured" }), "LLM_DECISION_INVALID_REQUEST")
+    ow.test.assert(bodies.length, before, "Invalid assets rejected before HTTP")
+
+    // Assets stay Microsoft-only
+    var others = [make("openai", { decisionApi: "openrouter", url: "https://openrouter.ai/api/v1/", model: "microsoft/microsoft-decision-1" }),
+      make("openai", { model: "gpt-6-luna" }), make("ollama")], count = 0
+    others.forEach(o => {
+      o.getGPT().model._decisionRequest = function() { count++; return {} }
+      expectError(() => o.decide("state", questions, { assets: assets, strategy: "native" }), "LLM_DECISION_INVALID_REQUEST")
+    })
+    ow.test.assert(count, 0, "Assets rejected for other selectors before HTTP")
   }
   exports.testDecisionLegacyChatCompatibility = function() {
     ow.loadAI()

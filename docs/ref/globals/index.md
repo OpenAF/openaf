@@ -478,6 +478,7 @@ For type "openai", options can also include:
 
 - `decisionApi`: native decision contract ("openai" default, "openrouter", or "microsoft"). Microsoft requires mode "foundry" or "azure-foundry", API v1 and an explicit deployment name in model.
 - `decisionUrl`: optional absolute HTTP(S) native decision endpoint override.
+  Microsoft native decisions accept `options.assets` (named PNG/JPEG images) with Microsoft-Decision-1.1.
 - `mode`: transport mode ("openai", "azure-openai-v1", "azure-openai-legacy" or "foundry").
 - `apiVersion`: OpenAI-compatible API version path segment, or Azure legacy api-version query parameter. In Foundry mode, "v1" uses the /openai/v1 path; dated versions use the /models route with api-version. Defaults to "v1".
 - `deployment`: Azure OpenAI legacy deployment name; defaults to model when omitted.
@@ -502,7 +503,7 @@ The returned object also exposes helper methods to inspect vendor usage informat
 
 Sources:
 
-- js/owrap.ai.js:5324
+- js/owrap.ai.js:5373
 
 <a id="api-job-9d2abfe7"></a>
 

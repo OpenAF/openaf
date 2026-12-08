@@ -46,7 +46,7 @@ global.__a2a__.registerAgent(weatherAgent.meta, weatherAgent.handler);
 
 Sources:
 
-- js/owrap.ai.js:4276
+- js/owrap.ai.js:4323
 
 <a id="api-ow-ai-cluster-13a1e7b2"></a>
 
@@ -64,7 +64,7 @@ clustering:
 
 Sources:
 
-- js/owrap.ai.js:7485
+- js/owrap.ai.js:7535
 
 <a id="api-ow-ai-decisiontree-57df3dad"></a>
 
@@ -99,7 +99,7 @@ C45:
 
 Sources:
 
-- js/owrap.ai.js:6636
+- js/owrap.ai.js:6686
 
 <a id="api-ow-ai-gpt-e6d70a57"></a>
 
@@ -132,6 +132,7 @@ OpenAI-compatible transport options:
 - `deployment`: deployment name for "azure-openai-legacy" mode. If omitted, the selected model name is used.
 - `decisionApi`: native decision contract ("openai" default, "openrouter", or "microsoft"). Microsoft requires Foundry mode, API v1 and an explicit model deployment name.
 - `decisionUrl`: optional absolute HTTP(S) native decision endpoint override.
+  Microsoft native decisions accept `options.assets` (named PNG/JPEG images) with Microsoft-Decision-1.1.
 - `authType`: authentication header style. Supported values are "bearer" (OpenAI default), "api-key" (Azure/Foundry default) and "none".
 
 Examples:
@@ -146,7 +147,7 @@ Usage stats note: `getLastStats()` now includes OpenAI cached prompt tokens (`to
 
 Sources:
 
-- js/owrap.ai.js:4404
+- js/owrap.ai.js:4451
 
 <a id="api-ow-ai-network-6f71c866"></a>
 
@@ -158,7 +159,7 @@ Creates a neural network given the parameters in aMap. aMap should contain a "ty
 
 Sources:
 
-- js/owrap.ai.js:5964
+- js/owrap.ai.js:6014
 
 <a id="api-ow-ai-regression-63c957b5"></a>
 

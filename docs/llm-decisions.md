@@ -45,7 +45,7 @@ var result = local.decide("Inspect this screenshot.", {
 }, { images: [af.fromBytes2String(af.toBase64Bytes(io.readFileBytes("screenshot.png")))] });
 ```
 
-PNG, JPEG, and WebP are supported by Ollama. The UTF-8 serialized request limit is 32 MiB with images (including base64 and JSON), and remains 64 KiB without images. `rawDecide` and `decideWithStats` accept the same option. Capability `inputTypes` includes `image` for the Ollama adapter; actual model vision availability remains unverified until execution.
+PNG, JPEG, and WebP are supported by Ollama; models with audio input also accept base64 WAV clips through the same array. Locally, the text and schema part of the request (everything except images) must stay within 64 KiB, and the whole UTF-8 serialized request within 32 MiB (including base64 and JSON). Cloud models (a `:cloud` model name, or an `ollama.com` base URL) accept at most 4 images, each at most 4 MiB decoded and 8 MiB in total, and a request of at most 13 MiB; Ollama also limits cloud images to 16 megapixels, which the server checks. `rawDecide` and `decideWithStats` accept the same option. Capability `inputTypes` includes `image` for the Ollama adapter; actual model vision availability remains unverified until execution.
 
 ### Image decisions with OpenAI
 
@@ -82,7 +82,7 @@ One strategy handles the entire request. A failed request never triggers a strat
 | OpenAI structured | `transport`, `temperature`, `maxOutputTokens` | Transport is `responses` or `chat`; chosen before HTTP; temperature is 0–2; token limit is a positive integer |
 | OpenAI native | `safetyIdentifier` | Optional string of at most 128 characters; maps to `safety_identifier` |
 | OpenRouter native (`type: "openai"`) | None | Rejects all provider options; see the OpenRouter configuration below |
-| Microsoft Foundry native (`type: "openai"`) | None | Rejects all provider options and images |
+| Microsoft Foundry native (`type: "openai"`) | None | Rejects all provider options and `images`; accepts named image `assets` (see below) |
 
 OpenAI structured execution defaults to `responses`; configuration `decisionTransport` can select `chat`. This setting is separate from `mode`. It never consults or updates conversational Responses fallback state. Configured Azure/Foundry/gateway URL and authentication routing remain in effect; actual structured-output availability is unknown until exercised. `noResponseFormat: true` disables eligibility for structured decisions.
 
@@ -171,7 +171,7 @@ var nativeResult = openai.decide(state, questions, {
 });
 ```
 
-Ollama requires v0.35.0+ and compatible scoring-capable GGUF weights/runner. An arbitrary chat model is insufficient. Choice and score questions support 2–26 criteria. The entire serialized UTF-8 text-only body must be <= 65,536 bytes; state is never truncated. Root URLs and URLs ending in `/v1` are supported without duplicate version segments; a base ending in `/api` is rejected. Context-window failures remain visible provider errors.
+Ollama requires v0.35.0+ and compatible scoring-capable GGUF weights/runner. An arbitrary chat model is insufficient. A request carries 1–64 questions. Choice questions support 2–26 options (the API schema allows more for some models; OpenAF keeps the documented 26) and score questions 2–10 levels. Cloud models also require question names of at most 100 ASCII letters, digits, `_`, `.` or `-`. A local server's sign-in error (HTTP 401) exposes the provider's `signin_url` as `error.signinUrl`. The entire serialized UTF-8 text-only body must be <= 65,536 bytes; state is never truncated. Root URLs and URLs ending in `/v1` are supported without duplicate version segments; a base ending in `/api` is rejected. Context-window failures remain visible provider errors.
 
 ## Gemini conversational schema output
 
@@ -283,9 +283,17 @@ var entraLlm = $llm({
 });
 ```
 
-Requests contain only `{model, state, questions}`; state remains text or JSON, and public `boolean` becomes `noul` with optional criteria preserved. Per-call `options.model` selects a different deployment. OpenAF supports text and JSON evidence for this integration. Microsoft-Decision-1.1 also offers an image-assets API, which requires direct API access. Conversational history, tools, and generation parameters are excluded.
+Requests contain `{model, state, questions}` and, when supplied, `assets`; state remains text or JSON, and public `boolean` becomes `noul` with optional criteria preserved. Per-call `options.model` selects a different deployment. Conversational history, tools, and generation parameters are excluded.
 
-`auto` selects native decisions with this selector. Capabilities report choice/boolean/score, probabilities with four-decimal validation tolerance, text/JSON input, and unknown deployment availability. Returned probabilities are preserved without renormalization; boolean uses `P(true) >= 0.5`, score `level` is the first modal index, and `expectedScore` retains the weighted score. The response's underlying model name can differ from the requested deployment name. `rawDecide`, `decideWithStats`, and zero-valued token usage retain their existing contracts. No automatic retry or structured fallback occurs on failure.
+Microsoft-Decision-1.1 accepts images through `options.assets`, a map of asset names to `{ type: "image", format: "png" | "jpeg", data_base64: "..." }`. Reference each asset by name from `state`, `instructions`, or choice criteria (Microsoft Learn uses `image:<name>`). Raw base64 only; URLs and data URIs are rejected before HTTP. `options.images` stays unsupported for this selector. Image dimensions (280–1,568 px per side) and per-question image limits are validated by the service.
+
+```javascript
+var result = llm.decide("Ticket screenshot: image:screen", {
+  outage: { type: "boolean", instructions: "Does image:screen show an error page?" }
+}, { assets: { screen: { type: "image", format: "png", data_base64: af.fromBytes2String(af.toBase64Bytes(io.readFileBytes("screen.png"))) } } })
+```
+
+`auto` selects native decisions with this selector. Capabilities report choice/boolean/score, probabilities with four-decimal validation tolerance, text/JSON and image input, and unknown deployment availability. Score answers are validated against `legend` when it is returned, but a missing `legend` is accepted, because Microsoft has not published a Microsoft-Decision-1.1 response example. Returned probabilities are preserved without renormalization; boolean uses `P(true) >= 0.5`, score `level` is the first modal index, and `expectedScore` retains the weighted score. The response's underlying model name can differ from the requested deployment name. `rawDecide`, `decideWithStats`, and zero-valued token usage retain their existing contracts. No automatic retry or structured fallback occurs on failure.
 
 Explicit `strategy: "structured"` still uses the configured Foundry generation transport, subject to that deployment's support. For both generation and decisions, use a resource-root `url` and, if needed, a separate native `decisionUrl`. Foundry configurations without `decisionApi: "microsoft"` retain their existing behavior.
 
