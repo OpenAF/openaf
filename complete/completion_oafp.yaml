@@ -881,6 +881,8 @@ complete:
     desc: JSON file to load an existing conversation from and save the updated conversation to.
   - name: llmimage=
     desc: Image file path or HTTP(S) URL to use with a visual model.
+- name: llmembeddings=
+  desc: Replaces the input with a numeric embedding vector using OAF_EMBED_MODEL. See Text embeddings.
 - name: llmprompt=
   desc: A large language model prompt to transform the input data to json (uses the same input options 'llmenv' and 'llmoptions')
   opts:
