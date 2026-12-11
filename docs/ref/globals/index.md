@@ -3390,8 +3390,12 @@ Sources:
 
 ### oPack(aParameters)
 
-Tries to execute oPack with `aParameters` string. These string is equivalent to the opack command-line commands.
-`aParameters` = "help" will, for example, print all the help information.
+Executes the same command string as the `opack` CLI, for example `oPack("help")`.
+For `install`, `update` and `erase`, independent packages continue after a failure.
+Success returns `undefined`, including already-current packages and an empty `update -all`.
+After a failed batch, throws one `Error` with a readable `message`, the command `verb`,
+the per-verb summary counters in `stats`, and `failures` entries with `package` and `reason`.
+A missing package argument has `package: null`. The equivalent CLI exits with 0 on success or 1 on failure.
 
 Sources:
 

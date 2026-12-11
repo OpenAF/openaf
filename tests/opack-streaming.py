@@ -97,7 +97,7 @@ def exercise(jar, root, server):
         server.routes["/" + name] = (path, trailing, truncate, status)
         return path
 
-    def opack(command, name, *, properties=(), flags="{}", options=(), expected=()):
+    def opack(command, name, *, properties=(), flags="{}", options=(), status=0, expected=()):
         url = f"http://127.0.0.1:{server.server_port}/{name}"
         arguments = [command, url, *options]
         if command == "install":
@@ -108,9 +108,10 @@ def exercise(jar, root, server):
              "--enable-native-access=ALL-UNNAMED", *properties, "-jar", jar,
              "--opack", "-e", " ".join(arguments)],
             env={**env, "OAF_FLAGS": flags}, cwd=root,
-            capture_output=True, text=True, check=True, timeout=60,
+            capture_output=True, text=True, timeout=60,
         )
         output = result.stdout + result.stderr
+        assert result.returncode == status, (result.returncode, output)
         assert all(token in output for token in expected), output
         assert server.requests[request_count:] == ["/" + name.partition("?")[0]], output
         assert not list(temp.glob("openaf-opack-stage-*")), output
@@ -131,7 +132,7 @@ def exercise(jar, root, server):
 
     def rejected(name, reason, cli_options=(), **options):
         opack("install", name, options=("-force", *cli_options),
-              expected=(reason, "failed: 1"), **options)
+              status=1, expected=(reason, "failed: 1"), **options)
         assert (target / ".package.json").read_bytes() == original
         assert (target / "driver.bin").stat().st_size == 80 * MIB
 
@@ -178,7 +179,7 @@ def exercise(jar, root, server):
     rejected("missing.opack", "Missing archive entry")
     register("hash.opack", wrong_hash=True)
     rejected("hash.opack", "Package hash mismatch")
-    opack("update", "hash.opack", options=("-force",),
+    opack("update", "hash.opack", options=("-force",), status=1,
           expected=("Package hash mismatch", "updated: 0", "erasedToUpdate: 0", "failed: 1"))
     assert (target / ".package.json").read_bytes() == original
     assert (target / "driver.bin").stat().st_size == 80 * MIB

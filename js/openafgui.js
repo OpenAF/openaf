@@ -198,18 +198,12 @@ ow.server.httpd.route(httpServer, ow.server.httpd.mapRoutesWithLibs(httpServer, 
 		switch(req.uri) {
 		case "/exec/opack/install":
 			if (isDefined(req.params.opack)) {
-				log("Installing oPack " + req.params.opack);
-				__expr = "install " + req.params.opack;
-				load(getOpenAFJar() + "::js/opack.js");
-				log("oPack " + req.params.opack + " installed.");
+				oPack("install " + req.params.opack)
 			}
 			break;
 		case "/exec/opack/update":
 			if (isDefined(req.params.opack)) {
-				log("Updating oPack " + req.params.opack);
-				__expr = "update " + req.params.opack;
-				load(getOpenAFJar() + "::js/opack.js");
-				log("oPack " + req.params.opack + " updated.");
+				oPack("update " + req.params.opack)
 			}
 			break;
 		}

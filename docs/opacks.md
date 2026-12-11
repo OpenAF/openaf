@@ -114,6 +114,10 @@ Invoke it as `openaf --opack <verb> [args...] [options]` (packaged distributions
 | `script <name>` / `daemon <name>` / `ojob <name>` | Generate a native `.sh`/`.bat` launcher for an installed opack that runs it as a plain script / background daemon / oJob respectively (§7). |
 | `help` | Print verb/option help. |
 
+For `install`, `update` and `erase`, the shell exit status is **0** when every operation succeeds and **1** when any operation fails. Packages already current and an empty `update -all` succeed. Omitting a required package fails. Independent packages continue after failures. A package whose required dependency version is unavailable is skipped and counted as failed. The final counters include completed successes.
+
+In an OpenAF script, `oPack()` returns `undefined` on success. A failed batch throws one catchable `Error`. Its `message` describes the failure, `verb` identifies the command, `stats` contains the same counters as the CLI summary, and `failures` lists objects with `package` and `reason`. A missing package argument gives `package: null`.
+
 ### 3.1 Common `install`/`update` options
 
 - `-d <dir>` — install into a specific directory instead of the default (`<OpenAF install path>/<PackageName>`, or `~/.openaf-opack-<PackageName>` if the OpenAF install path isn't writable).

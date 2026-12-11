@@ -3639,15 +3639,31 @@ var __opackOpenAF;
  * <odoc format="markdown">
  * <key>oPack(aParameters)</key>
  * <![CDATA[
- * Tries to execute oPack with `aParameters` string. These string is equivalent to the opack command-line commands.
- * `aParameters` = "help" will, for example, print all the help information.
+ * Executes the same command string as the `opack` CLI, for example `oPack("help")`.
+ * For `install`, `update` and `erase`, independent packages continue after a failure.
+ * Success returns `undefined`, including already-current packages and an empty `update -all`.
+ * After a failed batch, throws one `Error` with a readable `message`, the command `verb`,
+ * the per-verb summary counters in `stats`, and `failures` entries with `package` and `reason`.
+ * A missing package argument has `package: null`. The equivalent CLI exits with 0 on success or 1 on failure.
  * ]]>
  * </odoc> 
  */
-const oPack = function(aCmd) { 
-	__opackParams = aCmd;
-	load(getOpenAFJar() + "::js/opack.js");
-}
+const oPack = af.sync(function(aCmd) {
+	// Scope command options and hook variables to this invocation, including nested calls.
+	var previous = __opackParams, repositories = __opackCentral
+	var keys = ["localDB", "remoteDB", "outputPath", "verb", "arg", "__remoteUser", "__remotePass", "__remoteCredentialScope"]
+	var saved = keys.map(key => global[key])
+	try {
+		keys.forEach(key => global[key] = undefined)
+		__opackCentral = repositories.slice()
+		__opackParams = isDef(aCmd) ? aCmd : __expr
+		load(getOpenAFJar() + "::js/opack.js")
+	} finally {
+		__opackParams = previous
+		__opackCentral = repositories
+		keys.forEach((key, index) => global[key] = saved[index])
+	}
+}, {})
 
 /**
  * <odoc>

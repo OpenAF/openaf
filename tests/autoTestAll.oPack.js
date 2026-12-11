@@ -114,7 +114,7 @@
             makePackage(archive, { "../escaped.txt": "outside" })
 
             var result = install(base, archive, destination)
-            ow.test.assert(result.exitcode, 0, "oPack traversal fixture process failed unexpectedly: " + result.stderr)
+            ow.test.assert(result.exitcode, 1, "Rejected oPack should exit with status 1: " + result.stderr)
             ow.test.assert(io.fileExists(escaped), false, "Copy-only package extraction escaped the selected destination.")
             ow.test.assert(io.fileExists(destination + "/escaped.txt"), false, "Rejected traversal should not be rewritten to another filename.")
         } finally {

@@ -2,6 +2,8 @@
 // Real install/update, file/ZIP readers and hashes; only repositories, hooks and registration are isolated.
 try {
     var source = io.readFileString("js/opack.js")
+    var fixtureChoose = () => 1
+    source = source.replace("choice = askChoose(", "choice = fixtureChoose(")
     eval(source.substring(0, source.indexOf("// MAIN\n")))
     var base = String(java.nio.file.Files.createTempDirectory("opack-integrity-"))
     var calls, installed, archiveBytes, remoteBytes, manifestBytes, failPre, blockCommit, fixtureNumber = 0
@@ -141,6 +143,16 @@ try {
         assert(install([f.pack, "-d", f.target]).failed == 1, "Binary corruption accepted"); unchanged(f)
         f = fixture("local", "trusted", "invalid-hash")
         assert(install([f.pack, "-d", f.target]).failed == 1, "Malformed hash accepted"); unchanged(f)
+        // A declined dependency prompt must record the parent failure before staging.
+        f = fixture("local", "trusted", sha1("trusted"))
+        var parent = io.readFileJSON(f.origin + "/" + PACKAGEJSON)
+        parent.dependencies = { Child: ">=2" }
+        io.writeFileJSON(f.origin + "/" + PACKAGEJSON, parent)
+        remoteDB = { Child: { name: "Child", repository: { type: "path", path: f.origin } } }
+        var batch = newOPackBatch()
+        result = install([f.pack, "-d", f.target], __, __, __, batch)
+        assert(result.failed == 1 && batch.failures[0].reason.indexOf("declined") >= 0, "Declined dependency reported success")
+        unchanged(f)
         print("oPack staged integrity, sources, hooks, updates and controls PASS")
     } finally { io.rm(base) }
     exit(0)
