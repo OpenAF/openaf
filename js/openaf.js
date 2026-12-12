@@ -3763,65 +3763,72 @@ const getOPackRemoteDB = function() {
 	})
 }
  
-/**
- * <odoc>
- * <key>getOPackLocalDB() : Array</key>
- * Returns an Array of maps. Each map element is an opack package description of the currently 
- * locally, and per user, installed opack packages.
- * </odoc>
- */
+// Keep manifests and the name index together. Only internal readers may borrow these maps.
 var __opackLocalDBCache
-const getOPackLocalDB = function() {
-	var fileDB = getOpenAFPath() + "/" + PACKAGESJSON_DB;
-	var homeDB = __gHDir() + "/" + PACKAGESJSON_USERDB;
-	var packages = {};
-	var exc, homeDBCheck = false;
+const __getOPackSnapshot = function() {
+	var fileDB = getOpenAFPath() + "/" + PACKAGESJSON_DB
+	var homeDB = __gHDir() + "/" + PACKAGESJSON_USERDB
+	var cached = __opackLocalDBCache, fiFile, fiHome, key
 
+	// Include the locations so switching homes cannot reuse an unrelated database.
+	if (__flags.OPACK_LOCALDB_CACHE) {
+		try {
+			fiFile = io.fileExists(fileDB) ? io.fileInfo(fileDB) : __
+			fiHome = io.fileExists(homeDB) ? io.fileInfo(homeDB) : __
+			key = JSON.stringify([fileDB, fiFile && fiFile.lastModified, fiFile && fiFile.size,
+			                      homeDB, fiHome && fiHome.lastModified, fiHome && fiHome.size])
+			if (isDef(cached) && cached.key == key) return cached
+		} catch(e) {
+			// Retry through the normal permission and error handling without caching.
+			key = __
+		}
+	}
+
+	return __refreshOPackSnapshot(cached, key, fileDB, homeDB, fiFile, fiHome)
+}
+
+// Serialize refreshes only. Another reader may have replaced the snapshot while we waited.
+const __refreshOPackSnapshot = af.sync(function(cached, key, fileDB, homeDB, fiFile, fiHome) {
+	if (isDef(key) && cached !== __opackLocalDBCache) return __getOPackSnapshot()
+	var packages = {}, paths = {}, exc
+
+	// Load the bundled manifest once.
 	if (isUnDef(__opackOpenAF)) {
 		__opackOpenAF = io.readFileJSON(getOpenAFJar() + "::.package.json")
 		__opackOpenAF.version = getVersion()
 	}
 
-	var statKey
-	if (__flags.OPACK_LOCALDB_CACHE) {
-		try {
-			var fiFile = io.fileExists(fileDB) ? io.fileInfo(fileDB) : __
-			var fiHome = io.fileExists(homeDB) ? io.fileInfo(homeDB) : __
-			statKey = (isDef(fiFile) ? fiFile.lastModified + ":" + fiFile.size : "-") + "|" +
-			          (isDef(fiHome) ? fiHome.lastModified + ":" + fiHome.size : "-")
-			if (isDef(__opackLocalDBCache) && __opackLocalDBCache.key == statKey) return clone(__opackLocalDBCache.packages)
-		} catch(e) {}
-	}
-
-	// Verify fileDB and homeDB
+	// Reuse the file metadata from the cache check.
 	try {
-		if (!io.fileInfo(fileDB).permissions.match(/r/) && io.fileInfo(fileDB).permissions != "") {
-			exc = fileDB + " is not acessible. Please check permissions (" + io.fileInfo(fileDB).permissions + ").";
+		if (isUnDef(fiFile)) fiFile = io.fileInfo(fileDB)
+		if (isUnDef(key) && io.fileExists(homeDB)) fiHome = io.fileInfo(homeDB)
+		if (fiFile.permissions && !fiFile.permissions.match(/r/)) {
+			exc = fileDB + " is not acessible. Please check permissions (" + fiFile.permissions + ")."
 		}
-		homeDBCheck = io.fileExists(homeDB);
-		if (homeDBCheck && !io.fileInfo(homeDB).permissions.match(/r/) && io.fileInfo(homeDB).permissions != "") {
-			exc = homeDB + " is not acessible. Please check permissions (" + io.fileInfo(homeDB).permissions + ").";
+		if (isDef(fiHome) && fiHome.permissions && !fiHome.permissions.match(/r/)) {
+			exc = homeDB + " is not acessible. Please check permissions (" + fiHome.permissions + ")."
 		}
 	} catch(e) {
-		exc = e;
+		exc = e
 	}
 
+	// Merge the per-user and system databases in the existing precedence order.
+	var readDB = function(file) {
+		var zip = new ZIP(io.readFileBytes(file))
+		try {
+			return af.fromJson(af.fromBytes2String(zip.getFile(PACKAGESJSON)))
+		} finally {
+			zip.close()
+		}
+	}
 	if (isUnDef(exc)) {
 		try {
-			plugin("ZIP");
-			var zip = new ZIP(io.readFileBytes(fileDB));
-			packages = af.fromJson(af.fromBytes2String(zip.getFile(PACKAGESJSON)));
-			zip.close();
+			plugin("ZIP")
+			packages = readDB(fileDB)
+			if (isDef(fiHome)) packages = merge(readDB(homeDB), packages)
 
-			if (homeDBCheck) {
-				var zip = new ZIP(io.readFileBytes(homeDB));
-				var packagesLocal = af.fromJson(af.fromBytes2String(zip.getFile(PACKAGESJSON)));
-				packages = merge(packagesLocal, packages)
-				zip.close();
-			}
-
+			// Expand installation-relative targets before indexing names.
 			for(var pack in packages) {
-				if (packages[pack].name == "OpenAF") packages[pack].version = getVersion()
 				if (pack.startsWith("$DIR/")) {
 					var newPack = pack.replace("$DIR/", getOpenAFPath())
 					packages[newPack] = packages[pack]
@@ -3829,50 +3836,53 @@ const getOPackLocalDB = function() {
 				}
 			}
 		} catch(e) {
-			exc = e;
+			exc = e
 		}
 	}
+	if (isDef(exc) && isDef(exc.message) && !exc.message.match(/NoSuchFileException/)) throw exc
 
-	if (isDef(exc) && isDef(exc.message) && (!exc.message.match(/NoSuchFileException/))) throw exc;
-
-	// No OpenAF on packages loaded
-	for(var pi in packages) { if (packages[pi].name == "OpenAF") delete packages[pi] }
-	packages["OpenAF"] = __opackOpenAF
-
-	if (__flags.OPACK_LOCALDB_CACHE && isUnDef(exc) && isDef(statKey)) {
-		__opackLocalDBCache = { key: statKey, packages: clone(packages) }
+	// Always use the running OpenAF version. Later duplicate names win as before.
+	for(var pi in packages) {
+		if (packages[pi].name == "OpenAF") delete packages[pi]
 	}
+	packages.OpenAF = __opackOpenAF
+	for(var target in packages) paths[packages[target].name] = target
 
-	return packages;
+	// Never publish a partial read.
+	var snapshot = { key: key, packages: packages, paths: paths }
+	if (isDef(key) && isUnDef(exc) && __flags.OPACK_LOCALDB_CACHE) __opackLocalDBCache = snapshot
+	return snapshot
+}, {})
+
+/**
+ * <odoc format="markdown">
+ * <key>getOPackLocalDB() : Array</key>
+ * Returns an independent copy of the installed oPack manifests keyed by installation path.
+ * The local database and path index are cached together while `__flags.OPACK_LOCALDB_CACHE` is enabled.
+ * </odoc>
+ */
+const getOPackLocalDB = function() {
+	return clone(__getOPackSnapshot().packages)
 }
 
 /**
- * <odoc>
+ * <odoc format="markdown">
  * <key>getOPackPaths() : Array</key>
- * Returns an array of strings with the paths for each of the installed opacks.
+ * Returns a copy of the map from installed oPack names to their paths.
  * </odoc>
  */
 const getOPackPaths = function() {
-	var packages = getOPackLocalDB();
-
-	var paths = {};
-	for(var pack in packages) {
-		paths[packages[pack].name] = pack;
-	}
-
-	return paths;
+	return Object.assign({}, __getOPackSnapshot().paths)
 }
 
 /**
- * <odoc>
+ * <odoc format="markdown">
  * <key>getOPackPath(aPackage) : String</key>
- * Given aPackage name (a opack name) will search the opack and if installed will return the filesystem
- * path where the opack is installed.
+ * Looks up `aPackage` in the local path index. Returns its installation path or `undefined` if absent.
  * </odoc>
  */
 const getOPackPath = function(aPackage) {
-	var paths = getOPackPaths();
-	return paths[aPackage];
+	return __getOPackSnapshot().paths[aPackage]
 }
 
 /**
@@ -4001,9 +4011,14 @@ const requireDebug = (aScript, aForce) => ow.loadDebug().require(aScript, aForce
  * </odoc>
  */
 const load = function(aScript, loadPrecompiled) {
+	return __loadScript(aScript, loadPrecompiled)
+}
+
+// Resolve candidates once. Only loadLib supplies a guard around candidate execution.
+const __loadScript = function(aScript, loadPrecompiled, guard) {
 	__signaturePolicyGuard(aScript)
-	var error = [], inErr = false;
-	var fn = function(aS, aLevel) {
+	var error = []
+	var execute = function(aS, aLevel) {
 		var res = false, err;
 		if (aS.indexOf("::") < 0 && (loadPrecompiled || __flags.OAF_PRECOMPILE_LEVEL >= aLevel) && io.fileExists(aS)) {
 			try {
@@ -4046,6 +4061,8 @@ const load = function(aScript, loadPrecompiled) {
 		if (isDef(err)) throw err; else return aScript;
 	};
 
+	// Keep the candidate's original path and precompilation level for execution.
+	var fn = isDef(guard) ? (path, level) => guard(path, () => execute(path, level)) : execute
 	if (io.fileExists(aScript) || aScript.indexOf("::") > 0) {
 		return fn(aScript, 3);
 	} else {
@@ -4060,17 +4077,16 @@ const load = function(aScript, loadPrecompiled) {
 				new Error("ERROR: Library '" + aScript + "' not found.")
 			}
 		} else {
-			var paths = getOPackPaths()
+			var paths = __getOPackSnapshot().paths
 			for(var i in paths) {
 				try {
-					paths[i] = paths[i].replace(/\\+/g, "/");
-					if (io.fileExists(paths[i] + "/" + aScript)) return fn(paths[i] + "/" + aScript, 1);
+					var candidate = paths[i].replace(/\\+/g, "/") + "/" + aScript
+					if (io.fileExists(candidate)) return fn(candidate, 1)
 				} catch(_e) {
 					if (_e.message.indexOf("java.io.FileNotFoundException") < 0 &&
 						_e.message.indexOf("java.nio.file.NoSuchFileException") < 0 &&
 						_e.message.indexOf("java.lang.NullPointerException: entry") < 0) {
-							error.push(_e);
-							inErr = true;
+							error.push(_e)
 					}
 				}
 			}
@@ -4105,15 +4121,15 @@ const loadPy = function(aPyScript, aInput, aOutputArray, dontStop) {
 		if (!dontStop) $pyStop();
 		return res;
 	} else {
-		var paths = getOPackPaths();
+		var paths = __getOPackSnapshot().paths
 
 		var error;
 		for(var i in paths) {
 			try {
-				paths[i] = paths[i].replace(/\\+/g, "/");
-				if (io.fileExists(paths[i] + "/" + aPyScript)) {
+				var candidate = paths[i].replace(/\\+/g, "/") + "/" + aPyScript
+				if (io.fileExists(candidate)) {
 					$pyStart();
-					var res = $py(paths[i] + "/" + aPyScript, aInput, aOutputArray);
+					var res = $py(candidate, aInput, aOutputArray)
 					if (!dontStop) $pyStop();
 					return res;
 				}
@@ -4255,16 +4271,17 @@ const loadCompiled = function(aScript, dontCompile, dontLoad) {
 var __loadedPlugins;
 const plugin = function(aPlugin, aClass) {
 	if (isUnDef(__loadedPlugins)) __loadedPlugins = {};
-	var pluginLoaded;
+	var pluginLoaded, pluginPath
 	try {
 		if (!aPlugin.match(/\./)) {
 			pluginLoaded = "openaf.plugins." + aPlugin;
 			
 			if (__loadedPlugins[pluginLoaded + (isDef(aClass) ? "::aClass" : "")]) return;
 			// Because ZIP is used in getOPackPath
-			if (aPlugin != "ZIP" && isDef(getOPackPath("plugin-" + aPlugin))) {
+			pluginPath = aPlugin == "ZIP" ? __ : getOPackPath("plugin-" + aPlugin)
+			if (isDef(pluginPath)) {
 				af.externalPlugin(
-					$from(io.listFilenames(getOPackPath("plugin-" + aPlugin)))
+					$from(io.listFilenames(pluginPath))
 					.ends(".jar")
 					.select((f) => {
 						return (new java.io.File(f)).toURI().toURL();
@@ -4285,9 +4302,10 @@ const plugin = function(aPlugin, aClass) {
 	if (__loadedPlugins[pluginLoaded]) return;
 	try {
 		// Because ZIP is used in getOPackPath
-		if (aPlugin != "ZIP" && isDef(getOPackPath("plugin-" + aPlugin))) {
+		if (aPlugin != "ZIP" && isUnDef(pluginPath)) pluginPath = getOPackPath("plugin-" + aPlugin)
+		if (isDef(pluginPath)) {
 			af.externalPlugin(
-				$from(io.listFilenames(getOPackPath("plugin-" + aPlugin)))
+				$from(io.listFilenames(pluginPath))
 				.ends(".jar")
 				.select((f) => {
 					return (new java.io.File(f)).toURI().toURL();
@@ -7116,27 +7134,78 @@ const toBoolean = function(aObj) {
 	return aObj;
 }
 
+var __loadedLibs
+if (isUnDef(__loadedLibs)) __loadedLibs = {}
+
+// Keep aliases and per-file monitors out of the public library metrics.
+var __libAliases = Object.create(null), __libFiles = Object.create(null)
+const __libEntry = af.sync(function(id, release) {
+	var entry = __libFiles[id]
+	if (release) {
+		// Drop failed attempts only after all waiters have finished.
+		if (--entry.users == 0 && !entry.loaded) delete __libFiles[id]
+		return
+	}
+	if (isUnDef(entry)) entry = __libFiles[id] = { users: 0 }
+	entry.users++
+	return entry
+}, {})
+
+// Resolve symlinks on disk, preserving the exact entry inside an archive.
+const __libIdentity = function(path) {
+	var pos = path.indexOf("::")
+	var file = pos < 0 ? path : path.substring(0, pos)
+	try {
+		return String(io.getCanonicalPath(file)) + (pos < 0 ? "" : path.substring(pos))
+	} catch(e) {
+		return path
+	}
+}
+
 /**
- * <odoc>
+ * <odoc format="markdown">
  * <key>loadLib(aLib, forceReload, aFunction) : boolean</key>
- * Loads the corresponding javascript library and keeps track if it was already loaded or not (in __loadedLibs).
- * Optionally you can force reload and provide aFunction to execute after the successful loading.
- * Returns true if successfull, false otherwise.
+ * Loads a JavaScript library once, including when different oPack names or paths resolve to the same file.
+ * Set `forceReload` to true to resolve and load it again. Returns true and calls `aFunction` after
+ * a successful load. Returns false without calling the callback when already loaded.
  * </odoc>
  */
-var __loadedLibs;
-if (isUnDef(__loadedLibs)) __loadedLibs = {};
 const loadLib = function(aLib, forceReload, aFunction) {
-	if (forceReload ||
-		isUnDef(__loadedLibs[aLib.toLowerCase()]) || 
-		__loadedLibs[aLib.toLowerCase()] == false) {
-		load(aLib, (__flags.OAF_PRECOMPILE_LEVEL >= 2 ? true : false));
-		__loadedLibs[aLib.toLowerCase()] = true;
-		if (isDef(aFunction)) aFunction();
-		return true;
-	}
-	
-	return false;
+	// Preserve the fast name check and explicit resets of __loadedLibs.
+	__signaturePolicyGuard(aLib)
+	var name = aLib.toLowerCase(), force = forceReload || __loadedLibs[name] === false
+	if (!force && (__loadedLibs[name] || __libAliases[name])) return false
+
+	// Serialize only candidates that resolve to the same file.
+	var loaded = __loadScript(aLib, __flags.OAF_PRECOMPILE_LEVEL >= 2, (path, execute) => {
+		var id = __libIdentity(path), entry = __libEntry(id)
+		try {
+			return af.sync(function() {
+				// A recursive load on the initializing thread must not run the script again.
+				if (entry.loading) return false
+				if (!force && entry.loaded) {
+					__libAliases[name] = true
+					return false
+				}
+
+				// Publish only after successful execution, before running the callback.
+				entry.loading = true
+				try {
+					execute()
+					entry.loaded = true
+					__loadedLibs[name] = true
+					return true
+				} finally {
+					entry.loading = false
+				}
+			}, entry)()
+		} finally {
+			__libEntry(id, true)
+		}
+	})
+
+	if (loaded && isDef(aFunction)) aFunction()
+	return loaded
 }
 
 const isCoreCompiledLib = function(aClass) {
@@ -7501,10 +7570,11 @@ const require = function(aScript, force) {
 	} else {	
 		var fPath = aS => {
 			if (!io.fileExists(aS)) {
-				var origScript = String(aS)
-				for(var opack in getOPackPaths()) {
+				// Search one snapshot, keeping the last matching oPack.
+				var origScript = String(aS), paths = __getOPackSnapshot().paths
+				for(var opack in paths) {
 					if (opack != "OpenAF") {
-						var path = getOPackPath(opack) + "/" + origScript
+						var path = paths[opack] + "/" + origScript
 						if (io.fileExists(path)) {
 							aS = path
 						}
@@ -7878,7 +7948,7 @@ const searchHelp = function(aTerm, aPath, aId) {
 		var newloaded = false;
 		var paths = [ getOpenAFJar() ];
 		try {
-			paths = paths.concat(Object.keys(getOPackLocalDB()));
+			paths = paths.concat(Object.keys(__getOPackSnapshot().packages))
 		} catch(e) {
 		}
 		paths.forEach(path => {
@@ -13386,8 +13456,9 @@ const loadOAFP = function() {
 
 	__expr = "____ojob=true"
 	global.params = { ____ojob: true }
-	if (isDef(getOPackPath("oafproc"))) {
-		loadLib(getOPackPath("oafproc") + "/oafp.js")
+	var procPath = getOPackPath("oafproc")
+	if (isDef(procPath)) {
+		loadLib(procPath + "/oafp.js")
 	} else {
 		loadLib(getOpenAFJar() + "::js/oafp.js")
 	}

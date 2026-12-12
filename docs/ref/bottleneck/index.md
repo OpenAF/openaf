@@ -12,7 +12,7 @@ Destroys any existing bottleneck definition.
 
 Sources:
 
-- js/openaf.js:12689
+- js/openaf.js:12775
 
 <a id="api-bottleneck-exec-8b9e021e"></a>
 
@@ -33,7 +33,7 @@ $bottleneck("myFunc").exec(2, 2);
 
 Sources:
 
-- js/openaf.js:12699
+- js/openaf.js:12785
 
 <a id="api-bottleneck-maxexec-3e0e78fe"></a>
 
@@ -45,7 +45,7 @@ Creates a bottleneck to a maximum concurrent execution number of aMaxNumber.
 
 Sources:
 
-- js/openaf.js:12682
+- js/openaf.js:12768
 
 <a id="api-bottleneck-maxwait-0c262f4a"></a>
 
@@ -57,5 +57,5 @@ Creates a bottleneck holding the function execution for a max period of aMs.
 
 Sources:
 
-- js/openaf.js:12675
+- js/openaf.js:12761
 

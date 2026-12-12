@@ -24,7 +24,7 @@ ow.ch.server.expose("__log", 8090, "/log");
 
 Sources:
 
-- js/owrap.ch.js:7164
+- js/owrap.ch.js:7165
 
 <a id="api-ow-ch-server-peer-3070619e"></a>
 
@@ -47,7 +47,7 @@ ow.ch.server.peer("__log", 8090, "/log", [ "http://server1.local:8090/log", "htt
 
 Sources:
 
-- js/owrap.ch.js:7261
+- js/owrap.ch.js:7262
 
 <a id="api-ow-ch-server-routeprocessing-be977cee"></a>
 
@@ -81,7 +81,7 @@ ow.server.httpd.route(hs, {
 
 Sources:
 
-- js/owrap.ch.js:7334
+- js/owrap.ch.js:7335
 
 <a id="api-ow-ch-server-setlog-edff46be"></a>
 
@@ -100,7 +100,7 @@ The request, when available, will include an entry with the current user.
 
 Sources:
 
-- js/owrap.ch.js:7145
+- js/owrap.ch.js:7146
 
 <a id="api-ow-ch-server-unpeer-3d068d40"></a>
 
@@ -112,5 +112,5 @@ Remove all subscribers related with aRemoteURL from the aName channel effectivel
 
 Sources:
 
-- js/owrap.ch.js:7316
+- js/owrap.ch.js:7317
 

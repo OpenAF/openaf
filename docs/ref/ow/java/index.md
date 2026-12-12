@@ -45,7 +45,7 @@ Uses existing caller privileges and target UID/GID. Never retries submitted comm
 
 Sources:
 
-- js/owrap.java.js:3146
+- js/owrap.java.js:3147
 
 <a id="api-ow-java-checkdigest-2daf01cd"></a>
 
@@ -81,7 +81,7 @@ Captures a histogram. Defaults to live objects and may trigger GC/pause; `live:f
 
 Sources:
 
-- js/owrap.java.js:3054
+- js/owrap.java.js:3055
 
 <a id="api-ow-java-collectoom-463c3019"></a>
 
@@ -94,7 +94,7 @@ Target must be `self` or a PID. Linux evidence includes proc status/limits and r
 
 Sources:
 
-- js/owrap.java.js:2989
+- js/owrap.java.js:2990
 
 <a id="api-ow-java-diagnosticcapabilities-a238ecc8"></a>
 
@@ -107,7 +107,7 @@ Java 8 supports self management; the Linux socket fallback requires Java 16+.
 
 Sources:
 
-- js/owrap.java.js:2966
+- js/owrap.java.js:2967
 
 <a id="api-ow-java-diagnosticresult-ca98d07f"></a>
 
@@ -120,7 +120,7 @@ Does not retry. A timeout never guarantees cancellation in the target JVM.
 
 Sources:
 
-- js/owrap.java.js:3131
+- js/owrap.java.js:3132
 
 <a id="api-ow-java-digestashex-d8790ea6"></a>
 
@@ -144,7 +144,7 @@ Executes the Java runtime gargabe collector.
 
 Sources:
 
-- js/owrap.java.js:2034
+- js/owrap.java.js:2035
 
 <a id="api-ow-java-getaddresstype-0d95c480"></a>
 
@@ -156,7 +156,7 @@ Given aAddress tries to return a map with the following flags: isValidAddress, h
 
 Sources:
 
-- js/owrap.java.js:2198
+- js/owrap.java.js:2199
 
 <a id="api-ow-java-getccpu-de68087f"></a>
 
@@ -168,7 +168,7 @@ Returns a map with the current cgroup cpu stats. Optionally you can provide a aR
 
 Sources:
 
-- js/owrap.java.js:1925
+- js/owrap.java.js:1926
 
 <a id="api-ow-java-getcmemory-1c5b0251"></a>
 
@@ -180,7 +180,7 @@ Returns a map with the current cgroup runtime max, total, used and free memory. 
 
 Sources:
 
-- js/owrap.java.js:1813
+- js/owrap.java.js:1814
 
 <a id="api-ow-java-getclasspath-ada183ec"></a>
 
@@ -192,7 +192,7 @@ Retrieves the initial java classpath.
 
 Sources:
 
-- js/owrap.java.js:2054
+- js/owrap.java.js:2055
 
 <a id="api-ow-java-getclassversion-5e018796"></a>
 
@@ -204,7 +204,7 @@ Given the class array of bytes (aClassBytes), or a string from which the corresp
 
 Sources:
 
-- js/owrap.java.js:2289
+- js/owrap.java.js:2290
 
 <a id="api-ow-java-getdigestalgs-f6c3175d"></a>
 
@@ -228,7 +228,7 @@ Tries to resolve aHost to an IP address using the default DNS.
 
 Sources:
 
-- js/owrap.java.js:2243
+- js/owrap.java.js:2244
 
 <a id="api-ow-java-getip2host-1e0718b1"></a>
 
@@ -240,7 +240,7 @@ Tries to reverse DNS aIP to a host address using the default DNS.
 
 Sources:
 
-- js/owrap.java.js:2255
+- js/owrap.java.js:2256
 
 <a id="api-ow-java-getinputarguments-1adaf01f"></a>
 
@@ -252,7 +252,7 @@ List of Java virtual machine input arguments
 
 Sources:
 
-- js/owrap.java.js:2064
+- js/owrap.java.js:2065
 
 <a id="api-ow-java-getjarversion-6fa294bc"></a>
 
@@ -264,7 +264,7 @@ Given aJarFile will return an array of JVM versions used in java classes contain
 
 Sources:
 
-- js/owrap.java.js:2267
+- js/owrap.java.js:2268
 
 <a id="api-ow-java-getlibrarypath-aa90dd2b"></a>
 
@@ -276,7 +276,7 @@ Retrieves the initial OS library path.
 
 Sources:
 
-- js/owrap.java.js:2074
+- js/owrap.java.js:2075
 
 <a id="api-ow-java-getlinuxcpuinfo-d854de83"></a>
 
@@ -288,7 +288,7 @@ Parses a Linux CPU info. Optionally you can provide a aReadFileFn that should ex
 
 Sources:
 
-- js/owrap.java.js:1986
+- js/owrap.java.js:1987
 
 <a id="api-ow-java-getlinuxuptime-39960f57"></a>
 
@@ -300,7 +300,7 @@ Parses a Linux uptme info. Optionally you can provide a aReadFileFn that should 
 
 Sources:
 
-- js/owrap.java.js:1904
+- js/owrap.java.js:1905
 
 <a id="api-ow-java-getlocaljavapids-78fa6f12"></a>
 
@@ -312,7 +312,7 @@ Will return an array with the pid and the path for hsperf (to use with ow.java.p
 
 Sources:
 
-- js/owrap.java.js:2391
+- js/owrap.java.js:2392
 
 <a id="api-ow-java-getmemory-e6c7951f"></a>
 
@@ -324,7 +324,7 @@ Returns a map with the current java runtime max, total, used and free heap memor
 
 Sources:
 
-- js/owrap.java.js:2002
+- js/owrap.java.js:2003
 
 <a id="api-ow-java-getsystemproperties-0d693b00"></a>
 
@@ -336,7 +336,7 @@ Retrieves the current list of system properties.
 
 Sources:
 
-- js/owrap.java.js:2044
+- js/owrap.java.js:2045
 
 <a id="api-ow-java-getwhois-c6393ce1"></a>
 
@@ -348,7 +348,7 @@ Tries to perform a whois aQuery for a domain or an ip address. Optionally you ca
 
 Sources:
 
-- js/owrap.java.js:2325
+- js/owrap.java.js:2326
 
 <a id="api-ow-java-heapdump-5f041f12"></a>
 
@@ -362,7 +362,7 @@ Existing files are never overwritten. Use an absolute unique path.
 
 Sources:
 
-- js/owrap.java.js:3098
+- js/owrap.java.js:3099
 
 <a id="api-ow-java-hproffind-806aae89"></a>
 
@@ -376,7 +376,7 @@ String matching examines a bounded prefix. Partial/undecodable strings are repor
 
 Sources:
 
-- js/owrap.java.js:3278
+- js/owrap.java.js:3279
 
 <a id="api-ow-java-hprofindex-f8e72306"></a>
 
@@ -390,7 +390,7 @@ An interrupted build remains incomplete and cannot be queried. Indexes contain t
 
 Sources:
 
-- js/owrap.java.js:3239
+- js/owrap.java.js:3240
 
 <a id="api-ow-java-hprofobject-f064bda2"></a>
 
@@ -404,7 +404,7 @@ Options: `arrayOffset` (0), `arrayLimit` (32, max 100000), `stringLimit` (4096, 
 
 Sources:
 
-- js/owrap.java.js:3261
+- js/owrap.java.js:3262
 
 <a id="api-ow-java-hprofpath-907e3444"></a>
 
@@ -418,7 +418,7 @@ by default. Options: `maxDepth` (64), `maxVisited` (100000), `maxEdges` (1000000
 
 Sources:
 
-- js/owrap.java.js:3312
+- js/owrap.java.js:3313
 
 <a id="api-ow-java-hprofreferences-85d7e258"></a>
 
@@ -431,7 +431,7 @@ and `includeWeak` (false). Weak, soft and phantom Reference.referent edges are e
 
 Sources:
 
-- js/owrap.java.js:3296
+- js/owrap.java.js:3297
 
 <a id="api-ow-java-hprofsummary-94f4fd71"></a>
 
@@ -444,7 +444,7 @@ Returns HPROF header, counts and a class histogram without retaining the object 
 
 Sources:
 
-- js/owrap.java.js:2848
+- js/owrap.java.js:2849
 
 <a id="api-ow-java-ini-1ad80f84"></a>
 
@@ -470,7 +470,7 @@ ow.java.ini().put(myMap).save()
 
 Sources:
 
-- js/owrap.java.js:2084
+- js/owrap.java.js:2085
 
 <a id="api-ow-java-jcmd-17477770"></a>
 
@@ -485,7 +485,7 @@ Attach socket status errors throw. A timeout does not cancel target execution. N
 
 Sources:
 
-- js/owrap.java.js:2866
+- js/owrap.java.js:2867
 
 <a id="api-ow-java-nativememory-961da956"></a>
 
@@ -497,7 +497,7 @@ Returns a native-memory summary. NMT generally needs startup enablement; this me
 
 Sources:
 
-- js/owrap.java.js:3120
+- js/owrap.java.js:3121
 
 <a id="api-ow-java-parsehprof-ff3f6a69"></a>
 
@@ -511,7 +511,7 @@ IDs and long field values are strings. Payload bytes are serialized sizes, not r
 
 Sources:
 
-- js/owrap.java.js:2826
+- js/owrap.java.js:2827
 
 <a id="api-ow-java-parsehsperf-f9d4f576"></a>
 
@@ -523,7 +523,7 @@ Given aByteArray or a file path for a java (hotspot jvm) hsperf file (using ow.j
 
 Sources:
 
-- js/owrap.java.js:2413
+- js/owrap.java.js:2414
 
 <a id="api-ow-java-parsejfr-b138bff0"></a>
 
@@ -621,7 +621,7 @@ WARNING: this should only be used in advanced setups where you know what are doi
 
 Sources:
 
-- js/owrap.java.js:2578
+- js/owrap.java.js:2579
 
 <a id="api-ow-java-threaddump-195ac6ea"></a>
 
@@ -633,5 +633,5 @@ Returns a platform-thread dump. `file` requests a virtual-thread-capable JSON fi
 
 Sources:
 
-- js/owrap.java.js:3066
+- js/owrap.java.js:3067
 

@@ -10,6 +10,12 @@ jobs:
      exec: |
        args.tests = require("autoTestAll.Compile.js")
 
+   # Library alias handling
+   - name: Compile::library aliases
+     from: Compile::Init
+     to  : OpenAF Test
+     exec: args.func = args.tests.testLibraryAliases
+
    - name: Compile::loadCompiled round-trip
      from: Compile::Init
      to  : OpenAF Test
@@ -59,6 +65,7 @@ todo:
    # Compile tests
    # ------------
    - Compile::Init
+   - Compile::library aliases
    - Compile::loadCompiled round-trip
    - Compile::loadCompiled large script
    - Compile::requireCompiled round-trip

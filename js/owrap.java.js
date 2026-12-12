@@ -1770,8 +1770,9 @@ OpenWrap.java.prototype.cipher.prototype.genCertBC = function(aDn, aPubKey, aPri
     aValidity = _$(aValidity, "validity").isDate().default(new Date(now() + (1000 * 60 * 60 * 24 * 365)))
 
     if (af.fromJavaArray(java.security.Security.getProviders()).map(r => String(r)).filter(r => r.startsWith("BC ")).length == 0) {
-        if (isDef(getOPackPath("BouncyCastle"))) {
-            loadExternalJars(getOPackPath("BouncyCastle"))
+        var bcPath = getOPackPath("BouncyCastle")
+        if (isDef(bcPath)) {
+            loadExternalJars(bcPath)
         
             java.security.Security.addProvider(new Packages.org.bouncycastle.jce.provider.BouncyCastleProvider())
         } else {

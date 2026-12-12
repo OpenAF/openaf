@@ -8,6 +8,56 @@
         io.mkdir(__compileScratch)
     }
 
+    // Concurrent aliases share compilation and initialization, even on a cold cache.
+    exports.testLibraryAliases = function() {
+      var root = String(java.nio.file.Files.createTempDirectory("opack-compile-")).replace(/\\/g, "/")
+      var previous = __loadPreParser, level = __flags.OAF_PRECOMPILE_LEVEL
+      var parses = new java.util.concurrent.atomic.AtomicInteger()
+      var callbacks = new java.util.concurrent.atomic.AtomicInteger()
+      global.__aliasRuns = new java.util.concurrent.atomic.AtomicInteger()
+      try {
+        // Count actual source processing as well as script side effects.
+        __flags.OAF_PRECOMPILE_LEVEL = 2
+        __loadPreParser = function(code) {
+          if (String(code).indexOf("global.__aliasRuns") >= 0) parses.incrementAndGet()
+          return previous(code)
+        }
+        var file = root + "/aliasTest.js", sub = root + "/sub"
+        io.mkdir(sub)
+        io.writeFileString(file, "global.__aliasRuns.incrementAndGet()")
+        var paths = [file, root + "/./aliasTest.js", sub + "/../aliasTest.js", file]
+        var results = parallel4Array(paths, path => loadLib(path, false, () => callbacks.incrementAndGet()), 4)
+        ow.test.assert(results.filter(v => v === true).length, 1, "Concurrent aliases initialized twice")
+        ow.test.assert(results.filter(v => v === false).length, 3, "Missing skipped results")
+        ow.test.assert(callbacks.get(), 1, "Duplicate callbacks")
+        ow.test.assert(parses.get(), 1, "Repeated compilation")
+        ow.test.assert(global.__aliasRuns.get(), 1, "Repeated execution")
+        ow.test.assert(io.fileExists(root + "/.openaf_precompiled/aliasTest_js.jar"), true, "Missing compiled library")
+
+        // Forced execution reuses the fresh artifact. A different file must still run.
+        ow.test.assert(loadLib(file, true), true, "Force skipped")
+        ow.test.assert(parses.get(), 1, "Fresh artifact was recompiled")
+        io.cp(file, sub + "/aliasTest.js")
+        ow.test.assert(loadLib(sub + "/aliasTest.js"), true, "Unrelated basename skipped")
+        ow.test.assert(global.__aliasRuns.get(), 3, "Distinct file or forced execution skipped")
+
+        // Failure must not mark the candidate loaded.
+        __flags.OAF_PRECOMPILE_LEVEL = 0
+        var retry = root + "/retry.js", failed = false
+        io.writeFileString(retry, "throw new Error('retry fixture')")
+        try { loadLib(retry) } catch(e) { failed = String(e).indexOf("retry fixture") >= 0 }
+        ow.test.assert(failed, true, "Failed load did not propagate")
+        io.cp(file, retry)
+        ow.test.assert(loadLib(retry), true, "Failed load was cached")
+        ow.test.assert(global.__aliasRuns.get(), 4, "Retry was skipped")
+      } finally {
+        __loadPreParser = previous
+        __flags.OAF_PRECOMPILE_LEVEL = level
+        delete global.__aliasRuns
+        io.rm(root)
+      }
+    }
+
     exports.testLoadCompiledRoundTrip = function() {
         __resetScratch()
         var file = __compileScratch + "compA.js"

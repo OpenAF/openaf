@@ -242,7 +242,9 @@ ow.server.httpd.route(httpServer, ow.server.httpd.mapRoutesWithLibs(httpServer, 
     "/opack": function(req) {
         try {
         var opacks = clone(defaultPage);
-        var local = getOPackLocalDB();
+        // Reuse the local paths for the entire remote package list.
+        var local = getOPackLocalDB()
+        var paths = getOPackPaths()
         var remote = getOPackRemoteDB();
         opacks.contents = templates("opacks",
             {
@@ -261,14 +263,14 @@ ow.server.httpd.route(httpServer, ow.server.httpd.mapRoutesWithLibs(httpServer, 
                 "all": $stream(Object.keys(remote))
                              .map(function(r) { return {
                                 "Name": remote[r].name,
-                                "Path": getOPackPath(remote[r].name),
-                                "Version": (isDefined(getOPackPath(remote[r].name))) ? $stream(local).filter({"name": remote[r].name}).toArray()[0].version : "",
+                                "Path": paths[remote[r].name],
+                                "Version": (isDefined(paths[remote[r].name])) ? $stream(local).filter({"name": remote[r].name}).toArray()[0].version : "",
                                 "RemoteVersion": remote[r].version,
                                 "Description": remote[r].description,
                                 "Author": remote[r].author,
                                 "Bugs": remote[r].bugs.url,
-                                "Local": isDefined(getOPackPath(remote[r].name)),
-                                "Update": (isDefined(getOPackPath(remote[r].name))) ?(remote[r].version != $stream(local).filter({"name": remote[r].name}).toArray()[0].version) : ""
+                                "Local": isDefined(paths[remote[r].name]),
+                                "Update": (isDefined(paths[remote[r].name])) ?(remote[r].version != $stream(local).filter({"name": remote[r].name}).toArray()[0].version) : ""
                             }})
                             .sorted("Name")
                             .toArray()

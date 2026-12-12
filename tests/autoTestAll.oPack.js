@@ -1,6 +1,21 @@
 // Copyright 2026 Nuno Aguiar
 
 (function() {
+    // Exercise both databases and loader globals in a dedicated JVM.
+    exports.testLocalLookup = function() {
+      var root = String(java.nio.file.Files.createTempDirectory("opack-lookup-")).replace(/\\/g, "/")
+      try {
+        io.writeFileString(root + "/lookup-fixture", "")
+        var script = io.fileInfo("fixtures/opack-lookup.js").canonicalPath
+        var command = [String(java.lang.System.getProperty("java.home")) + "/bin/java", "-jar", getOpenAFJar(), "-f", script]
+        var result = $sh().envs({ OAF_HOME: root }, true).pwd(root).sh(command).get(0)
+        ow.test.assert(result.exitcode == 0 && result.stdout.indexOf("LOOKUP_OK") >= 0, true,
+          "Lookup fixture failed: " + result.stdout + result.stderr)
+      } finally {
+        io.rm(root)
+      }
+    }
+
     exports.testCredentialScope = function() {
         ow.loadObj()
         plugin("HTTPServer")

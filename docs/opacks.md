@@ -177,7 +177,8 @@ OpenAF tracks packages in small **databases** — each is a zip file containing 
 - **Local DB** (what's installed on this machine):
   - `<OpenAF install path>/.opack.db` — the system-wide DB, keyed by absolute path (rewritten to `$DIR/...` when the target lives inside the OpenAF install path itself).
   - `~/.openaf-opack.db` — a per-user DB, used automatically when the system-wide file isn't writable, and always merged in alongside it (entries are keyed by install path, so the two rarely overlap).
-  - Read via `getOPackLocalDB()` / `getOPackPaths()` / `getOPackPath(name)`; cached and invalidated by file mtime+size (`__flags.OPACK_LOCALDB_CACHE`).
+  - Use `getOPackPath(name)` to look up one directory directly. `getOPackPaths()` returns a copy of the name-to-path map and `getOPackLocalDB()` returns a deep copy of the manifests keyed by installation path.
+  - OpenAF caches the local manifests and path map together. Each lookup checks both database locations, modification times and sizes. Set `__flags.OPACK_LOCALDB_CACHE = false` to read the databases on every lookup.
 - **Remote DB(s)** (what can be installed): one or more `opack.db` zips (or, per entry, a `packages.json` at a directory path), each mapping package name → manifest whose `repository` field says where to actually fetch the `.opack`/directory from (`type: http` + `url`, or `type: path` + `path`).
   - Read via `getOPackRemoteDB()`, merged across every configured source, cached for `__flags.OPACK_REMOTE_DB_CACHE_TTL` ms (default 60000).
 
@@ -214,6 +215,16 @@ Once installed, an opack's directory sits directly under the OpenAF install path
 require("kube.js")            // or loadLib("kube.js"), or plugin("SomeJavaPlugin") for jar-backed opacks
 $kube().getNS()
 ```
+
+`loadLib()` runs a library once even when several paths resolve to the same file. For example, with Maven installed and no local `maven.js` shadowing it, the following calls share one initialization.
+
+```javascript
+loadLib("maven.js")                         // true on first load
+loadLib("@Maven/maven.js")                  // false
+loadLib(getOPackPath("Maven") + "/maven.js") // false
+```
+
+An already loaded name stays loaded when the oPack database changes. Use `loadLib("@Maven/maven.js", true)` to resolve the name again and reload it. The optional third argument is a callback that runs only after a successful load. A failed load can be retried. Direct `load()` and `require()` calls remain repeatable.
 
 Useful helpers (all in `js/openaf.js`):
 - `getOPackPath(aPackageName)` / `getOPackPaths()` — resolve an installed opack's directory.

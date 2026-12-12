@@ -11,6 +11,12 @@ jobs:
   - name: oPack::Init
     exec: args.tests = require("autoTestAll.oPack.js")
 
+  # Cache and library resolution
+  - name: oPack::Local lookup
+    from: oPack::Init
+    to  : OpenAF Test
+    exec: args.func = args.tests.testLocalLookup
+
   - name: oPack::Copy-only containment
     from: oPack::Init
     to  : OpenAF Test
@@ -24,5 +30,6 @@ jobs:
 todo:
   - oPack::Init
   - oPack::Credential scope
+  - oPack::Local lookup
   - oPack::Copy-only containment
   - oPack::Copy-only useunzip data boundary

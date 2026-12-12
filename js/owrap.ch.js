@@ -4160,7 +4160,8 @@ OpenWrap.ch.prototype.__types = {
 		},
 		create: function(aName, shouldCompress, options) {
 			options = _$(options).isMap().default({})
-			if (isDef(getOPackPath("plugin-Ignite"))) loadExternalJars(getOPackPath("plugin-Ignite"));
+			var ignitePath = getOPackPath("plugin-Ignite")
+			if (isDef(ignitePath)) loadExternalJars(ignitePath)
 			plugin("Ignite");
 			var ig = isDef(options.ignite) ? options.ignite : new Ignite()
 			if (!ig.isStarted()) {
