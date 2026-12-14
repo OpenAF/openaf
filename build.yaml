@@ -36,6 +36,12 @@ jobs:
           logErr("Repack did not finish within 60 seconds")
           exit(1)
         }
+        // Instantiate without running oafp to validate the packaged descriptors and companion classes.
+        var check = $sh([ow.format.getJavaHome() + "/bin/java", "-jar", global.path + "/openaf.jar", "-c",
+          "af.newScriptInstance('openaf_bundled_oafp_js'); print('__OAFP_COMPILED__')"]).get(0)
+        if (check.exitcode != 0 || !/^__OAFP_COMPILED__\r?$/m.test(check.stdout)) {
+          throw new Error("Missing or unusable compiled oafp: " + check.stderr + check.stdout)
+        }
         log("Repacked.")
 
    # Copy OpenAF to the right place for use

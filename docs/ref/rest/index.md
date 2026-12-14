@@ -12,7 +12,7 @@ Shortcut for ow.obj.rest.jsonRemove (see help ow.obj.rest.jsonRemove) using aOpt
 
 Sources:
 
-- js/openaf.js:9382
+- js/openaf.js:9402
 
 <a id="api-rest-delete2file-76721f15"></a>
 
@@ -24,7 +24,7 @@ Shortcut for ow.obj.rest.jsonRemove (see help ow.obj.rest.jsonRemove) using aOpt
 
 Sources:
 
-- js/openaf.js:9410
+- js/openaf.js:9430
 
 <a id="api-rest-delete2stream-729f5a36"></a>
 
@@ -36,7 +36,7 @@ Shortcut for ow.obj.rest.jsonRemove (see help ow.obj.rest.jsonRemove) using aOpt
 
 Sources:
 
-- js/openaf.js:9396
+- js/openaf.js:9416
 
 <a id="api-rest-get-bf35c8ab"></a>
 
@@ -48,7 +48,7 @@ Shortcut for ow.obj.rest.jsonGet (see help ow.obj.rest.jsonGet) using aOptions (
 
 Sources:
 
-- js/openaf.js:9179
+- js/openaf.js:9199
 
 <a id="api-rest-get2file-392a4064"></a>
 
@@ -60,7 +60,7 @@ Shortcut for ow.obj.rest.jsonGet (see help ow.obj.rest.jsonGet) using aOptions (
 
 Sources:
 
-- js/openaf.js:9207
+- js/openaf.js:9227
 
 <a id="api-rest-get2stream-6f64dbc2"></a>
 
@@ -72,7 +72,7 @@ Shortcut for ow.obj.rest.jsonGet (see help ow.obj.rest.jsonGet) using aOptions (
 
 Sources:
 
-- js/openaf.js:9193
+- js/openaf.js:9213
 
 <a id="api-rest-head-4024f956"></a>
 
@@ -84,7 +84,7 @@ Shortcut for ow.obj.rest.head (see help ow.obj.rest.head) using aOptions ($rest(
 
 Sources:
 
-- js/openaf.js:9508
+- js/openaf.js:9528
 
 <a id="api-rest-index-fd93b41a"></a>
 
@@ -96,7 +96,7 @@ Shortcut for ow.obj.rest.writeIndexes (see help ow.obj.rest.writeIndexes).
 
 Sources:
 
-- js/openaf.js:9531
+- js/openaf.js:9551
 
 <a id="api-rest-patch-d727eb19"></a>
 
@@ -108,7 +108,7 @@ Shortcut for ow.obj.rest.jsonPatch (see help ow.obj.rest.jsonPatch) using aOptio
 
 Sources:
 
-- js/openaf.js:9431
+- js/openaf.js:9451
 
 <a id="api-rest-patch2file-f259c015"></a>
 
@@ -120,7 +120,7 @@ Shortcut for ow.obj.rest.jsonPatch (see help ow.obj.rest.jsonPatch) using aOptio
 
 Sources:
 
-- js/openaf.js:9487
+- js/openaf.js:9507
 
 <a id="api-rest-patch2stream-f64d142a"></a>
 
@@ -132,7 +132,7 @@ Shortcut for ow.obj.rest.jsonPatch (see help ow.obj.rest.jsonPatch) using aOptio
 
 Sources:
 
-- js/openaf.js:9445
+- js/openaf.js:9465
 
 <a id="api-rest-patchupload-5b510f07"></a>
 
@@ -144,7 +144,7 @@ Shortcut for ow.obj.rest.upload (see help ow.obj.rest.upload with patch) using a
 
 Sources:
 
-- js/openaf.js:9459
+- js/openaf.js:9479
 
 <a id="api-rest-patchupload2stream-86c5c817"></a>
 
@@ -156,7 +156,7 @@ Shortcut for ow.obj.rest.upload (see help ow.obj.rest.upload with patch) using a
 
 Sources:
 
-- js/openaf.js:9473
+- js/openaf.js:9493
 
 <a id="api-rest-post-1029acb0"></a>
 
@@ -168,7 +168,7 @@ Shortcut for ow.obj.rest.jsonCreate (see help ow.obj.rest.jsonCreate) using aOpt
 
 Sources:
 
-- js/openaf.js:9228
+- js/openaf.js:9248
 
 <a id="api-rest-post2file-29871401"></a>
 
@@ -180,7 +180,7 @@ Shortcut for ow.obj.rest.jsonCreate (see help ow.obj.rest.jsonCreate) using aOpt
 
 Sources:
 
-- js/openaf.js:9284
+- js/openaf.js:9304
 
 <a id="api-rest-post2stream-10de01c2"></a>
 
@@ -192,7 +192,7 @@ Shortcut for ow.obj.rest.jsonCreate (see help ow.obj.rest.jsonCreate) using aOpt
 
 Sources:
 
-- js/openaf.js:9242
+- js/openaf.js:9262
 
 <a id="api-rest-postupload-fd64594b"></a>
 
@@ -204,7 +204,7 @@ Shortcut for ow.obj.rest.upload (see help ow.obj.rest.upload with post) using aO
 
 Sources:
 
-- js/openaf.js:9256
+- js/openaf.js:9276
 
 <a id="api-rest-postupload2stream-2b8ff859"></a>
 
@@ -216,7 +216,7 @@ Shortcut for ow.obj.rest.upload (see help ow.obj.rest.upload with post) using aO
 
 Sources:
 
-- js/openaf.js:9270
+- js/openaf.js:9290
 
 <a id="api-rest-put-129580ea"></a>
 
@@ -228,7 +228,7 @@ Shortcut for ow.obj.rest.jsonSet (see help ow.obj.rest.jsonSet) using aOptions (
 
 Sources:
 
-- js/openaf.js:9305
+- js/openaf.js:9325
 
 <a id="api-rest-put2file-c342bd6f"></a>
 
@@ -240,7 +240,7 @@ Shortcut for ow.obj.rest.jsonSet (see help ow.obj.rest.jsonSet) using aOptions (
 
 Sources:
 
-- js/openaf.js:9361
+- js/openaf.js:9381
 
 <a id="api-rest-put2stream-e3b7c564"></a>
 
@@ -252,7 +252,7 @@ Shortcut for ow.obj.rest.jsonSet (see help ow.obj.rest.jsonSet) using aOptions (
 
 Sources:
 
-- js/openaf.js:9319
+- js/openaf.js:9339
 
 <a id="api-rest-putupload-7c69bb76"></a>
 
@@ -264,7 +264,7 @@ Shortcut for ow.obj.rest.upload (see help ow.obj.rest.upload with put) using aOp
 
 Sources:
 
-- js/openaf.js:9333
+- js/openaf.js:9353
 
 <a id="api-rest-putupload2stream-20bbb7f5"></a>
 
@@ -276,7 +276,7 @@ Shortcut for ow.obj.rest.upload (see help ow.obj.rest.upload with post) using aO
 
 Sources:
 
-- js/openaf.js:9347
+- js/openaf.js:9367
 
 <a id="api-rest-query-df597796"></a>
 
@@ -288,5 +288,5 @@ Shortcut for ow.obj.rest.writeQuery (see help ow.obj.rest.writeQuery).
 
 Sources:
 
-- js/openaf.js:9522
+- js/openaf.js:9542
 

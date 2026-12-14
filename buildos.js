@@ -259,7 +259,7 @@ io.rm(OPENAF_BUILD_HOME + "/jslib")
 io.mkdir(OPENAF_BUILD_HOME + "/jslib");
 
 var zipJSlib = new ZIP();
-var validationForCompile = (filename) => { return (filename != "synaptic.js" && filename != "nlinqParse.js" && filename != "sqlParse.js" && filename != "slonParse.js" && filename != "materialize.js" && filename != "materialize2.js" && filename != "handlebars.js" && filename != "oafp.js" && filename != "chart.js" && filename != "jquery.js" && filename != "highlight.js" && filename != "brainjs.js"); };
+var validationForCompile = (filename) => { return (filename != "synaptic.js" && filename != "nlinqParse.js" && filename != "sqlParse.js" && filename != "slonParse.js" && filename != "materialize.js" && filename != "materialize2.js" && filename != "handlebars.js" && filename != "chart.js" && filename != "jquery.js" && filename != "highlight.js" && filename != "brainjs.js"); };
 var validationForRequireCompile = (filename) => { return (filename == "regression.js" || filename == "handlebars.js" || filename == "showdown.js" || filename == "synaptic.js" || filename == "nlinqParse.js" || filename == "sqlParse.js" || filename == "slonParse.js"); };
 
 var ojson = (isDef(OPENAF_JSON) ? OPENAF_JSON : OPENAF_BUILD_HOME + "/openaf.json");
@@ -304,6 +304,19 @@ try {
 	if (file.isFile) {
 		//if (file.filename == 'ow.waf.js' || file.filename == 'ow.portal.js') return i;
 		log("Adding " + file.filename);
+		// oafp is already minified. Keep its original resource and avoid the local oafp.js cache name.
+		if (file.filename == "oafp.js") {
+			var bundledClass = "openaf_bundled_oafp_js"
+			var bytes = io.readFileBytes(OPENAF_JS + "/oafp.js")
+			var code = af.fromBytes2String(bytes, "UTF-8").replace(/^#![^\n]*\n/, "//\n")
+			compileJS2Java(bundledClass, code, OPENAF_BUILD_HOME + "/jslib")
+			sync(function() {
+				tempJar.putFile("js/oafp.js", bytes)
+				addCompiledClasses(bundledClass)
+			}, tempJar)
+			return i
+		}
+
 		if (file.filename !== 'example.js' &&
 			file.filename !== 'underscore.js' &&
 			file.filename !== 'materialize.js' &&
@@ -320,7 +333,6 @@ try {
 			file.filename !== 'sqlParse.js' &&
 			file.filename !== 'nlinqParse.js' &&
 			file.filename !== 'slonParse.js' &&
-			file.filename !== 'oafp.js' &&
 			file.filename !== 'brainjs.js' &&
 			file.filename !== 'chart.js' &&
  			file.filename !== 'jquery.js') {

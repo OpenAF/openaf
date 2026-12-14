@@ -28,6 +28,10 @@
 
 `oafp` can be invoked from the command line directly as `oafp` (or via `openaf --oafp` / `ojob oafp`).
 
+OpenAF packages precompiled Rhino classes alongside `js/oafp.js` in `openaf.jar`. The bundled launcher uses them on the first and subsequent launches without writing a local cache. To run the embedded source for troubleshooting, use `OAF_FLAGS='(OAF_PRECOMPILE_LEVEL: 0)' oafp ...`. OpenAF also uses the source when a custom load preparser is active or the compiled processor is unavailable.
+
+In JavaScript, `loadOAFP()` still prefers an installed `oafproc` oPack and reuses the loaded processor on subsequent calls. Local copies of `oafp.js` keep their own compilation cache.
+
 ```bash
 # Basic format conversion (JSON stdin to YAML stdout)
 cat data.json | oafp in=json out=yaml

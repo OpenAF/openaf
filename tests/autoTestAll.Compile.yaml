@@ -10,6 +10,12 @@ jobs:
      exec: |
        args.tests = require("autoTestAll.Compile.js")
 
+   # Bundled processor
+   - name: Compile::bundled oafp
+     from: Compile::Init
+     to  : OpenAF Test
+     exec: args.func = args.tests.testBundledOAFP
+
    # Library alias handling
    - name: Compile::library aliases
      from: Compile::Init
@@ -65,6 +71,7 @@ todo:
    # Compile tests
    # ------------
    - Compile::Init
+   - Compile::bundled oafp
    - Compile::library aliases
    - Compile::loadCompiled round-trip
    - Compile::loadCompiled large script

@@ -3923,7 +3923,8 @@ const loadExternalJars = function(aPath, dontCheck) {
  */
 var __preCompileLevel = __flags.OAF_PRECOMPILE_LEVEL
 
-var __loadPreParser = function(s) { return s }
+const __defaultLoadPreParser = function(s) { return s }
+var __loadPreParser = __defaultLoadPreParser
 const __strictFlagEnabled = function(aValue) {
 	if (aValue === true) return true
 	if (aValue === false || isUnDef(aValue)) return false
@@ -4042,8 +4043,27 @@ const __loadScript = function(aScript, loadPrecompiled, guard) {
 			}
 		}
 		if (!res || isDef(err)) {
+			__codeVerify(aS, aScript)
+
+			// Only the running JAR's processor has this precompiled entrypoint.
+			if (__flags.OAF_PRECOMPILE_LEVEL > 0 && __loadPreParser === __defaultLoadPreParser &&
+				aS.endsWith("::js/oafp.js") && aS === getOpenAFJar() + "::js/oafp.js") {
+				var bundled
+				try {
+					bundled = af.newScriptInstance("openaf_bundled_oafp_js")
+				} catch (unavailable) {
+					// Older or partial packages can still load the embedded source.
+				}
+				if (isDef(bundled)) {
+					global.__loadedfromzip = getOpenAFJar()
+					global.__loadedfrom = aS
+					// Execution errors must propagate without replaying the input or its side effects.
+					af.runFromClass(bundled)
+					return aScript
+				}
+			}
+
 			try {
-				__codeVerify(aS, aScript)
 				if (__flags.OAF_CLOSED) af.load(aS); else af.load(aS, __loadPreParser);
 				err = __
 			} catch(e2) {
