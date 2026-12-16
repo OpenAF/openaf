@@ -330,10 +330,10 @@ fallback API. Successful tool results remain in conversation history on failure.
 
 ## Native Gemini decisions
 
-Select `model: "gemini-decision-1"` (or `models/gemini-decision-1`) with `type: "gemini"`. `auto` selects native Decisions for this model; ordinary Gemini models retain structured decisions. Per-call `options.model` is honored. The decision-only model cannot use the structured strategy. Native calls use `POST /decisions` under the configured versioned Gemini URL (default `https://generativelanguage.googleapis.com/v1beta`), retaining configured authentication, headers, and timeout. Endpoint/account availability is unknown until execution.
+With `type: "gemini"`, select `gemini-decision-1` or `gemini-decision-2` as the configured model or through per-call `options.model`. Both accept the optional `models/` prefix. For these models, `auto` selects native Decisions and `structured` is unsupported. Ordinary Gemini models retain structured decisions. Native calls use `POST /decisions` under the configured versioned Gemini URL (default `https://generativelanguage.googleapis.com/v1beta`), retaining configured authentication, headers, and timeout. Endpoint/account availability is unknown until execution.
 
 ```javascript
-var ai = $llm({ type: "gemini", key: getEnv("GEMINI_API_KEY"), model: "gemini-decision-1" })
+var ai = $llm({ type: "gemini", key: getEnv("GEMINI_API_KEY"), model: "gemini-decision-2" })
 var result = ai.decide("Evaluate this insurance claim.", {
   damage: { type: "boolean", instructions: "Does the evidence show physical damage?" }
 }, {

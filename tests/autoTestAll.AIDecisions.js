@@ -1056,7 +1056,22 @@
     ow.test.assert(result.stats.tokens.completion, 0, "Zero output tokens")
     ow.test.assert(result.stats.tokens.cached, 0, "Zero cached tokens")
     ow.test.assert(g.getCapabilities().inputTypes.indexOf("audio") >= 0, true, "Media capabilities")
+
+    // Check Decision 2 routing with a configured model and a per-call override
+    var second = make("gemini", { model: "gemini-decision-2" })
+    second.getGPT().model._decisionRequest = api._decisionRequest
+    ow.test.assert(second.decide("state", questions).strategy, "native", "Decision 2 auto routing")
+    g.decide("state", questions, { model: "models/gemini-decision-2", strategy: "native" })
+    ow.test.assert(calls.length, 3, "One request per decision")
+    calls.slice(1).forEach(function(call) {
+      ow.test.assert(call.uri, "decisions", "Decision 2 native route")
+      ow.test.assert(call.body.model, "models/gemini-decision-2", "Single model prefix")
+    })
+
+    // Reject incompatible strategies before HTTP
     var before = calls.length
+    expectError(function() { second.decide("state", questions, { strategy: "structured" }) }, "LLM_DECISION_UNSUPPORTED")
+    expectError(function() { second.decide("state", questions, { model: "gemini-decision-20", strategy: "native" }) }, "LLM_DECISION_UNSUPPORTED")
     ;[[], [{ type: "image", mime_type: "image/png", data: "?" }], [{ type: "document", mime_type: "text/plain", data: "YQ==" }], [{ type: "video", mime_type: "video/mp4", uri: "/tmp/a" }], [{ type: "image", mime_type: "image/png", data: "YQ==", uri: "https://example.com/a" }]].forEach(function(parts) {
       expectError(function() { g.decide("state", questions, { input: parts }) }, "LLM_DECISION_INVALID_REQUEST")
     })

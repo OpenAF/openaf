@@ -2372,7 +2372,7 @@ OpenWrap.ai.prototype.__gpttypes = {
                 },
                 resetDecisionStats: () => _resetStats(),
                 getCapabilities: model => {
-                    var native = (model || _model).replace(/^models\//, "") == "gemini-decision-1"
+                    var native = /^(?:models\/)?gemini-decision-[12]$/.test(model || _model)
                     var caps = ow.ai.__decision.capabilities(true, true, "verified", native ? "unknown" : "incompatible")
                     caps.native.probabilityDecimals = 4
                     if (native) caps.structured.availability = "incompatible"
