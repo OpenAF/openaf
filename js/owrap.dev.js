@@ -145,7 +145,8 @@ OpenWrap.dev.prototype.loadPoolDB = function() {
 OpenWrap.dev.prototype.loadIgnite = function(aGridName, aIgnite, secretKey, isClient, aOptions) {
 	if (isUnDef(ow.dev.__i)) ow.dev.__i = Object.create(null)
 	var defaultGrid = isUnDef(aGridName) ? "default" : aGridName
-	if (isDef(getOPackPath("plugin-Ignite"))) loadExternalJars(getOPackPath("plugin-Ignite"))
+	var ignitePath = getOPackPath("plugin-Ignite")
+	if (isDef(ignitePath)) loadExternalJars(ignitePath)
 	plugin("Ignite")
 	if (isUnDef(aIgnite) && isUnDef(ow.dev.__i[defaultGrid])) {
 		aIgnite = new Ignite()

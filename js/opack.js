@@ -111,7 +111,11 @@ var __remoteCredentialScope
 
 // Provide a help screen
 function showHelp() {
-	print("Usage: opack [verb] [package/path] [options]\n");
+	print("Usage: opack [verb] [package/path] [options]\n")
+	print("Install, update and erase process independent packages even after a failure.")
+	print("The summary includes completed operations. Exit status is 0 on success and 1 if any operation failed.")
+	print("Each verb requires a package, except update -all, which succeeds with an empty database.")
+	print("In OpenAF, oPack() throws an Error with verb, stats and failures (package and reason).\n")
 
 	var maxVerb = 0;
 	for (let i in verbs) {
@@ -154,9 +158,9 @@ function isRemoteOPack(url) {
 }
 
 // Stream a remote archive into private numbered files before interpreting the manifest.
-function getHTTPOPack(url, archives) {
+function getHTTPOPack(url, archives, required) {
 	if (isDef(archives[url])) return archives[url]
-	log("Retrieving " + url)
+	log("Retrieving " + opackDiagnostic(url))
 	var root, input, zip
 	try {
 		// Give ZIP entries no control over temporary paths.
@@ -204,7 +208,9 @@ function getHTTPOPack(url, archives) {
 			try { input.close() } catch(closeError) {}
 		}
 		if (isDef(root)) removePackageStaging(root)
-		logErr("Can't retrieve " + url + " (" + String(e) + ")")
+		var reason = opackDiagnostic("Can't retrieve " + url + " (" + String(e) + ")")
+		if (required) throw reason
+		logErr(reason)
 	}
 }
 
@@ -276,7 +282,7 @@ function removeRemoteDB(aPackage, aDB) {
 // ----------------------------------------------------------
 
 // OpenPack local register add
-function addLocalDB(aPackage, aTarget) {
+function addLocalDB(aPackage, aTarget, failOnError) {
 	var fileDB = getOpenAFPath() + "/" + PACKAGESJSON_DB;
 	var homeDB = __gHDir() + "/" + PACKAGESJSON_USERDB;
 	var homeDBCheck = io.fileExists(homeDB);
@@ -296,7 +302,7 @@ function addLocalDB(aPackage, aTarget) {
 			throw homeDB + " is not accessible. Please check permissions.";
 		}
 	} catch(e) {
-		if (!(e.message.match(/NoSuchFileException/))) {
+		if (String(e).indexOf("NoSuchFileException") < 0) {
 			throw e;
 		}
 	}
@@ -312,6 +318,7 @@ function addLocalDB(aPackage, aTarget) {
 			aTarget = "$DIR" + aTarget.substring(cop.length)
 		}
 	} catch(e) {
+		if (failOnError) throw e
 		logErr(e.message);
 	}
 
@@ -322,7 +329,10 @@ function addLocalDB(aPackage, aTarget) {
 		packages = fromJsonYaml(af.fromBytes2String(zip.streamGetFile(fileDB, PACKAGESJSON)));
 	} catch(e) {
 		if (e.message.indexOf("FileNotFoundException") < 0 &&
-		    e.message.indexOf("NoSuchFileException") < 0) logErr(e.message);
+		    e.message.indexOf("NoSuchFileException") < 0) {
+			if (failOnError) throw e
+			logErr(e.message)
+		}
 	}
 	if (homeDBCheck) {
 		try {
@@ -333,7 +343,10 @@ function addLocalDB(aPackage, aTarget) {
 			packages = merge(p, packages)
 		} catch(e) {
 			if (e.message.indexOf("FileNotFoundException") < 0 &&
-		        e.message.indexOf("NoSuchFileException") < 0) logErr(e.message);
+		        e.message.indexOf("NoSuchFileException") < 0) {
+				if (failOnError) throw e
+				logErr(e.message)
+			}
 		}
 	}
 
@@ -359,6 +372,7 @@ function addLocalDB(aPackage, aTarget) {
 			zip.streamPutFile(homeDB, PACKAGESJSON, af.fromString2Bytes(stringify(packages)));
 		}
 	} catch (e) {
+		if (failOnError) throw e
 		logErr(e.message);
 		return;
 	}
@@ -455,7 +469,7 @@ function verifyDeps(packag) {
 			var version = packag.dependencies[dep]
 	
 			var compareTo = findLocalDBByName(dep)
-			ldep = dep.toLowerCase()
+			var ldep = dep.toLowerCase()
 			results[ldep] = false
 			if (!isUnDef(compareTo)) {
 				results[ldep] = ow.format.checkVersionSpec(compareTo.version, version)
@@ -467,7 +481,7 @@ function verifyDeps(packag) {
 }
 
 // OpenPack local register remove
-function removeLocalDB(aPackage, aTarget) {
+function removeLocalDB(aPackage, aTarget, failOnError) {
 	var fileDB = getOpenAFPath() + "/" + PACKAGESJSON_DB;
 	var homeDB = __gHDir() + "/" + PACKAGESJSON_USERDB;
 	var homeDBCheck = io.fileExists(homeDB);
@@ -491,7 +505,7 @@ function removeLocalDB(aPackage, aTarget) {
 	var cop = getOpenAFPath().replace(/\/$/, "")
 
 	if (aTarget.length > cop.length &&
-		aTarget.substring(0, cop.length) == cop) {
+		aTarget.substring(0, cop.length) == cop && aTarget[cop.length] == "/") {
 		aTarget = "$DIR" + aTarget.substring(cop.length)
 	}
 	var packages = {}, packagesLocal = {};
@@ -511,6 +525,7 @@ function removeLocalDB(aPackage, aTarget) {
 			}
 		}
 	} catch(e) {
+		if (failOnError) throw e
 		logErr(e.message);
 	}
 
@@ -530,6 +545,7 @@ function removeLocalDB(aPackage, aTarget) {
 				}
 				if (removed) zip.streamPutFile(fileDB, PACKAGESJSON, af.fromString2Bytes(stringify(packages)));
 			} catch (e) {
+				if (failOnError) throw e
 				logErr(e.message);
 				return;
 			}
@@ -551,14 +567,16 @@ function removeLocalDB(aPackage, aTarget) {
 				
 				if (removed) zip.streamPutFile(homeDB, PACKAGESJSON, af.fromString2Bytes(stringify(packagesLocal)));
 			} catch (e) {
+				if (failOnError) throw e
 				logErr(e.message);
 				return;
 			}
 		}
 
-		if (!removed) 
-			logWarn("Package can't be removed from oPack database.");
-		else
+		if (!removed) {
+			if (failOnError) throw "Package can't be removed from oPack database."
+			logWarn("Package can't be removed from oPack database.")
+		} else
 			log("Package " + aPackage.name + " removed from local OpenPack DB");
 	}
 	//zip.close();	
@@ -789,9 +807,11 @@ function stagePackageFiles(packag, pack, root, nohash, sources, archive) {
 			}
 			if (!io.fileExists(target) || !io.fileInfo(target).isFile) throw "Missing staged file: " + file
 			return 1
-		} catch(e) { logErr("Cannot stage " + file + ": " + e); return 0 }
+		} catch(e) { return opackDiagnostic("Cannot stage " + file + ": " + e) }
 	})
-	if (!isArray(copied) || copied.length != packag.files.length || copied.some(r => r != 1)) throw "Package staging failed"
+	if (!isArray(copied) || copied.length != packag.files.length) throw "Package staging failed"
+	var failures = copied.filter(result => result !== 1)
+	if (failures.length) throw failures[0] || "Package staging failed"
 	if (!nohash) packag.files.forEach(file => {
 		if (file == PACKAGEJSON || file == PACKAGEYAML) return
 		if (!isMap(packag.filesHash) || !Object.prototype.hasOwnProperty.call(packag.filesHash, file)) throw "Missing package hash: " + file
@@ -956,7 +976,10 @@ function sortPackagesByDeps(packages, isErase) {
 	// Build dependency graph for topological sort
 	var deps = {}
 	for (var name in packMap) {
-		deps[name] = isMap(packMap[name].dependencies) ? packMap[name].dependencies : {}
+		deps[name] = {}
+		for (var dep in packMap[name].dependencies) {
+			if (isDef(findCaseInsensitive(packMap, dep))) deps[name][dep] = true
+		}
 	}
 
 	var keys = Object.keys(deps)
@@ -1010,7 +1033,7 @@ function sortPackagesByDeps(packages, isErase) {
 		}
 	}
 
-	log("Sorted: " + result.join(", "))
+	log("Sorted: " + result.map(opackDiagnostic).join(", "))
 	return result
 }
 
@@ -1238,7 +1261,7 @@ function fromJsonYaml(aString) {
 // ----------------------------------------------------------
 
 
-function getPackage(packPath, archives) {
+function getPackage(packPath, archives, required) {
 	var packag = {};
 
 	if (isUnDef(packPath)) return packag;
@@ -1247,8 +1270,8 @@ function getPackage(packPath, archives) {
 	if (packPath.match(/^http/i)) {
 		if (isRemoteOPack(packPath)) {
 			// Metadata-only callers own a short-lived snapshot.
-			if (isUnDef(archives)) return withPackageArchives(scope => getPackage(packPath, scope))
-			var archive = getHTTPOPack(packPath, archives)
+			if (isUnDef(archives)) return withPackageArchives(scope => getPackage(packPath, scope, required))
+			var archive = getHTTPOPack(packPath, archives, required)
 			return isDef(archive) ? clone(archive.manifest) : __
 		} else {
 			// URL identified
@@ -1265,14 +1288,17 @@ function getPackage(packPath, archives) {
 						output = af.fromBytes2String(http);
 						retry = false;
 					} catch(e1) {
-						logErr("Error while retrieving remote package: " + String(e1));
+						if (required) throw e1
+						logErr(opackDiagnostic("Error while retrieving remote package: " + e1))
 					}
 				}
 				packag = fromJsonYaml(output);
 				if (isUnDef(packag)) throw(packPath + "/" + PACKAGESJSON);
 				packag.__filelocation = "url";
 			} catch(e) {
-				logErr("Didn't find a package on '" + packPath + "' (" + e.message + ")");
+				var reason = opackDiagnostic("Didn't find a package on '" + packPath + "' (" + e + ")")
+				if (required) throw reason
+				logErr(reason)
 				return;					
 			}
  		}
@@ -1297,6 +1323,7 @@ function getPackage(packPath, archives) {
 				packag.__filelocation = "opacklocal";
 				//opack.close();
 			} catch(e) {
+				if (required) throw e
 				printErr(e.message);
 				return;
 			}
@@ -1497,6 +1524,43 @@ function __opack_list(args) {
 	
 }
 
+// Keep authentication information in source URLs out of logs and errors.
+function opackDiagnostic(value) {
+	return String(value).replace(/(https?:\/\/)(?:[^\s/@]+@)?([^\s?#'")]+)(?:[?#][^\s)]*)?/gi, "$1$2")
+}
+
+function newOPackBatch() {
+	return { failures: [], failedNames: new Set(), resolving: new Set() }
+}
+
+// Count one failed operation and retain its original request for the caller.
+function recordOPackFailure(stats, batch, item, error) {
+	var reason = opackDiagnostic(error)
+	if (item.name) batch.failedNames.add(String(item.name).toLowerCase())
+	if (item.requested) batch.failedNames.add(String(item.requested).toLowerCase())
+	batch.failures.push({ package: item.requested ? opackDiagnostic(item.requested) : null, reason: reason })
+	stats.failed++
+	logErr(reason)
+}
+
+// Finish each package's cleanup before recording its outcome and starting the next.
+function processOPackBatch(packages, stats, batch, action, isErase, allowEmpty) {
+	if (packages.length == 0 && !allowEmpty) packages = [null]
+	// A catalog read can fail while independent local archives are still usable.
+	try { packages = sortPackagesByDeps(packages, isErase) }
+	catch(e) { logWarn(opackDiagnostic("Cannot sort packages by dependency: " + e)) }
+
+	packages.forEach(pack => {
+		var item = { name: pack, requested: pack }
+		try {
+			if (!pack) throw "A package argument is required"
+			action(pack, item)
+		} catch(e) {
+			recordOPackFailure(stats, batch, item, e)
+		}
+	})
+}
+
 // Check version given package and force parameters
 function checkVersion(packag, force) {
 	if (isUnDef(packag)) return -1
@@ -1517,15 +1581,8 @@ function checkVersion(packag, force) {
 }
 
 // INSTALL
-function install(args, beforeCommit, forceVersion, inheritedArchives) {
-	if (isUnDef(args[0]) || args[0].length <= 0)
-		return;
-
-	if (!isUnDef(args[0]) && args[0].toUpperCase() == 'OPENAF') {
-		logErr("Can't install OpenAF. Please install manually or using another package manager (e.g. RPM). To update execute 'openaf --update'.");
-		return;
-	}
-
+function install(args, beforeCommit, forceVersion, inheritedArchives, batch, requested) {
+	batch = batch || newOPackBatch()
     checkOpenAFinDB();
 
     // Find other options
@@ -1591,19 +1648,15 @@ function install(args, beforeCommit, forceVersion, inheritedArchives) {
 
 	var _stats = { installed: 0, updated: 0, failed: 0, notNeeded: 0 }
 
-	// Sort packages by dependencies
-	packages = sortPackagesByDeps(packages)
-
-	// For each package found
-	packages.forEach(pack => withPackageArchives(archives => {
-		var _msg = "Getting package '" + pack + "'..."
+	// Resolve and stage each package independently
+	processOPackBatch(packages, _stats, batch, (pack, item) => withPackageArchives(archives => {
+		if (requested) item.requested = requested
+		if (pack.toUpperCase() == "OPENAF") throw "Can't install OpenAF. To update execute 'openaf --update'."
+		var _msg = "Getting package '" + opackDiagnostic(pack) + "'..."
 		log(ansiColor("FAINT",repeat(_msg.length, "-")))
 		log(_msg)
-		var packag = getPackage(pack, archives)
-		if (isUnDef(packag)) {
-			_stats.failed++
-			return
-		}
+		var packag = getPackage(pack, archives, true)
+		if (isUnDef(packag)) throw "Cannot read package manifest"
 
 		// Verify remote repositories
 		if (isUnDef(packag.name) && packag.__filelocation != "opackurl") {
@@ -1611,37 +1664,33 @@ function install(args, beforeCommit, forceVersion, inheritedArchives) {
 			var packs = getRemoteDB();
 			var packFound = findCaseInsensitive(packs, pack);
 			if (isUnDef(packFound)) {
-				logErr("No entry for '" + pack + "' on remote OPack database(s).");
-				_stats.failed++
-				return;
+				throw "No entry for '" + pack + "' on remote OPack database(s)."
 			} else {
 				switch(packFound.repository.type) {
 				case "path":
 					if (isUnDef(packFound.repository.path)) {
-						logErr("Missing repository.path for '" + pack + "' on remote OPack database(s).")
-						_stats.failed++
-						return
+						throw "Missing repository.path for '" + pack + "' on remote OPack database(s)."
 					}
 					pack = packFound.repository.path
-					packag = getPackage(pack, archives)
+					packag = getPackage(pack, archives, true)
 					break
 				case "http":
 				default    :
 					if (isUnDef(packFound.repository.url)) {
-						logErr("Missing repository.url for '" + pack + "' on remote OPack database(s).")
-						_stats.failed++
-						return
+						throw "Missing repository.url for '" + pack + "' on remote OPack database(s)."
 					}
 					pack = packFound.repository.url
-					packag = getPackage(pack, archives)
+					packag = getPackage(pack, archives, true)
 				}
 			}
 		}
 
 		if (isUnDef(packag) || isUnDef(packag.name)) {
-			_stats.failed++
-			return
+			throw "Missing package name in manifest"
 		}
+		item.name = packag.name
+		if (item.name.toUpperCase() == "OPENAF") throw "Can't install OpenAF. To update execute 'openaf --update'."
+
 		var output
 		// If no output folder is defined
 		if (isUnDef(_output) && !forceOutput) {
@@ -1655,7 +1704,7 @@ function install(args, beforeCommit, forceVersion, inheritedArchives) {
 		} else {
 			output = _output
 		}
-		log("Install folder: " + output)
+		log("Install folder: " + opackDiagnostic(output))
 
 		// Verify version
 		var origPack
@@ -1663,7 +1712,7 @@ function install(args, beforeCommit, forceVersion, inheritedArchives) {
 			log((justCopy ? "COPYING" : "INSTALLING") + " -- " + packag.name + " version " + packag.version);
 			origPack = findLocalDBByName(packag.name)
 		} else {
-			log("No need to install/update " + pack);
+			log("No need to install/update " + opackDiagnostic(pack));
 			_stats.notNeeded++
 			return;
 		}
@@ -1675,89 +1724,70 @@ function install(args, beforeCommit, forceVersion, inheritedArchives) {
 				var depend = packag.dependencies[i];
 
 				if (!(depsResults[i.toLowerCase()])) {
-					var depPack = findCaseInsensitive(getLocalDB(true), i)
-					if (isDef(depPack)) {
-						if (checkVersion(depPack) == 0) continue
-					}
-					logWarn("Failed dependency on '" + i + "', version " + depend + ".");
-
-					if (i.toUpperCase() == 'OPENAF') {
-						logErr("Please update OpenAF (e.g. 'openaf --update')");
-						return;
-					}
+					var unmet = "Unmet dependency on '" + i + "', version " + depend + "."
+					if (batch.resolving.has(i.toLowerCase())) throw unmet + " Circular dependency."
+					if (batch.failedNames.has(i.toLowerCase())) throw unmet + " Its earlier operation failed."
+					if (i.toUpperCase() == "OPENAF") throw unmet + " Please update OpenAF."
 
 					log("Checking remote OPack database(s)...");
 					var packs = getRemoteDB();
 					var packFound = findCaseInsensitive(packs, i);
 					if (isUnDef(packFound)) {
-						logErr("No entry for '" + i + "' on remote OPack database(s).");
-						return;
+						throw unmet + " No entry in remote OPack databases."
 					}
 
 					if (!deps) {
-						//plugin("Console");
-						try {
-							//var con = new Console();
-							logFlush()
-							var res = askChoose("Do you want to try to install '" + i + "': ", ["yes", "no"])
-							//var res = con.readChar("YNyn"); print(res);
-
-							if (res == 1) {
-								return
-							}
-						} catch(e) {
-							return
-						}
+						logFlush()
+						var choice
+						try { choice = askChoose("Do you want to try to install '" + i + "': ", ["yes", "no"]) }
+						catch(e) { throw unmet + " Could not request dependency installation." }
+						if (choice != 0) throw unmet + " Dependency installation declined."
 					}
 
 					var newArgs = clone(options)
 					switch(packFound.repository.type) {
 					case "path":
 						if (isUnDef(packFound.repository.path)) {
-							logErr("Missing repository.path for '" + i + "' on remote OPack database(s).")
-							return
+							throw unmet + " Missing repository.path for '" + i + "' on remote OPack database(s)."
 						}
 						newArgs.push(packFound.repository.path)
 						break
 					case "http":
 					default    :
 						if (isUnDef(packFound.repository.url)) {
-							logErr("Missing repository.url for '" + i + "' on remote OPack database(s).")
-							return
+							throw unmet + " Missing repository.url for '" + i + "' on remote OPack database(s)."
 						}
 						newArgs.push(packFound.repository.url)
 					}
 
-					// Refresh local database
-					var _otherStats = install(newArgs)
+					// Check the installed version again after attempting the dependency
+					var _otherStats
+					batch.resolving.add(packag.name.toLowerCase())
+					try { _otherStats = install(newArgs, __, __, __, batch, i) }
+					finally { batch.resolving.delete(packag.name.toLowerCase()) }
 
-					if (isDef(_otherStats)) {
-						_stats.installed += _otherStats.installed
-						_stats.updated += _otherStats.updated
-						_stats.failed += _otherStats.failed
-						_stats.notNeeded += _otherStats.notNeeded
-					}
+					_stats.installed += _otherStats.installed
+					_stats.updated += _otherStats.updated
+					_stats.failed += _otherStats.failed
+					_stats.notNeeded += _otherStats.notNeeded
+					if (!verifyDeps(packag)[i.toLowerCase()]) throw unmet
 				}
 			}
 		}
 
-		outputPath = output;
-			var packageTargets = Object.create(null), packageSources = Object.create(null)
-			try {
-				packag.files.forEach(file => {
-					var relative = packag.__filelocation == "local" ? localPackageRelativePath(pack, file) : String(file)
-					packageTargets[file] = resolvePackagePath(outputPath, relative)
-					if (packag.__filelocation == "local") packageSources[file] = resolvePackagePath(pack, relative)
-				})
-				if (isMap(packag.filesHash)) Object.keys(packag.filesHash).forEach(file => {
-					if (!Object.prototype.hasOwnProperty.call(packageTargets, file)) packageTargets[file] = resolvePackagePath(outputPath, file)
-				})
-				if (isDef(origPack) && isArray(origPack.files)) origPack.files.forEach(file => resolvePackagePath(outputPath, file))
-			} catch(e) {
-				logErr(String(e))
-				_stats.failed++
-				return
-			}
+		// Validate the full target list before staging any files
+		outputPath = output
+		var packageTargets = Object.create(null), packageSources = Object.create(null)
+		packag.files.forEach(file => {
+			var relative = packag.__filelocation == "local" ? localPackageRelativePath(pack, file) : String(file)
+			packageTargets[file] = resolvePackagePath(outputPath, relative)
+			if (packag.__filelocation == "local") packageSources[file] = resolvePackagePath(pack, relative)
+		})
+		if (isMap(packag.filesHash)) Object.keys(packag.filesHash).forEach(file => {
+			if (!Object.prototype.hasOwnProperty.call(packageTargets, file)) packageTargets[file] = resolvePackagePath(outputPath, file)
+		})
+		if (isDef(origPack) && isArray(origPack.files)) origPack.files.forEach(file => resolvePackagePath(outputPath, file))
+
         var archive = archives[pack], stagingRoot, transaction, updateErased = false
         try {
             stagingRoot = isDef(archive) ? archive.root : String(java.nio.file.Files.createTempDirectory("openaf-opack-stage-"))
@@ -1793,17 +1823,19 @@ function install(args, beforeCommit, forceVersion, inheritedArchives) {
             if (isDef(packag.scripts.postinstall) && !justCopy && !runScript(packag.scripts.postinstall, { OPACK_PATH: outputPath })) {
                 throw "Error while executing postinstall script"
             }
-            log("Package " + packag.name + " installed.")
             delete packag.__filelocation
-            if (!justCopy) addLocalDB(packag, outputPath)
+            if (!justCopy) addLocalDB(packag, outputPath, true)
+            log("Package " + packag.name + " installed.")
             _stats.installed++
         } catch(e) {
-            logErr(String(e))
             if (isDef(transaction)) {
-                try { transaction.rollback() } catch(rollbackError) { logErr(String(rollbackError)) }
-                if (updateErased && isDef(origPack) && !justCopy) addLocalDB(origPack, origPack.__target || outputPath)
+                try { transaction.rollback() } catch(rollbackError) { e = String(e) + ". " + rollbackError }
+                if (updateErased && isDef(origPack) && !justCopy) {
+                    try { addLocalDB(origPack, origPack.__target || outputPath, true) }
+                    catch(dbError) { e = String(e) + ". Cannot restore package registration: " + dbError }
+                }
             }
-            _stats.failed++
+            throw e
         } finally {
             if (isDef(stagingRoot) && isUnDef(archive)) removePackageStaging(stagingRoot)
         }
@@ -1978,7 +2010,8 @@ function __opack_script(args, isDaemon, isJob) {
 }
 
 // UPDATE
-function update(args) {
+function update(args, batch) {
+	batch = batch || newOPackBatch()
 	var force = false;
 	var foundRepo = false;
 	var foundArg = false;
@@ -1986,10 +2019,9 @@ function update(args) {
 	var all = false;
 	var ferase = true;
 	var derase = true;
-	var _packages = [], options = [];
+	var _packages = [], installOptions = []
 
 	for(let i in args) {
-		options.push(args[i])
 		if (foundRepo) {
 			if (__opackCentral.indexOf(args[i]) < 0) __opackCentral.unshift(args[i]);
 			foundRepo = false;
@@ -2017,7 +2049,7 @@ function update(args) {
 		if (args[i] == "-cred")        { foundCred = true; continue }
 		if (args[i] == "-erasefolder") { derase = false; continue }
 
-		options.pop()
+		if (args[i] == "-deps") { installOptions.push(args[i]); continue }
 		_packages.push(args[i])
 	}
 
@@ -2025,51 +2057,33 @@ function update(args) {
 
 	// Update all packages
 	if (all) {
-		//var ops = [];
-
-		//if (force) ops.push("-force");
-		//if (ferase) ops.push("-noerase");
-
-		var packages = getOPackLocalDB();
-		for(let i in packages) {
-			if (packages[i].name.toUpperCase() == 'OPENAF') continue
-			_packages.push(packages[i].name)
-			/*var pack = [];
-			pack.push(packages[i].name);
-			pack = pack.concat(ops);
-			var otherStats = update(pack)
-			_stats.updated += otherStats.updated
-			_stats.failed += otherStats.failed
-			_stats.notNeeded += otherStats.notNeeded*/
+		try {
+			var packages = getOPackLocalDB()
+			for (let i in packages) {
+				if (packages[i].name.toUpperCase() != "OPENAF") _packages.push(packages[i].name)
+			}
+		} catch(e) {
+			recordOPackFailure(_stats, batch, {}, e)
 		}
-
-		//return _stats
 	}
 
-	// Sort packages by dependencies
-	_packages = sortPackagesByDeps(_packages)
-
-	_packages.forEach(_pack => withPackageArchives(archives => {
+	// Update each package against the installation left by earlier operations
+	processOPackBatch(_packages, _stats, batch, (_pack, item) => withPackageArchives(archives => {
 		// Check OpenAF
 		if (_pack.toUpperCase() == 'OPENAF') {
-			logErr("Please use 'openaf --update' to update OpenAF")
-			_stats.failed++
-			return
+			throw "Please use 'openaf --update' to update OpenAF"
 		}
 
 		// Check package
-		var _msg = "Getting package '" + _pack + "'..."
+		var _msg = "Getting package '" + opackDiagnostic(_pack) + "'..."
 		log(ansiColor("FAINT",repeat(_msg.length, "-")))
 		log(_msg)
-		var packag = getPackage(_pack, archives)
-		if (isUnDef(packag) && isRemoteOPack(_pack)) {
-			_stats.failed++
-			return
-		}
+		var packag = getPackage(_pack, archives, true)
+		if (isDef(packag) && packag.name) item.name = packag.name
 
 		// Get original installation path for update
 		var originalInstallPath
-		var origPackForUpdate = findLocalDBByName(isDef(archives[_pack]) ? packag.name : _pack)
+		var origPackForUpdate = findLocalDBByName(isDef(packag) && packag.name ? packag.name : _pack)
 		if (isDef(origPackForUpdate) && isDef(origPackForUpdate.__target)) {
 			originalInstallPath = origPackForUpdate.__target
 			log("Found existing installation at: " + originalInstallPath)
@@ -2080,36 +2094,31 @@ function update(args) {
 		if (!isUnDef(packag) &&
 			(typeof packag.name == 'undefined' ||
 			packag.__filelocation == 'local')) {
-			packag = getOPackRemoteDB()[$from(Object.keys(getOPackRemoteDB())).equals(_pack).at(0)]
+			packag = findCaseInsensitive(getRemoteDB(), _pack)
 			fromRepository = true
 		}
 
 		// Verify version
 		if (!isUnDef(packag) &&
 			(typeof packag.name !== 'undefined')) {
+			if (packag.name.toUpperCase() == "OPENAF") throw "Please use 'openaf --update' to update OpenAF"
 			var _res = checkVersion(packag, force)
 			if (_res < 0) {
-				logWarn("Can't update since package is not installed.")
-				_stats.failed++
-				return
+				throw "Can't update since package is not installed."
 			}
 			if (_res > 0) {
 				if (fromRepository) {
 					switch(packag.repository.type) {
 					case "path":
 						if (isUnDef(packag.repository.path)) {
-							logErr("Missing repository.path for '" + _pack + "' on remote OPack database(s).")
-							_stats.failed++
-							return
+							throw "Missing repository.path for '" + _pack + "' on remote OPack database(s)."
 						}
 						updateSource = packag.repository.path
 						break
 					case "http":
 					default    :
 						if (isUnDef(packag.repository.url)) {
-							logErr("Missing repository.url for '" + _pack + "' on remote OPack database(s).")
-							_stats.failed++
-							return
+							throw "Missing repository.url for '" + _pack + "' on remote OPack database(s)."
 						}
 						updateSource = packag.repository.url
 					}
@@ -2120,47 +2129,29 @@ function update(args) {
 				_stats.notNeeded++
 				return
 			}
-		} else {
-			if (!force) {
-				logWarn("Can't update!")
-				_stats.failed++
-			} else {
-				var installArgs = [_pack]
-				if (isDef(originalInstallPath)) {
-					installArgs.push("-d")
-					installArgs.push(originalInstallPath)
-				}
-				var otherStats = install(installArgs, __, __, archives)
-				if (isDef(otherStats)) {
-					_stats.updated += otherStats.installed
-					_stats.failed += otherStats.failed
-					_stats.notNeeded += otherStats.notNeeded
-				}
-			}
-
-			return
+		} else if (!force) {
+			throw "Cannot find package to update"
 		}
 
         // Keep verification and erase hooks attached to the resolved update source
         var beforeInstallCommit
-        if (ferase) beforeInstallCommit = function(oldPack) {
+        if (ferase && isDef(packag) && isDef(packag.name)) beforeInstallCommit = function(oldPack) {
             if (isUnDef(oldPack)) return
-            var erased = erase([oldPack.__target || packag.name], derase, true, true)
+            var eraseBatch = newOPackBatch()
+            var erased = erase([oldPack.__target || packag.name], derase, true, true, eraseBatch)
             _stats.erasedToUpdate += erased.erased
-            if (erased.failed > 0) throw "Cannot erase previous package for update"
+            if (erased.failed > 0) throw "Cannot erase previous package for update: " + eraseBatch.failures[0].reason
         }
-		var installArgs = [updateSource]
+		var installArgs = [updateSource].concat(installOptions)
 		if (isDef(originalInstallPath)) {
 			installArgs.push("-d")
 			installArgs.push(originalInstallPath)
 		}
-		var otherStats = install(installArgs, beforeInstallCommit, force, archives)
-		if (isDef(otherStats)) {
-			_stats.updated += otherStats.installed
-			_stats.failed += otherStats.failed
-			_stats.notNeeded += otherStats.notNeeded
-		}
-	}))
+		var otherStats = install(installArgs, beforeInstallCommit, force && isDef(packag), archives, batch, _pack)
+		_stats.updated += otherStats.installed
+		_stats.failed += otherStats.failed
+		_stats.notNeeded += otherStats.notNeeded
+	}), false, all)
 
 	log(ansiColor("FAINT",repeat(4, "-")))
 
@@ -2168,16 +2159,12 @@ function update(args) {
 }
 
 // ERASE
-function erase(args, dontRemoveDir, isUpdate, allowUnrelated) {
-	if (!isUnDef(args[0]) && args[0].toUpperCase() == 'OPENAF') {
-		logErr("Can't delete OpenAF. Please delete manually or following the uninstall instructions.");
-		return;
-	}
-
+function erase(args, dontRemoveDir, isUpdate, allowUnrelated, batch) {
+	batch = batch || newOPackBatch()
 	checkOpenAFinDB()
 
 	var _packages = []
-	var force = false, foundArg = false
+	var force = false, foundArg = false, foundCred = false
 	for(var i in args) {
 		if (foundArg) {
 			arg = args[i];
@@ -2185,32 +2172,34 @@ function erase(args, dontRemoveDir, isUpdate, allowUnrelated) {
 			continue
 		}
 
+		if (foundCred) {
+			setOPackCredentials(args[i])
+			foundCred = false
+			continue
+		}
+		if (args[i] == "-cred")  { foundCred = true; continue }
 		if (args[i] == "-arg")   { foundArg = true; continue }
 		if (args[i] == "-force") { force = true; continue }
 
 		_packages.push(args[i])
 	}
 
-	var _stats = { erased: 0, failed: 0 }
+	var _stats = { erased: 0, failed: 0 }
 
-	// Sort packages by dependencies
-	_packages = sortPackagesByDeps(_packages, true)
-
-	// For each package found
-	_packages.forEach(_pack => {
+	// Resolve each target before running erase hooks
+	processOPackBatch(_packages, _stats, batch, _pack => {
+		if (_pack.toUpperCase() == "OPENAF") throw "Can't delete OpenAF."
 		// Check package
-		var _msg = "Getting package '" + _pack + "'..."
+		var _msg = "Getting package '" + opackDiagnostic(_pack) + "'..."
 		log(ansiColor("FAINT",repeat(_msg.length, "-")))
 		log(_msg)
-		var packag = getPackage(_pack)
+		var packag = getPackage(_pack, __, true)
 	
 		if (isUnDef(packag) || isUnDef(packag["name"])) {
 			packag = findLocalDBByName(_pack)
 	
 			if (isUnDef(packag) || isUnDef(packag["name"])) {
-				logErr(`Package '${_pack}' not found.`)
-				_stats.failed++
-				return
+				throw `Package '${_pack}' not found.`
 			} else {
 				packag.__filelocation = "local";
 			}
@@ -2218,18 +2207,15 @@ function erase(args, dontRemoveDir, isUpdate, allowUnrelated) {
 			_pack = packag.name
 		}
 	
+		if (packag.name.toUpperCase() == "OPENAF") throw "Can't delete OpenAF."
+
 		// Find deps
-		if (isMap(packag.dependencies) &&
-			!force && !isUpdate) {
+		if (!force && !isUpdate) {
 			var packages = getLocalDB(true);
 			for(var pack in packages) {
 				if (isMap(packages[pack].dependencies) &&
-					typeof packages[pack].dependencies[packag.name] !== 'undefined' &&
-					packag.name != "OpenAF") {
-					logErr("'" + packages[pack].name + "' depends on '" + packag.name + "'")
-					logErr("Please remove '" + packages[pack].name + "' first.")
-					_stats.failed++
-					return;
+					isDef(findCaseInsensitive(packages[pack].dependencies, packag.name))) {
+					throw "'" + packages[pack].name + "' depends on '" + packag.name + "'. Please remove it first."
 				}
 			}
 		}
@@ -2237,21 +2223,18 @@ function erase(args, dontRemoveDir, isUpdate, allowUnrelated) {
 		if (typeof packag.scripts.preerase !== 'undefined') {
 			var _r = runScript(packag.scripts.preerase, { OPACK_PATH: packag.__target })
 			if (!_r) {
-				logErr("Error while executing preerase script.")
-				_stats.failed++
-				return
+				throw "Error while executing preerase script."
 			}
 		}
 	
 		switch(packag.__filelocation) {
-		case "url": logErr("Can't remove non local packages"); _stats.failed++; break
-		case "opackurl": logErr("Can't remove non local packages"); _stats.failed++; break
-		case "opacklocal": logErr("Please provide a local installed package location or the package name"); _stats.failed++; break
+		case "url":
+		case "opackurl": throw "Can't remove non local packages"
+		case "opacklocal": throw "Please provide a local installed package location or the package name"
 		case "local": {
 			log("Erasing files...");
 
 			if (io.fileExists(packag.__target) && io.fileInfo(packag.__target).permissions.indexOf("w") < 0) {
-				_stats.failed++
 				throw "No write permissions over '" + packag.__target + "'"
 			}
 
@@ -2278,26 +2261,23 @@ function erase(args, dontRemoveDir, isUpdate, allowUnrelated) {
             var remainingPackageFiles = packag.files.some(file => io.fileExists(resolvePackagePath(packag.__target, file)))
 			if (!(io.fileExists(packag.__target) && io.listFiles(packag.__target).files.length > 0) || (allowUnrelated && !remainingPackageFiles)) {
 				log("Package " + packag.name + " erased.")
-				_stats.erased++
 			} else {
-				logWarn("Package " + packag.name + " could not be erased.")
-				_stats.failed++
+				throw "Package " + packag.name + " could not be erased."
 			}
-			removeLocalDB(packag, packag.__target)
+			removeLocalDB(packag, packag.__target, true)
 			break;
 		}
-		default: // TODO: IMPLEMENT SEARCH LOCAL DB FOR OPACK INFO
+		default: throw "Unknown package location"
 		}
 	
 		if (typeof packag.scripts.posterase !== 'undefined') {
 			var _r = runScript(packag.scripts.posterase, { OPACK_PATH: packag.__target })
 			if (!_r) {
-				logErr("Error while executing posterase script.")
-				_stats.failed++
-				return
+				throw "Error while executing posterase script."
 			}
 		}
-	})
+		_stats.erased++
+	}, true)
 
 	log(ansiColor("FAINT",repeat(4, "-")))
 
@@ -2654,57 +2634,65 @@ function genpack(args) {
 // MAIN
 // ----------------------------------------------------------
 
-var showhelp = (isUnDef(__opackParams)) ? 1 : 0;
-var verbfound = 0;
-//var params = (isUnDef(__opackParams)) ? __expr.split(/ +/) : __opackParams.split(/ +/);
-var params = isUnDef(__opackParams) ? processExpr(" ") : processExpr(" ", __, __opackParams)
+function runOPackCommand() {
+	// Select one command and retain its invocation boundary throughout the batch.
+	var programmatic = isDef(__opackParams)
+	var params = processExpr(" ", __, __opackParams)
+	verb = Object.keys(params)[0]
+	if (!Object.prototype.hasOwnProperty.call(verbs, verb)) {
+		if (!programmatic) showHelp()
+		return
+	}
 
-var __adaptParams = obj => {
-	var _m = []
-	traverse(obj, (k, v, p, o) => {
-		if (isUnDef(v) || v == "") {
-			_m.push(k)
-		} else {
-			_m.push(k + "=" + stringify(v, __, ""))
-		}
+	// Adapt the remaining OpenAF parameters to the existing verb argument format.
+	delete params[verb]
+	var args = []
+	traverse(params, (key, value) => {
+		if (isUnDef(value) || value == "") args.push(key)
+		else args.push(key + "=" + stringify(value, __, ""))
 	})
-	return _m
-}
+	var fnDone = () => log("Done.")
 
-// Check for existing verbs
-for(let i in verbs) {
-	if (verbfound) continue;
-
-	if (Object.keys(params)[0] == i) {
-		//params.splice(0, 1);
-		delete params[i]
-
-		verb = i;
-		var fnDone = () => log("Done.")
-
-		switch(verb) {
-			case 'info'           : __opack_info(__adaptParams(params)); break;
-			case 'install'        : log(af.toCSLON(install(__adaptParams(params)), true)); fnDone(); break;
-			case 'erase'          : log(af.toCSLON(erase(__adaptParams(params)), true)); fnDone(); break;
-			case 'list'           : __opack_list(__adaptParams(params)); break;
-			case 'genpack'        : genpack(__adaptParams(params)); fnDone(); break;
-			case 'pack'           : pack(__adaptParams(params)); fnDone(); break;
-			case 'add2db'         : add(__adaptParams(params)); fnDone(); break;
-			case 'remove4db'      : remove(__adaptParams(params)); fnDone(); break;
-			case 'add2remotedb'   : addCentral(__adaptParams(params)); fnDone(); break;
-			case 'remove4remotedb': removeCentral(__adaptParams(params)); fnDone(); break;
-			case 'script'         : __opack_script(__adaptParams(params)); break;
-			case 'daemon'         : __opack_script(__adaptParams(params), true); break;
-			case 'ojob'           : __opack_script(__adaptParams(params), false, true); break;
-			case 'search'         : __opack_search(__adaptParams(params)); break;
-			case 'update'         : log(af.toCSLON(update(__adaptParams(params)), true)); fnDone(); break;
-			case 'exec'           : __opack_exec(__adaptParams(params)); break;
-			case 'help'           : showhelp = 1; showHelp(); break;
+	switch(verb) {
+		case 'info'           : __opack_info(args); break;
+		case 'install':
+		case 'erase':
+		case 'update': {
+			var batch = newOPackBatch()
+			var command = {
+				install: args => install(args, __, __, __, batch),
+				update: args => update(args, batch),
+				erase: args => erase(args, __, __, __, batch)
+			}
+			var stats = command[verb](args)
+			log(af.toCSLON(stats, true))
+			if (batch.failures.length) {
+				logFlush()
+				if (!programmatic) exit(1)
+				var error = new Error("oPack " + verb + " failed: " + batch.failures.map(f =>
+					(f.package ? f.package + ": " : "") + f.reason).join("; "))
+				error.verb = verb
+				error.stats = stats
+				error.failures = batch.failures
+				throw error
+			}
+			fnDone()
+			break
 		}
-
-		showhelp = 0;
+		case 'list'           : __opack_list(args); break;
+		case 'genpack'        : genpack(args); fnDone(); break;
+		case 'pack'           : pack(args); fnDone(); break;
+		case 'add2db'         : add(args); fnDone(); break;
+		case 'remove4db'      : remove(args); fnDone(); break;
+		case 'add2remotedb'   : addCentral(args); fnDone(); break;
+		case 'remove4remotedb': removeCentral(args); fnDone(); break;
+		case 'script'         : __opack_script(args); break;
+		case 'daemon'         : __opack_script(args, true); break;
+		case 'ojob'           : __opack_script(args, false, true); break;
+		case 'search'         : __opack_search(args); break;
+		case 'exec'           : __opack_exec(args); break;
+		case 'help'           : showHelp(); break;
 	}
 }
 
-if (showhelp) showHelp()
-if (isDef(__opackParams)) __opackParams = undefined;
+runOPackCommand()

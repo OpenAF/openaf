@@ -12,7 +12,7 @@ Tries to transform aMarkdown table text into an array.
 
 Sources:
 
-- js/owrap.template.js:1479
+- js/owrap.template.js:1478
 
 <a id="api-ow-template-md-htmlarraymap-2472217f"></a>
 
@@ -24,7 +24,7 @@ Converts anMapOrArray into a div html suitable to be added to a markdown.
 
 Sources:
 
-- js/owrap.template.js:1513
+- js/owrap.template.js:1512
 
 <a id="api-ow-template-md-maxwidth-6b59e418"></a>
 
@@ -36,7 +36,7 @@ Generates the appropriate HTML to set the MD page width to aValue (e.g. 800px). 
 
 Sources:
 
-- js/owrap.template.js:1527
+- js/owrap.template.js:1526
 
 <a id="api-ow-template-md-table-4ee14a67"></a>
 
@@ -48,5 +48,5 @@ Converts anArray into a markdown table string.
 
 Sources:
 
-- js/owrap.template.js:1464
+- js/owrap.template.js:1463
 

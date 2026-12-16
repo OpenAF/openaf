@@ -16,7 +16,7 @@ Creates a JSDebug helper object for instrumenting JavaScript functions at runtim
 
 Sources:
 
-- js/owrap.dev.js:288
+- js/owrap.dev.js:289
 
 <a id="api-ow-dev-doh-1682706e"></a>
 
@@ -28,7 +28,7 @@ Resolves aString via DNS-over-HTTPS. aString can be a hostname, a URL string or 
 
 Sources:
 
-- js/owrap.dev.js:174
+- js/owrap.dev.js:175
 
 <a id="api-ow-dev-loadchfn-4cd0c867"></a>
 

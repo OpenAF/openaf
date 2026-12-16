@@ -5019,10 +5019,10 @@ OpenWrap.server.prototype.httpd = {
 		if (isUnDef(aMapOfRoutes)) aMapOfRoutes = {};
 		var parent = this
 
-		if (isDef(getOPackPath("Mermaid")) && 
-		    io.fileExists(getOPackPath("Mermaid")+"/mermaid.js")) loadLib("mermaid.js")
-		if (isDef(getOPackPath("KaTeX")) && 
-		    io.fileExists(getOPackPath("KaTeX")+"/katex.js")) loadLib("katex.js")
+		// Resolve both optional assets from one path map.
+		var paths = getOPackPaths()
+		if (isDef(paths.Mermaid) && io.fileExists(paths.Mermaid + "/mermaid.js")) loadLib("mermaid.js")
+		if (isDef(paths.KaTeX) && io.fileExists(paths.KaTeX + "/katex.js")) loadLib("katex.js")
 
 		// To be deprecated in favour of HTTPD_CUSTOMURIS
 		Object.keys(this.customLibs).forEach(lib => {

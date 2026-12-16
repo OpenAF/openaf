@@ -8,6 +8,116 @@
         io.mkdir(__compileScratch)
     }
 
+    // Use fresh VMs so the processor, its help pages and the loadLib guard start empty.
+    exports.testBundledOAFP = function() {
+      var javaBin = ow.format.getJavaHome() + "/bin/java"
+      function check(mode, expected) {
+        var script = `
+          var path = getOpenAFJar() + "::js/oafp.js", mode = "${mode}"
+          var create = af.newScriptInstance, source = af.load, calls = []
+          __flags.OAF_PRECOMPILE_LEVEL = mode == "disabled" ? 0 : 2
+          af.newScriptInstance = function(name) {
+            if (name == "openaf_bundled_oafp_js") {
+              calls.push("class")
+              if (mode == "missing") throw new Error("unavailable")
+            }
+            return create.call(af, name)
+          }
+          af.load = function(file, parser) {
+            if (file == path) calls.push("source")
+            return source.call(af, file, parser)
+          }
+          if (mode == "parser") __loadPreParser = function(code) {
+            calls.push("parser")
+            return code
+          }
+          if (mode == "failure") af.runFromClass = function() {
+            calls.push("run")
+            throw new Error("execution failed")
+          }
+
+          if (mode == "integrity") {
+            OAF_INTEGRITY[path] = "sha256-invalid"
+            OAF_INTEGRITY_WARN = false
+            try { load(path) } catch (e) {
+              if (String(e).indexOf("INTEGRITY OF") >= 0) calls.push("rejected")
+            }
+          } else if (mode == "failure") {
+            try { load(path) } catch (e) {
+              if (String(e).indexOf("execution failed") >= 0) calls.push("caught")
+            }
+          } else {
+            loadLib(path)
+            if (loadLib(path) !== false) throw new Error("Duplicate initialization")
+            if (__loadedfrom != path || __loadedfromzip != getOpenAFJar()) throw new Error("Missing script location")
+            if (!isFunction(oafp) || !_oafphelp["docs/USAGE.md"].length) throw new Error("Missing processor or help")
+          }
+          print("loaded=" + calls.join(","))
+        `
+        var result = $sh().envs({ OAFP_LIBS: "", OAF_FLAGS: "()" }, true)
+          .sh([javaBin, "-jar", getOpenAFJar(), "-c", script, "-e", "____ojob=true"]).get(0)
+        ow.test.assert(result.exitcode, 0, mode + ": " + result.stderr)
+        ow.test.assert(result.stdout.trim(), "loaded=" + expected, mode + ": " + result.stderr)
+      }
+
+      check("bundled", "class")
+      check("disabled", "source")
+      check("parser", "source,parser")
+      check("missing", "class,source")
+      check("failure", "class,run,caught")
+      check("integrity", "rejected")
+    }
+
+    // Concurrent aliases share compilation and initialization, even on a cold cache.
+    exports.testLibraryAliases = function() {
+      var root = String(java.nio.file.Files.createTempDirectory("opack-compile-")).replace(/\\/g, "/")
+      var previous = __loadPreParser, level = __flags.OAF_PRECOMPILE_LEVEL
+      var parses = new java.util.concurrent.atomic.AtomicInteger()
+      var callbacks = new java.util.concurrent.atomic.AtomicInteger()
+      global.__aliasRuns = new java.util.concurrent.atomic.AtomicInteger()
+      try {
+        // Count actual source processing as well as script side effects.
+        __flags.OAF_PRECOMPILE_LEVEL = 2
+        __loadPreParser = function(code) {
+          if (String(code).indexOf("global.__aliasRuns") >= 0) parses.incrementAndGet()
+          return previous(code)
+        }
+        var file = root + "/aliasTest.js", sub = root + "/sub"
+        io.mkdir(sub)
+        io.writeFileString(file, "global.__aliasRuns.incrementAndGet()")
+        var paths = [file, root + "/./aliasTest.js", sub + "/../aliasTest.js", file]
+        var results = parallel4Array(paths, path => loadLib(path, false, () => callbacks.incrementAndGet()), 4)
+        ow.test.assert(results.filter(v => v === true).length, 1, "Concurrent aliases initialized twice")
+        ow.test.assert(results.filter(v => v === false).length, 3, "Missing skipped results")
+        ow.test.assert(callbacks.get(), 1, "Duplicate callbacks")
+        ow.test.assert(parses.get(), 1, "Repeated compilation")
+        ow.test.assert(global.__aliasRuns.get(), 1, "Repeated execution")
+        ow.test.assert(io.fileExists(root + "/.openaf_precompiled/aliasTest_js.jar"), true, "Missing compiled library")
+
+        // Forced execution reuses the fresh artifact. A different file must still run.
+        ow.test.assert(loadLib(file, true), true, "Force skipped")
+        ow.test.assert(parses.get(), 1, "Fresh artifact was recompiled")
+        io.cp(file, sub + "/aliasTest.js")
+        ow.test.assert(loadLib(sub + "/aliasTest.js"), true, "Unrelated basename skipped")
+        ow.test.assert(global.__aliasRuns.get(), 3, "Distinct file or forced execution skipped")
+
+        // Failure must not mark the candidate loaded.
+        __flags.OAF_PRECOMPILE_LEVEL = 0
+        var retry = root + "/retry.js", failed = false
+        io.writeFileString(retry, "throw new Error('retry fixture')")
+        try { loadLib(retry) } catch(e) { failed = String(e).indexOf("retry fixture") >= 0 }
+        ow.test.assert(failed, true, "Failed load did not propagate")
+        io.cp(file, retry)
+        ow.test.assert(loadLib(retry), true, "Failed load was cached")
+        ow.test.assert(global.__aliasRuns.get(), 4, "Retry was skipped")
+      } finally {
+        __loadPreParser = previous
+        __flags.OAF_PRECOMPILE_LEVEL = level
+        delete global.__aliasRuns
+        io.rm(root)
+      }
+    }
+
     exports.testLoadCompiledRoundTrip = function() {
         __resetScratch()
         var file = __compileScratch + "compA.js"

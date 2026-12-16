@@ -14,7 +14,7 @@
 
 Sources:
 
-- js/owrap.ai.js:6092
+- js/owrap.ai.js:6142
 
 <a id="api-ow-ai-network-forecast-957a0dba"></a>
 
@@ -26,7 +26,7 @@ Sources:
 
 Sources:
 
-- js/owrap.ai.js:6217
+- js/owrap.ai.js:6267
 
 <a id="api-ow-ai-network-fromjson-933ef45b"></a>
 
@@ -38,7 +38,7 @@ Tries to rebuild the network from aMap returned previously by a toJson function.
 
 Sources:
 
-- js/owrap.ai.js:6289
+- js/owrap.ai.js:6339
 
 <a id="api-ow-ai-network-get-ec109274"></a>
 
@@ -50,7 +50,7 @@ Given an inputArray of decimal values, normalize between 0 and 1, will activate 
 
 Sources:
 
-- js/owrap.ai.js:6230
+- js/owrap.ai.js:6280
 
 <a id="api-ow-ai-network-getbrainjsobject-fbf59706"></a>
 
@@ -62,7 +62,7 @@ Returns the current BrainJS object.
 
 Sources:
 
-- js/owrap.ai.js:6123
+- js/owrap.ai.js:6173
 
 <a id="api-ow-ai-network-getsynapticobject-7c5b9998"></a>
 
@@ -74,7 +74,7 @@ Returns the current Synaptic object.
 
 Sources:
 
-- js/owrap.ai.js:6113
+- js/owrap.ai.js:6163
 
 <a id="api-ow-ai-network-gru-2da524f5"></a>
 
@@ -88,7 +88,7 @@ Sources:
 
 Sources:
 
-- js/owrap.ai.js:6082
+- js/owrap.ai.js:6132
 
 <a id="api-ow-ai-network-grutimestep-6e90d006"></a>
 
@@ -102,7 +102,7 @@ Sources:
 
 Sources:
 
-- js/owrap.ai.js:6052
+- js/owrap.ai.js:6102
 
 <a id="api-ow-ai-network-hopfield-c49c6257"></a>
 
@@ -114,7 +114,7 @@ Hopfield serves as a content-addressable memory remembering patterns and when fe
 
 Sources:
 
-- js/owrap.ai.js:6178
+- js/owrap.ai.js:6228
 
 <a id="api-ow-ai-network-liquid-ee3d55a7"></a>
 
@@ -126,7 +126,7 @@ Liquid state machines are neural networks where neurons are randomly connected t
 
 Sources:
 
-- js/owrap.ai.js:6164
+- js/owrap.ai.js:6214
 
 <a id="api-ow-ai-network-lstm-4a1e99cf"></a>
 
@@ -140,7 +140,7 @@ Sources:
 
 Sources:
 
-- js/owrap.ai.js:6072
+- js/owrap.ai.js:6122
 
 ### ow.ai.network.lstm(args) : ow.ai.network
 
@@ -150,7 +150,7 @@ there are very long time lags of unknown size between important events. There is
 
 Sources:
 
-- js/owrap.ai.js:6148
+- js/owrap.ai.js:6198
 
 <a id="api-ow-ai-network-lstmtimestep-76b39f17"></a>
 
@@ -164,7 +164,7 @@ Sources:
 
 Sources:
 
-- js/owrap.ai.js:6042
+- js/owrap.ai.js:6092
 
 <a id="api-ow-ai-network-neuralnetwork-ebf8d081"></a>
 
@@ -178,7 +178,7 @@ Sources:
 
 Sources:
 
-- js/owrap.ai.js:6022
+- js/owrap.ai.js:6072
 
 <a id="api-ow-ai-network-perceptron-d3e26071"></a>
 
@@ -190,7 +190,7 @@ Perceptron or feed-forward neural networks. There is a minimum of 3 layers (inpu
 
 Sources:
 
-- js/owrap.ai.js:6134
+- js/owrap.ai.js:6184
 
 <a id="api-ow-ai-network-put-cd5d64e0"></a>
 
@@ -202,7 +202,7 @@ Given an inputArray of decimal values, normalize between 0 and 1, will activate 
 
 Sources:
 
-- js/owrap.ai.js:6248
+- js/owrap.ai.js:6298
 
 <a id="api-ow-ai-network-readfile-b61f5de5"></a>
 
@@ -214,7 +214,7 @@ Rebuilds a network from a map stored in aFile previously with ow.ai.network.writ
 
 Sources:
 
-- js/owrap.ai.js:6315
+- js/owrap.ai.js:6365
 
 <a id="api-ow-ai-network-recurrent-7ae29583"></a>
 
@@ -228,7 +228,7 @@ Sources:
 
 Sources:
 
-- js/owrap.ai.js:6102
+- js/owrap.ai.js:6152
 
 <a id="api-ow-ai-network-rnn-d3620917"></a>
 
@@ -242,7 +242,7 @@ Sources:
 
 Sources:
 
-- js/owrap.ai.js:6062
+- js/owrap.ai.js:6112
 
 <a id="api-ow-ai-network-rnntimestep-6faeb0d8"></a>
 
@@ -256,7 +256,7 @@ Sources:
 
 Sources:
 
-- js/owrap.ai.js:6032
+- js/owrap.ai.js:6082
 
 <a id="api-ow-ai-network-tojson-35a69c57"></a>
 
@@ -268,7 +268,7 @@ Returns a map representation of the current network to be later rebuilt with the
 
 Sources:
 
-- js/owrap.ai.js:6276
+- js/owrap.ai.js:6326
 
 <a id="api-ow-ai-network-train-6ded6ca0"></a>
 
@@ -286,7 +286,7 @@ entry values and output values normalized to a decimal number between 0 and 1. E
 
 Sources:
 
-- js/owrap.ai.js:6191
+- js/owrap.ai.js:6241
 
 <a id="api-ow-ai-network-writefile-9e75b768"></a>
 
@@ -298,5 +298,5 @@ Writes a compressed file with the map representation of the current network.
 
 Sources:
 
-- js/owrap.ai.js:6305
+- js/owrap.ai.js:6355
 

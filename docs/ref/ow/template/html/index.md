@@ -12,7 +12,7 @@ Tries to convert anOriginalHTML with "src" based tags like img, script &#38; sty
 
 Sources:
 
-- js/owrap.template.js:1706
+- js/owrap.template.js:1705
 
 <a id="api-ow-template-html-genstaticversion4md-af692dbb"></a>
 
@@ -24,7 +24,7 @@ Tries to convert a markdown into a single HTML embeeding css and image contents.
 
 Sources:
 
-- js/owrap.template.js:1697
+- js/owrap.template.js:1696
 
 <a id="api-ow-template-html-genstaticversion4mdfile-52e4ca1a"></a>
 
@@ -36,7 +36,7 @@ Tries to convert a markdown file into a single HTML embeeding css and image cont
 
 Sources:
 
-- js/owrap.template.js:1688
+- js/owrap.template.js:1687
 
 <a id="api-ow-template-html-inlineimagetag-1002ed56"></a>
 
@@ -48,7 +48,7 @@ Returns a base64 representation of aImageFile to include in markdown/html conten
 
 Sources:
 
-- js/owrap.template.js:1665
+- js/owrap.template.js:1664
 
 <a id="api-ow-template-html-inlinesrc-1557ec62"></a>
 
@@ -60,7 +60,7 @@ Returns a base64 representation of aFile to include in markdown/html content. If
 
 Sources:
 
-- js/owrap.template.js:1626
+- js/owrap.template.js:1625
 
 <a id="api-ow-template-html-inlinesrcurl-f4387d10"></a>
 
@@ -72,7 +72,7 @@ Returns a base64 representation of aURL to include in markdown/html content. If 
 
 Sources:
 
-- js/owrap.template.js:1642
+- js/owrap.template.js:1641
 
 <a id="api-ow-template-html-njsmapautotheme-32263050"></a>
 
@@ -84,7 +84,7 @@ Returns a script to automatically set the njsmap theme based on the user's prefe
 
 Sources:
 
-- js/owrap.template.js:1675
+- js/owrap.template.js:1674
 
 <a id="api-ow-template-html-parsemap-d4ddebc3"></a>
 
@@ -96,7 +96,7 @@ Returns a string with a HTML representation of the aMapOrArray provided or, if g
 
 Sources:
 
-- js/owrap.template.js:1541
+- js/owrap.template.js:1540
 
 <a id="api-ow-template-html-parsemapinhtml-88e155cf"></a>
 
@@ -108,7 +108,7 @@ Returns a full HTML page with the nJSMap representation of the aMapOrArray provi
 
 Sources:
 
-- js/owrap.template.js:1569
+- js/owrap.template.js:1568
 
 <a id="api-ow-template-html-thinfontcss-5595b974"></a>
 
@@ -120,7 +120,7 @@ Returns a CSS string for a thin font with the provided aSize (in points).
 
 Sources:
 
-- js/owrap.template.js:1594
+- js/owrap.template.js:1593
 
 <a id="api-ow-template-html-thinfontdiv-de6952b3"></a>
 
@@ -132,7 +132,7 @@ Returns a HTML div part to write aTxt with the provided aSize (in points). Optio
 
 Sources:
 
-- js/owrap.template.js:1615
+- js/owrap.template.js:1614
 
 <a id="api-ow-template-html-thinfontspan-4cbd3148"></a>
 
@@ -144,5 +144,5 @@ Returns a HTML span part to write aTxt with the provided aSize (in points). Opti
 
 Sources:
 
-- js/owrap.template.js:1604
+- js/owrap.template.js:1603
 

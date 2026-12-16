@@ -67,7 +67,7 @@ Given aHTML (usually the result of parseMD2HTML) applies a custom inline css (aC
 
 Sources:
 
-- js/owrap.template.js:1436
+- js/owrap.template.js:1435
 
 <a id="api-ow-template-addopenafhelpers-b9444428"></a>
 

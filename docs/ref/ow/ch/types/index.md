@@ -20,7 +20,7 @@ This channel type aggregates access to several channels. The creation options ar
 
 Sources:
 
-- js/owrap.ch.js:4370
+- js/owrap.ch.js:4371
 
 <a id="api-ow-ch-types-big-605e2aef"></a>
 
@@ -175,7 +175,7 @@ ow.ch.create("myEtcd", false, "etcd", { url: "http://etcd:2379", folder: "/myapp
 
 Sources:
 
-- js/owrap.ch.js:4228
+- js/owrap.ch.js:4229
 
 <a id="api-ow-ch-types-file-3542613f"></a>
 

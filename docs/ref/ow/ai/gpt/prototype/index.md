@@ -12,7 +12,7 @@ Gets text embeddings for aInput (string or array of strings) using aEmbeddingMod
 
 Sources:
 
-- js/owrap.ai.js:4562
+- js/owrap.ai.js:4610
 
 <a id="api-ow-ai-gpt-prototype-getmodelinfo-d37dbffb"></a>
 
@@ -24,7 +24,7 @@ Returns the model information for aModelId (defaults to the current configured m
 
 Sources:
 
-- js/owrap.ai.js:4507
+- js/owrap.ai.js:4555
 
 <a id="api-ow-ai-gpt-prototype-getmodellimits-e1c5d481"></a>
 
@@ -36,7 +36,7 @@ Returns available contextWindow, maxInputTokens and maxOutputTokens limits and t
 
 Sources:
 
-- js/owrap.ai.js:4541
+- js/owrap.ai.js:4589
 
 <a id="api-ow-ai-gpt-prototype-getmodelname-30fda71f"></a>
 
@@ -48,7 +48,7 @@ Returns the default model name configured for this GPT instance.
 
 Sources:
 
-- js/owrap.ai.js:4483
+- js/owrap.ai.js:4531
 
 <a id="api-ow-ai-gpt-prototype-getmodels-10d9d1e8"></a>
 
@@ -60,7 +60,7 @@ Returns the available models from the GPT AI service.
 
 Sources:
 
-- js/owrap.ai.js:4497
+- js/owrap.ai.js:4545
 
 <a id="api-ow-ai-gpt-prototype-gettype-a77f2868"></a>
 
@@ -72,5 +72,5 @@ Returns the GPT provider type used to create this instance.
 
 Sources:
 
-- js/owrap.ai.js:4473
+- js/owrap.ai.js:4521
 

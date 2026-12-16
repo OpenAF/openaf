@@ -403,6 +403,7 @@ F_llmdecide__llmenv_=0
 F_llmdecide__llmoptions_=0
 F_llmdecide__llmconversation_=0
 F_llmdecide__llmimage_=0
+F_llmembeddings_=1
 F_llmprompt_=1
 F_llmprompt__llmenv_=0
 F_llmprompt__llmoptions_=0
@@ -1167,6 +1168,8 @@ if [ $# -gt 0 ]; then
     if [ "$arg" = "llmoptions=" ]; then FFOUND=1; F_llmdecide__llmoptions_=1; F_llmdecide_=0; fi
     if [ "$arg" = "llmconversation=" ]; then FFOUND=1; F_llmdecide__llmconversation_=1; F_llmdecide_=0; fi
     if [ "$arg" = "llmimage=" ]; then FFOUND=1; F_llmdecide__llmimage_=1; F_llmdecide_=0; fi
+    # llmembeddings= single option
+    if [ "$arg" = "llmembeddings=" ]; then FFOUND=1; F_llmembeddings_=0; fi
     # llmprompt= options
     if [ "$arg" = "llmenv=" ]; then FFOUND=1; F_llmprompt__llmenv_=1; F_llmprompt_=0; fi
     if [ "$arg" = "llmoptions=" ]; then FFOUND=1; F_llmprompt__llmoptions_=1; F_llmprompt_=0; fi
@@ -2828,6 +2831,10 @@ if [ $_G_EXACT_CHOSEN -eq 0 ] && [ $F_llmdecide_ -eq 1 ]; then
   printf '%s\t%s\n' 'llmoptions=' 'Model configuration as a JSON/SLON string or map; overrides llmenv. See the shared LLM input/transform options below.'
   printf '%s\t%s\n' 'llmconversation=' 'JSON file to load an existing conversation from and save the updated conversation to.'
   printf '%s\t%s\n' 'llmimage=' 'Image file path or HTTP(S) URL to use with a visual model.'
+fi
+# Print completion for llmembeddings=
+if [ $_G_EXACT_CHOSEN -eq 0 ] && [ $F_llmembeddings_ -eq 1 ]; then
+  printf '%s\t%s\n' 'llmembeddings=' 'Replaces the input with a numeric embedding vector using OAF_EMBED_MODEL. See Text embeddings.'
 fi
 # Print completion for llmprompt=
 if [ $_G_EXACT_CHOSEN -eq 0 ] && [ $F_llmprompt_ -eq 1 ]; then

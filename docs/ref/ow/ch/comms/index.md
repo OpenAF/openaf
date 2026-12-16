@@ -12,5 +12,5 @@ Returns a function to be used with ow.ch.subscribe for REST communication to the
 
 Sources:
 
-- js/owrap.ch.js:6900
+- js/owrap.ch.js:6901
 

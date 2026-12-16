@@ -1,6 +1,21 @@
 // Copyright 2026 Nuno Aguiar
 
 (function() {
+    // Exercise both databases and loader globals in a dedicated JVM.
+    exports.testLocalLookup = function() {
+      var root = String(java.nio.file.Files.createTempDirectory("opack-lookup-")).replace(/\\/g, "/")
+      try {
+        io.writeFileString(root + "/lookup-fixture", "")
+        var script = io.fileInfo("fixtures/opack-lookup.js").canonicalPath
+        var command = [String(java.lang.System.getProperty("java.home")) + "/bin/java", "-jar", getOpenAFJar(), "-f", script]
+        var result = $sh().envs({ OAF_HOME: root }, true).pwd(root).sh(command).get(0)
+        ow.test.assert(result.exitcode == 0 && result.stdout.indexOf("LOOKUP_OK") >= 0, true,
+          "Lookup fixture failed: " + result.stdout + result.stderr)
+      } finally {
+        io.rm(root)
+      }
+    }
+
     exports.testCredentialScope = function() {
         ow.loadObj()
         plugin("HTTPServer")
@@ -114,7 +129,7 @@
             makePackage(archive, { "../escaped.txt": "outside" })
 
             var result = install(base, archive, destination)
-            ow.test.assert(result.exitcode, 0, "oPack traversal fixture process failed unexpectedly: " + result.stderr)
+            ow.test.assert(result.exitcode, 1, "Rejected oPack should exit with status 1: " + result.stderr)
             ow.test.assert(io.fileExists(escaped), false, "Copy-only package extraction escaped the selected destination.")
             ow.test.assert(io.fileExists(destination + "/escaped.txt"), false, "Rejected traversal should not be rewritten to another filename.")
         } finally {

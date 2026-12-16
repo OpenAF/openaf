@@ -12,7 +12,7 @@ Returns a list of names of maps in the corresponding aMVSFile.
 
 Sources:
 
-- js/owrap.ch.js:6153
+- js/owrap.ch.js:6154
 
 <a id="api-ow-ch-utils-mvs-remove-552a7056"></a>
 
@@ -24,7 +24,7 @@ Removes aMapToRemove on the provided aMVSFile.
 
 Sources:
 
-- js/owrap.ch.js:6216
+- js/owrap.ch.js:6217
 
 <a id="api-ow-ch-utils-mvs-rename-e522dec2"></a>
 
@@ -36,7 +36,7 @@ Renames anOriginalMap by aDestinationMap on the provided aMVSFile.
 
 Sources:
 
-- js/owrap.ch.js:6186
+- js/owrap.ch.js:6187
 
 <a id="api-ow-ch-utils-mvs-reshard-13279e0a"></a>
 
@@ -48,5 +48,5 @@ Changes the number of files of an "mvs" channel created with multifile = true on
 
 Sources:
 
-- js/owrap.ch.js:6247
+- js/owrap.ch.js:6248
 

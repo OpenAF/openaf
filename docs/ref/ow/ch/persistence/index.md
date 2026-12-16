@@ -12,7 +12,7 @@ Adds a channel identified by the name aChannel, trying to restore data from aFil
 
 Sources:
 
-- js/owrap.ch.js:7123
+- js/owrap.ch.js:7124
 
 <a id="api-ow-ch-persistence-getsubscriberfunc-acca1599"></a>
 
@@ -24,7 +24,7 @@ Returns a function to be used with ow.ch.subscribe persisting any existing or ne
 
 Sources:
 
-- js/owrap.ch.js:7059
+- js/owrap.ch.js:7060
 
 <a id="api-ow-ch-persistence-restore-a76b1a11"></a>
 
@@ -36,5 +36,5 @@ Tries to restore that previously persisted using ow.ch.getSubscribeFunc from the
 
 Sources:
 
-- js/owrap.ch.js:7093
+- js/owrap.ch.js:7094
 

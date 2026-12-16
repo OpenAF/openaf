@@ -892,15 +892,14 @@ OpenWrap.template.prototype.parseMD2HTML = function(aMarkdownString, isFull, rem
 
 	if (isFull) {
 		if (isUnDef(this.__templatemd)) {
-			if (isDef(getOPackPath("Mermaid")) && 
-			    io.fileExists(getOPackPath("Mermaid")+"/mermaid.js")) loadLib("mermaid.js")
-			if (isDef(getOPackPath("KaTeX")) && 
-			    io.fileExists(getOPackPath("KaTeX")+"/katex.js")) loadLib("katex.js")
+			var assetPaths = getOPackPaths()
+			if (isDef(assetPaths.Mermaid) && io.fileExists(assetPaths.Mermaid + "/mermaid.js")) loadLib("mermaid.js")
+			if (isDef(assetPaths.KaTeX) && io.fileExists(assetPaths.KaTeX + "/katex.js")) loadLib("katex.js")
 			this.__templatemd = io.readFileString(getOpenAFJar() + "::hbs/md.hbs")
 		}
 
-		if (isDef(getOPackPath("KaTeX"))) {
-			var _katexPath = getOPackPath("KaTeX")
+		var _katexPath = isDef(assetPaths) ? assetPaths.KaTeX : getOPackPath("KaTeX")
+		if (isDef(_katexPath)) {
 			_registerMDAsset("/js/katex.min.js", _katexPath + "/lib/katex.min.js")
 			_registerMDAsset("/js/auto-render.min.js", _katexPath + "/lib/auto-render.min.js")
 			_registerMDAsset("/js/showdown-katex.min.js", _katexPath + "/lib/showdown-katex.min.js")

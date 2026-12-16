@@ -12,7 +12,7 @@ Iterates over all function members of aObject (by name string) and calls JSDebug
 
 Sources:
 
-- js/owrap.dev.js:367
+- js/owrap.dev.js:368
 
 <a id="api-ow-dev-jsdebug-setfn-2eb60cdb"></a>
 
@@ -24,7 +24,7 @@ Instruments a single function identified by the string name aObject and the stri
 
 Sources:
 
-- js/owrap.dev.js:410
+- js/owrap.dev.js:411
 
 <a id="api-ow-dev-jsdebug-settestingwrap-c4b44657"></a>
 
@@ -36,7 +36,7 @@ Wraps aMethod on aObject so that its body is executed inside an ow.test.test() b
 
 Sources:
 
-- js/owrap.dev.js:304
+- js/owrap.dev.js:305
 
 <a id="api-ow-dev-jsdebug-settestingwrapall-637de568"></a>
 
@@ -48,7 +48,7 @@ Calls JSDebug.setTestingWrap() on every function member of aObject (by name stri
 
 Sources:
 
-- js/owrap.dev.js:389
+- js/owrap.dev.js:390
 
 <a id="api-ow-dev-jsdebug-unsetall-7435d3ff"></a>
 
@@ -60,7 +60,7 @@ Restores all functions previously wrapped via JSDebug.setFn() back to their orig
 
 Sources:
 
-- js/owrap.dev.js:352
+- js/owrap.dev.js:353
 
 <a id="api-ow-dev-jsdebug-unsetfn-702e1fb5"></a>
 
@@ -72,5 +72,5 @@ Restores a previously wrapped function to its original implementation. aMap must
 
 Sources:
 
-- js/owrap.dev.js:318
+- js/owrap.dev.js:319
 

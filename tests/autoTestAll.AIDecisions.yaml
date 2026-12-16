@@ -188,6 +188,12 @@ jobs:
   to: OpenAF Test
   exec: args.func = args.tests.testDecisionMicrosoftHTTP
 
+# AIDecisions::DecisionSystemOneUpdates
+- name: AIDecisions::DecisionSystemOneUpdates
+  from: AIDecisions::Init
+  to: OpenAF Test
+  exec: args.func = args.tests.testDecisionSystemOneUpdates
+
 # AIDecisions::DecisionGeminiNative
 - name: AIDecisions::DecisionGeminiNative
   from: AIDecisions::Init
@@ -200,6 +206,7 @@ todo:
 - AIDecisions::OllamaSchemaTools
 - AIDecisions::DecisionMicrosoft
 - AIDecisions::DecisionMicrosoftHTTP
+- AIDecisions::DecisionSystemOneUpdates
 - AIDecisions::DecisionOpenRouter
 - AIDecisions::DecisionOpenRouterHTTP
 - AIDecisions::DecisionOpenAINative
