@@ -2136,6 +2136,17 @@ OpenWrap.obj.prototype.http.prototype.__exec = function(aURL, aRequestType, aIn,
 	}
 
 	if (this.responseCode() >= 400 && this.__throwExceptions) {
+		// Capture bounded diagnostics before closing a rejected streaming response.
+		if (returnStream) {
+			var message = String(this._response.message())
+			try { message = af.fromBytes2String(this.outputObj.readNBytes(8192)) || message }
+			catch(ignore) {}
+			finally { this._response.close() }
+			this.outputObj = {
+				responseCode: this.responseCode(), responseHeaders: this.responseHeaders(),
+				contentType: this.responseType(), response: message
+			}
+		}
 		switch(this.responseCode()) {
 		case 404: throw "FileNotFoundException " + aURL + "; response = " + stringify(this.getErrorResponse());
 		case 410: throw "FileNotFoundException " + aURL + "; response = " + stringify(this.getErrorResponse());
@@ -2783,7 +2794,7 @@ OpenWrap.obj.prototype.rest = {
 			res = this.__exec(h, aURL + ow.obj.rest.writeIndexes(aIdx), "GET", __, aRequestMap, retBytes, _t, retBytes, options)
 			return res
 		} catch(e) {
-			if (isMap(options) && isDef(options.__oauthClient)) throw e
+			if (retBytes || (isMap(options) && isDef(options.__oauthClient))) throw e
 			e.message = "Exception " + e.message + "; error = " + stringify(h.getErrorResponse(true));
 			throw e;
 		} finally {
@@ -2841,7 +2852,7 @@ OpenWrap.obj.prototype.rest = {
 			res = this.__exec(h, aURL + ow.obj.rest.writeIndexes(aIdx), "POST", (isString(aDataRow) ? aDataRow : (urlEncode) ? ow.obj.rest.writeQuery(aDataRow) : stringify(aDataRow, __, '')), rmap, retBytes, _t, retBytes, options)
 			return res
 		} catch(e) {
-			if (isMap(options) && isDef(options.__oauthClient)) throw e
+			if (retBytes || (isMap(options) && isDef(options.__oauthClient))) throw e
 			e.message = "Exception " + e.message + "; error = " + String(h.getErrorResponse(true));
 			throw e;
 		} finally {
@@ -2961,7 +2972,7 @@ OpenWrap.obj.prototype.rest = {
 			res = this.__exec(h, aURL + ow.obj.rest.writeIndexes(aIdx), "PUT", (isString(aDataRow) ? aDataRow : (urlEncode) ? ow.obj.rest.writeQuery(aDataRow) : stringify(aDataRow, __, '')), rmap, retBytes, _t, retBytes, options)
 			return res
 		} catch(e) {
-			if (isMap(options) && isDef(options.__oauthClient)) throw e
+			if (retBytes || (isMap(options) && isDef(options.__oauthClient))) throw e
 			e.message = "Exception " + e.message + "; error = " + String(h.getErrorResponse(true));
 			throw e;
 		} finally {
@@ -3020,7 +3031,7 @@ OpenWrap.obj.prototype.rest = {
 			res = this.__exec(h, aURL + ow.obj.rest.writeIndexes(aIdx), "PATCH", (isString(aDataRow) ? aDataRow : (urlEncode) ? ow.obj.rest.writeQuery(aDataRow) : stringify(aDataRow, __, '')), rmap, retBytes, _t, retBytes, options)
 			return res
 		} catch(e) {
-			if (isMap(options) && isDef(options.__oauthClient)) throw e
+			if (retBytes || (isMap(options) && isDef(options.__oauthClient))) throw e
 			e.message = "Exception " + e.message + "; error = " + String(h.getErrorResponse(true));
 			throw e;
 		} finally {
@@ -3072,7 +3083,7 @@ OpenWrap.obj.prototype.rest = {
 			res = this.__exec(h, aURL + ow.obj.rest.writeIndexes(aIdx), "DELETE", __, aRequestMap, retBytes, _t, retBytes, options)
 			return res
 		} catch(e) {
-			if (isMap(options) && isDef(options.__oauthClient)) throw e
+			if (retBytes || (isMap(options) && isDef(options.__oauthClient))) throw e
 			e.message = "Exception " + e.message + "; error = " + String(h.getErrorResponse(true));
 			throw e;
 		} finally {

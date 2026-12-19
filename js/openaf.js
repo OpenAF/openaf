@@ -9195,6 +9195,121 @@ const $rest = function(ops) {
 		}			
 		return res;
 	};
+	// Keep request headers, response metadata and client ownership local to one download.
+	var download = function(file, verb, method, uri, data, index) {
+		var files = java.nio.file.Files, move = java.nio.file.StandardCopyOption
+		var target = new java.io.File(file).toPath().toAbsolutePath()
+		var resume = _toptions.downloadResume && files.exists(target)
+		var offset = resume ? Number(files.size(target)) : 0
+		var headers = Object.assign({}, _toptions.requestHeaders)
+		if (resume) {
+			Object.keys(headers).filter(k => k.toLowerCase() == "range").forEach(k => delete headers[k])
+			headers.Range = "bytes=" + offset + "-"
+		}
+
+		// Use the existing authentication, preAction, timeout and retry dispatch.
+		var request = $rest(Object.assign({}, _toptions, {
+			requestHeaders: headers, auth: oauthClient, throwExceptions: true
+		}))
+		var hasBody = verb != "get" && verb != "delete"
+		var dispatch = {}, client, owned, input, temporary, status, responseHeaders
+		dispatch[method] = function() {
+			var args = Array.prototype.slice.call(arguments)
+			// preAction exposes urlEncode and aMethod even for verbs without those parameters.
+			if (!hasBody && isDef(_toptions.preAction) && isUnDef(oauthClient)) args.splice(6, 1)
+			if (hasBody && args.length == 12) args.splice(10, 1)
+			var pos = hasBody ? 8 : 6
+			owned = isUnDef(args[pos])
+			client = owned ? ow.obj.rest.connectionFactory() : args[pos]
+			args[pos] = client
+			try {
+				return ow.obj.rest[method].apply(ow.obj.rest, args)
+			} catch(e) {
+				if (owned && isFunction(client.close)) client.close()
+				owned = false
+				throw e
+			}
+		}
+
+		try {
+			input = hasBody ? request.__f2(dispatch, method, uri, data, index, true, verb)
+			                : request.__f1(dispatch, method, uri, index, true, verb)
+			if (isDef(client) && isFunction(client.responseCode)) status = client.responseCode()
+			responseHeaders = isDef(client) && isFunction(client.responseHeaders) ? client.responseHeaders() || {} : {}
+			var header = name => responseHeaders[Object.keys(responseHeaders).find(k => k.toLowerCase() == name)]
+			if (!(input instanceof java.io.InputStream)) {
+				if (isMap(input) && isDef(input.error) && Object.keys(input).length == 1) throw input.error
+				if (isMap(input) && Object.keys(input).length) throw input
+				throw new Error("Expected a Java InputStream for download")
+			}
+
+			// A non-throwing client can return the error page as a stream.
+			if (isDef(status) && !(status >= 200 && status < 300)) {
+				var diagnostic = "HTTP " + status
+				try { diagnostic += " " + af.fromBytes2String(input.readNBytes(8192)) } catch(ignore) {}
+				var failure = new Error(diagnostic)
+				failure.responseCode = status
+				failure.responseHeaders = responseHeaders
+				throw failure
+			}
+
+			// Only append a complete matching suffix. A 200 replaces the whole file.
+			var expected = header("content-length"), append = resume && status == 206
+			if (resume && status != 200 && !append) throw new Error("Missing or invalid resume status")
+			if (status == 206) {
+				var requested = /^bytes=(\d*)-(\d*)$/i.exec(String(headers[Object.keys(headers).find(k => k.toLowerCase() == "range")]))
+				var range = /^bytes (\d+)-(\d+)\/(\d+)$/i.exec(String(header("content-range")))
+				if (!requested || !range || !(requested[1] || requested[2])) throw new Error("Invalid Content-Range")
+				var total = Number(range[3])
+				var start = requested[1] ? Number(requested[1]) : Math.max(0, total - Number(requested[2]))
+				var end = requested[1] && requested[2] ? Math.min(total - 1, Number(requested[2])) : total - 1
+				if (!Number.isSafeInteger(total) || start > end || Number(range[1]) != start || Number(range[2]) != end ||
+				    (append && (start != offset || end != total - 1))) throw new Error("Mismatched Content-Range")
+				var length = end - start + 1
+				if (isDef(expected) && Number(expected) != length) throw new Error("Invalid range Content-Length")
+				expected = length
+			}
+
+			// Stage on the destination filesystem, closing both streams before publication.
+			temporary = files.createTempFile(target.getParent(), ".openaf-download-", ".part")
+			var output = files.newOutputStream(temporary, java.nio.file.StandardOpenOption.WRITE, java.nio.file.LinkOption.NOFOLLOW_LINKS)
+			try {
+				if (append && files.copy(target, output) != offset) throw new Error("Resume source size changed")
+				var count = input.transferTo(output)
+				if (isDef(expected) && count != Number(expected)) throw new Error("Incomplete download")
+			} finally { output.close() }
+			input.close()
+			input = __
+
+			// Retain the previous mode, including executable bits.
+			if (files.exists(target) && target.getFileSystem().supportedFileAttributeViews().contains("posix"))
+				files.setPosixFilePermissions(temporary, files.getPosixFilePermissions(target))
+			try {
+				files.move(temporary, target, move.ATOMIC_MOVE, move.REPLACE_EXISTING)
+			} catch(e) {
+				if (!(e.javaException instanceof java.nio.file.AtomicMoveNotSupportedException)) throw e
+				files.move(temporary, target, move.REPLACE_EXISTING)
+			}
+			temporary = __
+		} catch(e) {
+			if (_toptions.throwExceptions) throw e
+			var detail = isMap(e) && !(e instanceof Error) ? e : ow.obj.rest.exceptionParse(e)
+			if (!isMap(detail) && e && isDef(e.responseCode)) {
+				status = e.responseCode
+				responseHeaders = e.responseHeaders
+			}
+			if (!isMap(detail) && isDef(status)) detail = { responseCode: status, responseHeaders: responseHeaders, response: String(e) }
+			return Object.assign({}, _toptions.default, { error: isDef(detail) ? detail : String(e) })
+		} finally {
+			try {
+				if (input instanceof java.io.InputStream) input.close()
+			} finally {
+				try { if (owned && isFunction(client.close)) client.close() }
+				finally { if (isDef(temporary)) files.deleteIfExists(temporary) }
+			}
+		}
+	}
+
 	/**
 	 * <odoc>
 	 * <key>$rest.get(aBaseURI, aIdxMap) : Map</key>
@@ -9232,17 +9347,12 @@ const $rest = function(ops) {
 	 * throwing exceptions on different from 2xx http codes or connection issues or returning a map (merge with default if available) 
 	 * and an error entry), collectAllStats (boolean with default false to store per uri or host:port statitics), preAction function that receives and
 	 * returns a map with changes (aBaseURL, aIdxMap, aDataRowMap, login, pass, conTimeout, reqHeaders, urlEncode and httpClient), retry (number) and retryWait (time in ms).
-	 * The byte output will be saved into aFilePath. Optional $rest(aOptions.downloadResume = true) will resume download of a file if it exists.
+	 * The destination is replaced after a successful transfer. With downloadResume enabled, a matching 206
+	 * appends the remaining bytes and a full 200 replaces the existing file. Returns undefined on success.
 	 * </odoc>
 	 */
 	_rest.prototype.get2File = function(aFilePath, aBaseURI, aIdxMap) {
-		if (_toptions.downloadResume && io.fileExists(aFilePath)) {
-			if (isUnDef(_toptions.requestHeaders)) _toptions.requestHeaders = {};
-			_toptions.requestHeaders.Range = "bytes=" + io.fileInfo(aFilePath).size + "-";
-			ioStreamCopy(io.writeFileStream(aFilePath, true), this.__f1(ow.obj.rest, "get", aBaseURI, aIdxMap, true, "get"));
-		} else {
-			ioStreamCopy(io.writeFileStream(aFilePath), this.__f1(ow.obj.rest, "get", aBaseURI, aIdxMap, true, "get"));
-		}
+		return download(aFilePath, "get", "get", aBaseURI, __, aIdxMap)
 	};
 	/**
 	 * <odoc>
@@ -9309,17 +9419,12 @@ const $rest = function(ops) {
 	 * throwing exceptions on different from 2xx http codes or connection issues or returning a map (merge with default if available) 
 	 * and an error entry), collectAllStats (boolean with default false to store per uri or host:port statitics), preAction function that receives and
 	 * returns a map with changes (aBaseURL, aIdxMap, aDataRowMap, login, pass, conTimeout, reqHeaders, urlEncode and httpClient), retry (number) and retryWait (time in ms).
-	 * The byte output will be saved into aFilePath. Optional $rest(aOptions.downloadResume = true) will resume download of a file if it exists.
+	 * The destination is replaced after a successful transfer. With downloadResume enabled, a matching 206
+	 * appends the remaining bytes and a full 200 replaces the existing file. Returns undefined on success.
 	 * </odoc>
 	 */	
 	_rest.prototype.post2File = function(aFilePath, aBaseURI, aDataRowMap, aIdxMap) {
-		if (_toptions.downloadResume && io.fileExists(aFilePath)) {
-			if (isUnDef(_toptions.requestHeaders)) _toptions.requestHeaders = {};
-			_toptions.requestHeaders.Range = "bytes=" + io.fileInfo(aFilePath).size + "-";
-			ioStreamCopy(io.writeFileStream(aFilePath, true), this.__f2(ow.obj.rest, "create", aBaseURI, aDataRowMap, aIdxMap, true, "post"));
-		} else {
-			ioStreamCopy(io.writeFileStream(aFilePath), this.__f2(ow.obj.rest, "create", aBaseURI, aDataRowMap, aIdxMap, true, "post"));
-		}
+		return download(aFilePath, "post", "create", aBaseURI, aDataRowMap, aIdxMap)
 	};	
 	/**
 	 * <odoc>
@@ -9386,17 +9491,12 @@ const $rest = function(ops) {
 	 * throwing exceptions on different from 2xx http codes or connection issues or returning a map (merge with default if available) 
 	 * and an error entry), collectAllStats (boolean with default false to store per uri or host:port statitics), preAction function that receives and
 	 * returns a map with changes (aBaseURL, aIdxMap, aDataRowMap, login, pass, conTimeout, reqHeaders, urlEncode and httpClient), retry (number) and retryWait (time in ms).
-	 * The byte output will be saved into aFilePath. Optional $rest(aOptions.downloadResume = true) will resume download of a file if it exists.
+	 * The destination is replaced after a successful transfer. With downloadResume enabled, a matching 206
+	 * appends the remaining bytes and a full 200 replaces the existing file. Returns undefined on success.
 	 * </odoc>
 	 */
 	_rest.prototype.put2File = function(aFilePath, aBaseURI, aDataRowMap, aIdxMap) {
-		if (_toptions.downloadResume && io.fileExists(aFilePath)) {
-			if (isUnDef(_toptions.requestHeaders)) _toptions.requestHeaders = {};
-			_toptions.requestHeaders.Range = "bytes=" + io.fileInfo(aFilePath).size + "-";
-			ioStreamCopy(io.writeFileStream(aFilePath, true), this.__f2(ow.obj.rest, "set", aBaseURI, aDataRowMap, aIdxMap, true, "put"));
-		} else {
-			ioStreamCopy(io.writeFileStream(aFilePath), this.__f2(ow.obj.rest, "set", aBaseURI, aDataRowMap, aIdxMap, true, "put"));
-		}
+		return download(aFilePath, "put", "set", aBaseURI, aDataRowMap, aIdxMap)
 	};
 	/**
 	 * <odoc>
@@ -9435,17 +9535,12 @@ const $rest = function(ops) {
 	 * throwing exceptions on different from 2xx http codes or connection issues or returning a map (merge with default if available) 
 	 * and an error entry), collectAllStats (boolean with default false to store per uri or host:port statitics), preAction function that receives and
 	 * returns a map with changes (aBaseURL, aIdxMap, aDataRowMap, login, pass, conTimeout, reqHeaders, urlEncode and httpClient), retry (number) and retryWait (time in ms).
-	 * The byte output will be saved into aFilePath. Optional $rest(aOptions.downloadResume = true) will resume download of a file if it exists.
+	 * The destination is replaced after a successful transfer. With downloadResume enabled, a matching 206
+	 * appends the remaining bytes and a full 200 replaces the existing file. Returns undefined on success.
 	 * </odoc>
 	 */
 	_rest.prototype.delete2File = function(aFilePath, aBaseURI, aIdxMap) {
-		if (_toptions.downloadResume && io.fileExists(aFilePath)) {
-			if (isUnDef(_toptions.requestHeaders)) _toptions.requestHeaders = {};
-			_toptions.requestHeaders.Range = "bytes=" + io.fileInfo(aFilePath).size + "-";
-			ioStreamCopy(io.writeFileStream(aFilePath, true), this.__f1(ow.obj.rest, "remove", aBaseURI, aIdxMap, true, "delete"));
-		} else {
-			ioStreamCopy(io.writeFileStream(aFilePath), this.__f1(ow.obj.rest, "remove", aBaseURI, aIdxMap, true, "delete"));
-		}
+		return download(aFilePath, "delete", "remove", aBaseURI, __, aIdxMap)
 	};
 	/**
 	 * <odoc>
@@ -9512,17 +9607,12 @@ const $rest = function(ops) {
 	 * throwing exceptions on different from 2xx http codes or connection issues or returning a map (merge with default if available) 
 	 * and an error entry), collectAllStats (boolean with default false to store per uri or host:port statitics), preAction function that receives and
 	 * returns a map with changes (aBaseURL, aIdxMap, aDataRowMap, login, pass, conTimeout, reqHeaders, urlEncode and httpClient), retry (number) and retryWait (time in ms). 
-	 * The byte output will be saved into aFilePath. Optional $rest(aOptions.downloadResume = true) will resume download of a file if it exists.
+	 * The destination is replaced after a successful transfer. With downloadResume enabled, a matching 206
+	 * appends the remaining bytes and a full 200 replaces the existing file. Returns undefined on success.
 	 * </odoc>
 	 */
 	_rest.prototype.patch2File = function(aFilePath, aBaseURI, aDataRowMap, aIdxMap) {
-		if (_toptions.downloadResume && io.fileExists(aFilePath)) {
-			if (isUnDef(_toptions.requestHeaders)) _toptions.requestHeaders = {};
-			_toptions.requestHeaders.Range = "bytes=" + io.fileInfo(aFilePath).size + "-";
-			ioStreamCopy(io.writeFileStream(aFilePath, true), this.__f2(ow.obj.rest, "patch", aBaseURI, aDataRowMap, aIdxMap, true, "patch"));
-		} else {
-			ioStreamCopy(io.writeFileStream(aFilePath), this.__f2(ow.obj.rest, "patch", aBaseURI, aDataRowMap, aIdxMap, true, "patch"));
-		}
+		return download(aFilePath, "patch", "patch", aBaseURI, aDataRowMap, aIdxMap)
 	};
 	/**
 	 * <odoc>

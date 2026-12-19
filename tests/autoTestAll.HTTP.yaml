@@ -10,6 +10,11 @@ jobs:
      exec: |
        args.tests = require("autoTestAll.HTTP.js");
 
+   - name: HTTP::REST file downloads
+     from: HTTP::Init
+     to  : OpenAF Test
+     exec: args.func = args.tests.testRESTFileDownloads
+
    - name: HTTP::HTTP plugin basic functionality
      from: HTTP::Init
      to  : OpenAF Test
@@ -38,6 +43,7 @@ jobs:
 todo:
    # HTTP tests
    # ----------
+   - HTTP::REST file downloads
    - HTTP::HTTP plugin basic functionality
    - HTTP::HTTP plugin web socket client
    - HTTP::HTTP plugin test basic auth

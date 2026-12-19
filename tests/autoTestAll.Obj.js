@@ -1,6 +1,60 @@
 // Copyright 2023 Nuno Aguiar
 
 (function() {
+    // Custom clients retain ownership even when a download fails.
+    exports.testRESTFileClient = function() {
+      ow.loadObj()
+      var file = io.createTempFile("download-", ".test"), url = "http://localhost/test"
+      var attempts = 0, logins = 0, closes = 0, stream
+      var client = {
+        exec: function(uri, verb, body, headers) {
+          if (++attempts == 1) throw new Error("transient failure")
+          if (headers.Test != "ok") throw new Error("Missing preAction header")
+          stream = new java.io.FileInputStream(file)
+          return stream
+        },
+        close: () => { closes++ }
+      }
+      try {
+        io.writeFileString(file, "original")
+        var opts = {
+          httpClient: client, throwExceptions: true, retry: 2, retryWait: 1,
+          login: h => { if (h === client) logins++ },
+          preAction: p => { p.reqHeaders.Test = "ok"; return p }
+        }
+        $rest(opts).get2File(file, url)
+        ow.test.assert(attempts, 2, "Custom retry")
+        ow.test.assert(logins, 2, "Custom login")
+        ow.test.assert(stream.getChannel().isOpen(), false, "Successful stream was left open")
+        ow.test.assert(io.readFileString(file), "original", "Source truncated before read")
+
+        // Fail before opening the destination on errors and wrong Java types.
+        var failure = { responseCode: 429, responseHeaders: { "Retry-After": "9" }, response: "limited" }
+        client.exec = () => ({ error: failure })
+        var result = $rest({ httpClient: client, default: { fallback: true } }).get2File(file, url)
+        ow.test.assert(result.error, failure, "Custom error lost")
+        ow.test.assert(result.fallback, true, "Missing default")
+        var thrown
+        try { $rest(opts).get2File(file, url) } catch(e) { thrown = e }
+        ow.test.assert(thrown, failure, "Custom exception lost")
+        var direct = { responseCode: 403, error: "forbidden", responseHeaders: { hint: "denied" } }
+        client.exec = () => direct
+        ow.test.assert($rest({ httpClient: client }).get2File(file, url).error, direct, "Lost custom status or headers")
+        client.exec = () => new java.io.ByteArrayOutputStream()
+        ow.test.assert(isDef($rest({ httpClient: client }).get2File(file + ".missing", url).error), true, "Invalid type")
+        ow.test.assert(io.fileExists(file + ".missing"), false, "Invalid stream created file")
+
+        // Reject unverified partial data and close its stream.
+        client.exec = () => { stream = new java.io.FileInputStream(file); return stream }
+        client.responseCode = () => 206
+        var failed = $rest({ httpClient: client, downloadResume: true }).get2File(file, url)
+        ow.test.assert(isDef(failed.error), true, "Missing Content-Range")
+        ow.test.assert(stream.getChannel().isOpen(), false, "Rejected stream was left open")
+        ow.test.assert(io.readFileString(file), "original", "Existing file changed")
+        ow.test.assert(closes, 0, "Closed caller's client")
+      } finally { io.rm(file) }
+    }
+
     exports.testFlatten = function() {
         ow.loadObj();
 
