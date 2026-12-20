@@ -137,9 +137,10 @@ exports.testClientAssertion = function() {
   }
   try {
     check("RS256", ow.server.jwt.genKey("RS256"), "SHA256withRSA")
-    var generator
-    try { generator = java.security.KeyPairGenerator.getInstance("ML-DSA-65") }
-    catch(e) { return }
-    check("ML-DSA-65", generator.generateKeyPair(), "ML-DSA-65")
+    ;["ML-DSA-44", "ML-DSA-65", "ML-DSA-87"].forEach(id => {
+      if (java.security.Security.getProviders("KeyPairGenerator." + id) !== null || getEnv("OPENAF_REQUIRE_MLDSA") === "true") {
+        check(id, ow.server.jwt.genKey(id), id)
+      }
+    })
   } finally { httpd.stop(server) }
 }

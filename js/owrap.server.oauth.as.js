@@ -102,6 +102,15 @@
     }
   }
 
+  /**
+   * <odoc format="markdown">
+   * <key>ow.server.oauth.authorizationServer(options) : Object</key>
+   * Creates an OAuth issuer. For JWT access tokens set `tokenFormat: "jwt"` and supply `signingKey`
+   * with `id`, `keyPair` and `algorithm` (RS256 by default). For RFC 9964, configure ML-DSA-44,
+   * ML-DSA-65 or ML-DSA-87 separately for signing, client assertions and `dpopAlgorithms`.
+   * Use `verificationKeys` for public overlap keys during rotation.
+   * </odoc>
+   */
   OpenWrap.server.prototype.oauth.authorizationServer = function(options) {
     // All public endpoint URLs derive from the configured issuer.
     if (!isMap(options) || !identifier(options.issuer)) invalid("issuer")
@@ -140,15 +149,47 @@
     if (!Number.isInteger(maxClients) || maxClients < 1 || maxClients > 10000) invalid("client capacity")
     var tokenFormat = options.tokenFormat || "opaque", signing = options.signingKey
     if (tokenFormat !== "opaque" && tokenFormat !== "jwt") invalid("token format")
-    if (tokenFormat === "jwt" && (!isMap(signing) || !names(signing.id) ||
-        !(signing.keyPair instanceof java.security.KeyPair) ||
-        !(signing.keyPair.getPrivate() instanceof java.security.interfaces.RSAPrivateKey) ||
-        !(signing.keyPair.getPublic() instanceof java.security.interfaces.RSAPublicKey) ||
-        signing.keyPair.getPrivate().getModulus().bitLength() < 2048 ||
-        signing.keyPair.getPrivate().getModulus().compareTo(signing.keyPair.getPublic().getModulus()) !== 0)) invalid("signing key")
-    var publicKey
-    if (tokenFormat === "jwt") publicKey = jose.security.Jwks.builder().key(signing.keyPair.getPublic())
-      .algorithm("RS256").id(signing.id).build()
+
+    // Bind each issuer or client key to one permitted algorithm before accepting requests.
+    var publicAlgorithm = (key, id) => {
+      if (id === "RS256") {
+        if (!(key instanceof java.security.interfaces.RSAPublicKey) || key.getModulus().bitLength() < 2048) invalid("RSA key")
+        return jose.Jwts.SIG.RS256
+      }
+      if (!ow.server.jwt.__isMLDSA(id) || !(key instanceof java.security.PublicKey)) invalid("signature algorithm")
+      var alg = ow.server.jwt.__algorithm(id)
+      alg.requireVerifier()
+      alg.checkKey(key)
+      return alg
+    }
+    var publicKeys = [], signingAlgorithm
+    if (tokenFormat === "jwt") {
+      if (!isMap(signing) || !names(signing.id) || !(signing.keyPair instanceof java.security.KeyPair)) invalid("signing key")
+      signing = { id: signing.id, keyPair: signing.keyPair, algorithm: own(signing, "algorithm") ? signing.algorithm : "RS256" }
+      var pair = signing.keyPair
+      signingAlgorithm = publicAlgorithm(pair.getPublic(), signing.algorithm)
+      if (signing.algorithm === "RS256") {
+        if (!(pair.getPrivate() instanceof java.security.interfaces.RSAPrivateKey) ||
+            pair.getPrivate().getModulus().compareTo(pair.getPublic().getModulus()) !== 0) invalid("signing key")
+      } else signingAlgorithm.checkPair(pair)
+
+      // Publish only public material, including optional overlap keys during rotation.
+      var overlap = own(options, "verificationKeys") ? options.verificationKeys : []
+      if (!isArray(overlap) || overlap.length > 63) invalid("verification keys")
+      var publish = (id, key, alg) => {
+        if (!names(id) || publicKeys.some(entry => entry.kid === id)) invalid("signing key ID")
+        if (alg === "RS256") {
+          var jwk = jose.security.Jwks.builder().key(key).algorithm(alg).id(id).build()
+          publicKeys.push(JSON.parse(String(jose.security.Jwks.json(jwk))))
+        } else publicKeys.push(Object.assign({ kid: id }, ow.server.jwt.toJWK(key)))
+      }
+      publish(signing.id, pair.getPublic(), signing.algorithm)
+      overlap.forEach(entry => {
+        if (!isMap(entry)) invalid("verification key")
+        publicAlgorithm(entry.publicKey, entry.algorithm)
+        publish(entry.id, entry.publicKey, entry.algorithm)
+      })
+    }
 
     // Validate the deployment's pre-registered resource and client policies.
     if (!isMap(options.resources) || !isMap(options.clients)) invalid("clients and resources")
@@ -166,11 +207,12 @@
       if (!names(id) || !isMap(client) || !isMap(client.resources) || own(clients, id) ||
           Object.keys(clients).length >= maxClients) invalid("client policy")
       var method = client.tokenEndpointAuthMethod || "client_secret_basic"
-      var verifier, assertionVerifier
+      var verifier, assertionVerifier, assertionAlgorithm
       if (method === "private_key_jwt") {
-        if (!names(client.keyId) || !(client.publicKey instanceof java.security.interfaces.RSAPublicKey) ||
-            client.publicKey.getModulus().bitLength() < 2048) invalid("client assertion key")
-        assertionVerifier = jose.Jwts.parser().verifyWith(client.publicKey).build()
+        if (!names(client.keyId)) invalid("client assertion key")
+        assertionAlgorithm = own(client, "algorithm") ? client.algorithm : "RS256"
+        publicAlgorithm(client.publicKey, assertionAlgorithm)
+        assertionVerifier = ow.server.jwt.__publicVerifier(client.publicKey, assertionAlgorithm, 0)
       } else if (method === "none") {
         if (!interactive || client.introspection) invalid("public client authentication")
       } else if (method === "tls_client_auth" || method === "self_signed_tls_client_auth") {
@@ -204,12 +246,18 @@
             !scopes.every(scope => resources[resource].scopes.indexOf(scope) >= 0)) invalid("client scopes")
         allowed[resource] = scopes
       })
-      clients[id] = { method: method, verifier: verifier, assertionVerifier: assertionVerifier, keyId: client.keyId,
+      clients[id] = { method: method, verifier: verifier, assertionVerifier: assertionVerifier, assertionAlgorithm: assertionAlgorithm, keyId: client.keyId,
         resources: allowed, introspection: client.introspection === true, senderConstraint: sender,
         certificateThumbprint: client.certificateThumbprint, redirects: redirects.slice(), allowRefresh: client.allowRefresh === true,
         generation: generation }
     }
     Object.keys(options.clients).forEach(id => addClient(id, options.clients[id], "configured:" + id))
+
+    // Validate proof policy before acquiring persistent storage.
+    var origin = scheme + "://" + String(uri.getRawAuthority()), resourceURL = origin + path
+    var dpop = ow.server.oauth.__proofVerifier({ mode: "required", methods: ["dpop"], nonceRequired: true,
+      dpopAlgorithms: options.dpopAlgorithms },
+      resourceURL + "/token", options.allowLoopbackHTTP === true)
 
     var lock = new java.util.concurrent.locks.ReentrantLock()
     var tokens = tokenStore(options.storage, issuer), assertions = new java.util.LinkedHashMap(), state = { mounted: false, closed: false }
@@ -218,9 +266,6 @@
     var authRequests = new java.util.LinkedHashMap(), codes = new java.util.LinkedHashMap()
     var pushedRequests = new java.util.LinkedHashMap()
     var refreshTokens = new java.util.LinkedHashMap(), refreshFamilies = new java.util.LinkedHashMap()
-    var origin = scheme + "://" + String(uri.getRawAuthority()), resourceURL = origin + path
-    var dpop = ow.server.oauth.__proofVerifier({ mode: "required", methods: ["dpop"], nonceRequired: true },
-      resourceURL + "/token", options.allowLoopbackHTTP === true)
     var run = fn => {
       if (!lock.tryLock(5000, unit)) return reply({ error: "temporarily_unavailable" }, 503)
       try {
@@ -266,10 +311,10 @@
         if (segments.length !== 3 || !segments.every(part => /^[\w-]+$/.test(part))) return
         var decoded = java.util.Base64.getUrlDecoder()
         var header = JSON.parse(af.fromBytes2String(decoded.decode(segments[0])))
-        if (header.alg !== "RS256" || header.kid !== client.keyId ||
+        if (header.alg !== client.assertionAlgorithm || header.kid !== client.keyId ||
             (isDef(header.typ) && header.typ !== "client-authentication+jwt") ||
             ["crit", "jwk", "jku", "x5u", "x5c", "zip", "b64"].some(name => own(header, name))) return
-        claims = client.assertionVerifier.parseSignedClaims(assertion).getPayload()
+        claims = client.assertionVerifier(assertion).getPayload()
         var audience = claims.getAudience(), issued = claims.getIssuedAt()
         if (claims.getExpiration() === null || issued === null || claims.getId() === null || audience === null) return
         expiry = Number(claims.getExpiration().getTime())
@@ -342,7 +387,7 @@
         iat: iat, exp: iat + ttl, jti: secret(), client_id: auth.id, scope: scopes.join(" ") }
       if (isDef(confirmation)) claims.cnf = confirmation
       var token = tokenFormat === "jwt" ? String(jose.Jwts.builder().header().type("at+jwt").keyId(signing.id).and()
-        .claims(af.toJavaMap(claims)).signWith(signing.keyPair.getPrivate(), jose.Jwts.SIG.RS256).compact()) : secret()
+        .claims(af.toJavaMap(claims)).signWith(signing.keyPair.getPrivate(), signingAlgorithm).compact()) : secret()
       tokens.save(tokenKey(token), Object.assign({ resource: resource, token_type: tokenType, clientGeneration: auth.client.generation }, claims))
       return { access_token: token, token_type: tokenType, expires_in: ttl, scope: claims.scope }
     }
@@ -602,7 +647,6 @@
       introspection_endpoint: resourceURL + "/introspect", revocation_endpoint: resourceURL + "/revoke",
       grant_types_supported: grants.slice(), response_types_supported: interactive ? ["code"] : [], scopes_supported: Array.from(allScopes),
       token_endpoint_auth_methods_supported: isDef(registrationVerifier) ? Array.from(new Set(methods.concat("none"))) : methods }
-    if (methods.indexOf("private_key_jwt") >= 0) discovery.token_endpoint_auth_signing_alg_values_supported = ["RS256"]
     var metadata = req => {
       if (req.method !== "GET") return reply("", 405, { Allow: "GET" })
       if (state.closed) return oauthError("temporarily_unavailable", 503)
@@ -611,10 +655,12 @@
       if (isDef(registrationVerifier)) activeMethods.push("none")
       advertised.token_endpoint_auth_methods_supported = Array.from(new Set(activeMethods))
       if (Object.keys(clients).some(id => !clients[id].disabled && clients[id].senderConstraint === "dpop")) {
-        advertised.dpop_signing_alg_values_supported = ["ES256"]
+        advertised.dpop_signing_alg_values_supported = dpop.algorithms.slice()
       }
-      if (activeMethods.indexOf("private_key_jwt") >= 0) advertised.token_endpoint_auth_signing_alg_values_supported = ["RS256"]
-      else delete advertised.token_endpoint_auth_signing_alg_values_supported
+      if (activeMethods.indexOf("private_key_jwt") >= 0) {
+        advertised.token_endpoint_auth_signing_alg_values_supported = Array.from(new Set(Object.keys(clients)
+          .filter(id => !clients[id].disabled && clients[id].method === "private_key_jwt").map(id => clients[id].assertionAlgorithm)))
+      }
       return reply(advertised, 200)
     }
     var routes = Object.create(null)
@@ -637,10 +683,10 @@
     routes[path + "/token"] = issue
     routes[path + "/introspect"] = inspect
     routes[path + "/revoke"] = revoke
-    if (isDef(publicKey)) {
+    if (publicKeys.length) {
       discovery.jwks_uri = resourceURL + "/jwks"
       routes[path + "/jwks"] = req => req.method === "GET" ?
-        reply({ keys: [JSON.parse(String(jose.security.Jwks.json(publicKey)))] }, 200) : reply("", 405, { Allow: "GET" })
+        reply({ keys: publicKeys }, 200) : reply("", 405, { Allow: "GET" })
     }
     var routePaths = Object.keys(routes)
     return Object.freeze({

@@ -1,0 +1,29 @@
+include:
+- autoTestAll.common.yaml
+
+jobs:
+# Exercise RFC 9964 keys and signed maps.
+- name: MLDSA::JWT
+  to: OpenAF Test
+  exec: args.func = require("autoTestAll.MLDSA.js").testJWT
+
+# Require client assertions, issuer signatures and DPoP over HTTP.
+- name: MLDSA::OAuth
+  to: OpenAF Test
+  exec: args.func = require("autoTestAll.MLDSA.js").testOAuth
+
+# Check JWKS rotation and algorithm binding.
+- name: MLDSA::Rotation
+  to: OpenAF Test
+  exec: args.func = require("autoTestAll.MLDSA.js").testRotation
+
+# Run the bundled OAFP and strict oJob consumers.
+- name: MLDSA::Consumers
+  to: OpenAF Test
+  exec: args.func = require("autoTestAll.MLDSA.js").testConsumers
+
+todo:
+- MLDSA::JWT
+- MLDSA::OAuth
+- MLDSA::Rotation
+- MLDSA::Consumers

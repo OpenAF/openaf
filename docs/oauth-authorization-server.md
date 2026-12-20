@@ -3,8 +3,10 @@
 Use `ow.server.oauth.authorizationServer(options)` to issue short-lived access
 tokens to pre-registered machine clients. The issuer provides authorization
 server metadata, token issuance, introspection and revocation. Select
-`tokenFormat: "jwt"` and supply an RSA signing key pair and key ID to issue
-typed JWT access tokens and publish JWKS.
+`tokenFormat: "jwt"` and supply a signing key pair and key ID to issue
+typed JWT access tokens and publish JWKS. RS256 remains the default. See
+[ML-DSA configuration and rotation](jwt-ml-dsa.md#oauth-configuration) for RFC 9964
+signing keys, per-client assertion algorithms, DPoP and public overlap keys.
 
 For a local demonstration, set `REPORTS_CLIENT_SECRET` and
 `REPORTS_VERIFIER_SECRET` to separate generated secrets. Start the server with

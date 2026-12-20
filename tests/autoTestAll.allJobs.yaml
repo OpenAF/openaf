@@ -4,6 +4,7 @@ include:
 - autoTestAll.JSONC.yaml
 - autoTestAll.MCPOAuth.yaml
 - autoTestAll.OAuthClient.yaml
+- autoTestAll.MLDSA.yaml
 - autoTestAll.OAuthSender.yaml
 - autoTestAll.common.yaml
 - autoTestAll.Test.yaml

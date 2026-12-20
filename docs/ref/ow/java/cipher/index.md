@@ -28,7 +28,7 @@ Given an encoded base 64 key (with ow.java.cipher.key2encode) returns the corres
 
 Sources:
 
-- js/owrap.java.js:1489
+- js/owrap.java.js:1535
 
 <a id="api-ow-java-cipher-decode2msg-e8b5f584"></a>
 
@@ -40,7 +40,7 @@ Given aEncodedMessage base 64 string returns the original message.
 
 Sources:
 
-- js/owrap.java.js:1478
+- js/owrap.java.js:1524
 
 <a id="api-ow-java-cipher-decodekey-cdb2d914"></a>
 
@@ -52,7 +52,7 @@ Decode aString base64 key representation (from encodeKey) into a public or priva
 
 Sources:
 
-- js/owrap.java.js:1679
+- js/owrap.java.js:1725
 
 <a id="api-ow-java-cipher-decrypt-f0820671"></a>
 
@@ -64,7 +64,7 @@ Given a previously encrypted message will return the corresponding decrypted mes
 
 Sources:
 
-- js/owrap.java.js:1514
+- js/owrap.java.js:1560
 
 <a id="api-ow-java-cipher-decrypt4text-f93286cb"></a>
 
@@ -88,7 +88,7 @@ Given a previously encrypted aInputStream will return the corresponding decrypte
 
 Sources:
 
-- js/owrap.java.js:1533
+- js/owrap.java.js:1579
 
 <a id="api-ow-java-cipher-encodecert-09cfac09"></a>
 
@@ -100,7 +100,7 @@ Encodes aCert(ificate) into a base64 PEM representation.
 
 Sources:
 
-- js/owrap.java.js:1646
+- js/owrap.java.js:1692
 
 <a id="api-ow-java-cipher-encodekey-0c580584"></a>
 
@@ -112,7 +112,7 @@ Encodes private (isPrivate = true) or public key into a base64 key representatio
 
 Sources:
 
-- js/owrap.java.js:1662
+- js/owrap.java.js:1708
 
 <a id="api-ow-java-cipher-encrypt-9357f952"></a>
 
@@ -160,7 +160,7 @@ Generates a certificate with aDn (defaults to "cn=openaf"), using aPublicKey and
 
 Sources:
 
-- js/owrap.java.js:1702
+- js/owrap.java.js:1748
 
 <a id="api-ow-java-cipher-genkeypair-e89ce85c"></a>
 
@@ -172,7 +172,7 @@ Given aKeySize (e.g. 2048, 3072, 4096, 7680 and 15360) will return a map with pu
 
 Sources:
 
-- js/owrap.java.js:1550
+- js/owrap.java.js:1596
 
 <a id="api-ow-java-cipher-getcert4file-e5429d53"></a>
 
@@ -184,7 +184,7 @@ Given a X509 certificate aFile will return the corresponding Java certificate ob
 
 Sources:
 
-- js/owrap.java.js:1628
+- js/owrap.java.js:1674
 
 <a id="api-ow-java-cipher-getcert4string-35fe731b"></a>
 
@@ -196,7 +196,7 @@ Given a X509 certificate string will return the corresponding Java certificate o
 
 Sources:
 
-- js/owrap.java.js:1610
+- js/owrap.java.js:1656
 
 <a id="api-ow-java-cipher-key2encode-8eb16dca"></a>
 
@@ -208,7 +208,7 @@ Given aKey (from ow.java.cipher.readKey4File or genKeyPair) returns the base 64 
 
 Sources:
 
-- js/owrap.java.js:1455
+- js/owrap.java.js:1501
 
 <a id="api-ow-java-cipher-msg2encode-117794d8"></a>
 
@@ -220,7 +220,7 @@ Given anEncryptedMessage returns the base 64 encoded string.
 
 Sources:
 
-- js/owrap.java.js:1467
+- js/owrap.java.js:1513
 
 <a id="api-ow-java-cipher-readkey4file-f85d79bd"></a>
 
@@ -228,11 +228,14 @@ Sources:
 
 ### ow.java.cipher.readKey4File(aFilename, isPrivate, anAlgorithm) : Key
 
-Given a key file previously saved with ow.java.cipher.saveKey2File returns the Key object to use with other functions. If the aKey is private isPrivate must be true, if public is must be false. Optionally a key anAlgorithm can be provided (defaults to RSA).
+Given a key file previously saved with ow.java.cipher.saveKey2File returns the Key object to use with other functions.
+If the aKey is private isPrivate must be true, if public is must be false.
+Optionally a key anAlgorithm can be provided (defaults to RSA).
+For `ML-DSA-44`, `ML-DSA-65` or `ML-DSA-87`, read an AKP JWK, PKCS#8 private key or X.509 public key (DER, PEM or base64).
 
 Sources:
 
-- js/owrap.java.js:1397
+- js/owrap.java.js:1412
 
 <a id="api-ow-java-cipher-readkey4stream-23da137e"></a>
 
@@ -240,11 +243,14 @@ Sources:
 
 ### ow.java.cipher.readKey4Stream(aInputStream, isPrivate, anAlgorithm) : Key
 
-Given a key on aInputStream previously saved with ow.java.cipher.saveKey2Stream returns the Key object to use with other functions. If the aKey is private isPrivate must be true, if public is must be false. Optionally a key anAlgorithm can be provided (defaults to RSA).
+Given a key on aInputStream previously saved with ow.java.cipher.saveKey2Stream returns the Key object to use with other functions.
+If the aKey is private isPrivate must be true, if public is must be false.
+Optionally a key anAlgorithm can be provided (defaults to RSA).
+For `ML-DSA-44`, `ML-DSA-65` or `ML-DSA-87`, read an AKP JWK, PKCS#8 private key or X.509 public key (DER, PEM or base64).
 
 Sources:
 
-- js/owrap.java.js:1424
+- js/owrap.java.js:1441
 
 <a id="api-ow-java-cipher-readkey4string-143dc597"></a>
 
@@ -252,11 +258,14 @@ Sources:
 
 ### ow.java.cipher.readKey4String(aString, isPrivate, anAlgorithm) : Key
 
-Given a key on aString previously saved with ow.java.cipher.saveKey2String returns the Key object to use with other functions. If the aKey is private isPrivate must be true, if public is must be false. Optionally a key anAlgorithm can be provided (defaults to RSA).
+Given a key on aString previously saved with ow.java.cipher.saveKey2String returns the Key object to use with other functions.
+If the aKey is private isPrivate must be true, if public is must be false.
+Optionally a key anAlgorithm can be provided (defaults to RSA).
+For `ML-DSA-44`, `ML-DSA-65` or `ML-DSA-87`, read an AKP JWK, PKCS#8 private key or X.509 public key (DER, PEM or base64).
 
 Sources:
 
-- js/owrap.java.js:1411
+- js/owrap.java.js:1427
 
 <a id="api-ow-java-cipher-savekey2file-c8be4e37"></a>
 
@@ -264,7 +273,10 @@ Sources:
 
 ### ow.java.cipher.saveKey2File(aFilename, aKey, isPrivate, anAlgorithm)
 
-Given a public or private aKey (from ow.java.cipher.readKey4File or genKeyPair) tries to save it to aFilename. If the aKey is private isPrivate must be true, if public is must be false. Optionally a key anAlgorithm can be provided (defaults to RSA).
+Given a public or private aKey (from ow.java.cipher.readKey4File or genKeyPair) tries to save it to aFilename. If
+the aKey is private isPrivate must be true, if public is must be false.
+Optionally a key anAlgorithm can be provided (defaults to RSA).
+For `ML-DSA-44`, `ML-DSA-65` or `ML-DSA-87`, write base64 PKCS#8 private or X.509 public keys.
 
 Sources:
 
@@ -276,11 +288,14 @@ Sources:
 
 ### ow.java.cipher.saveKey2Stream(aOutputStream, isPrivate, anAlgorithm) : String
 
-Given a public or private aKey (from ow.java.cipher.readKey4File or genKeyPair) tries to return output to aOutputStream. If the aKey is private isPrivate must be true, if public is must be false. Optionally a key anAlgorithm can be provided (defaults to RSA).
+Given a public or private aKey (from ow.java.cipher.readKey4File or genKeyPair) tries to return output to aOutputStream. If
+the aKey is private isPrivate must be true, if public is must be false.
+Optionally a key anAlgorithm can be provided (defaults to RSA).
+For `ML-DSA-44`, `ML-DSA-65` or `ML-DSA-87`, write base64 PKCS#8 private or X.509 public keys.
 
 Sources:
 
-- js/owrap.java.js:1364
+- js/owrap.java.js:1366
 
 <a id="api-ow-java-cipher-savekey2string-f3123667"></a>
 
@@ -288,11 +303,14 @@ Sources:
 
 ### ow.java.cipher.saveKey2String(aKey, isPrivate, anAlgorithm) : String
 
-Given a public or private aKey (from ow.java.cipher.readKey4File or genKeyPair) tries to return a string representation. If the aKey is private isPrivate must be true, if public is must be false. Optionally a key anAlgorithm can be provided (defaults to RSA).
+Given a public or private aKey (from ow.java.cipher.readKey4File or genKeyPair) tries to return a string representation. If
+the aKey is private isPrivate must be true, if public is must be false.
+Optionally a key anAlgorithm can be provided (defaults to RSA).
+For `ML-DSA-44`, `ML-DSA-65` or `ML-DSA-87`, write base64 PKCS#8 private or X.509 public keys.
 
 Sources:
 
-- js/owrap.java.js:1350
+- js/owrap.java.js:1351
 
 <a id="api-ow-java-cipher-sign-0917bda5"></a>
 
@@ -304,7 +322,7 @@ Tries to sign the contents from aInputStream using aPrivateKey. Return the signa
 
 Sources:
 
-- js/owrap.java.js:1570
+- js/owrap.java.js:1616
 
 <a id="api-ow-java-cipher-symdecrypt-f98cdbf0"></a>
 
@@ -352,5 +370,5 @@ Given aInputStream and aPublicKey will verify if the signatureToVerify is valid.
 
 Sources:
 
-- js/owrap.java.js:1591
+- js/owrap.java.js:1637
 

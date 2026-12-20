@@ -57,44 +57,52 @@ var proofHeader = jwt => JSON.parse(String(new java.lang.String(
 var safeNonce = value => isString(value) && /^[A-Za-z0-9._~+\/-]{1,512}={0,2}$/.test(value)
 
 function proofKey(options, client) {
-  if (!isMap(options) || options.type !== "dpop" || (isDef(options.algorithm) && options.algorithm !== "ES256") ||
+  var id = isMap(options) && Object.prototype.hasOwnProperty.call(options, "algorithm") ? options.algorithm : "ES256"
+  var pq = ow.server.jwt.__isMLDSA(id)
+  if (!isMap(options) || options.type !== "dpop" || (!pq && id !== "ES256") ||
       (isDef(options.keyPair) && !(options.keyPair instanceof java.security.KeyPair)) ||
       (isDef(options.keyPair) && isDef(options.keyStore))) {
-    throw new Error("OAuth DPoP requires one ES256 key source")
+    throw new Error("Unsupported OAuth DPoP algorithm or key source")
   }
-  var pair = options.keyPair
+  var pair = options.keyPair, alg = ow.server.jwt.__algorithm(id)
   if (isDef(options.keyStore)) {
     var config = options.keyStore
     if (!isMap(config) || config.type !== "sec" || !isString(config.profile) || !config.profile.length ||
         !isString(client.issuer) || !isString(client.resource)) throw new Error("Persistent DPoP requires an issuer, resource and key profile")
-    var key = "oauth-dpop-v1-" + sha256(JSON.stringify([config.profile, client.issuer, client.clientId, client.resource]))
+    var identity = [config.profile, client.issuer, client.clientId, client.resource]
+    if (pq) identity.push(id)
+    var key = "oauth-dpop-v1-" + sha256(JSON.stringify(identity))
     var store = ow.server.httpd.__oauth2SecTokenStore(config, "oauth-dpop")
     try {
       store.withLock(key, () => {
         var record = store.load(key)
         if (isUnDef(record)) {
-          pair = ow.server.jwt.genKey("ES256")
+          pair = ow.server.jwt.genKey(id)
           var encoder = java.util.Base64.getEncoder()
           store.save(key, { version: 1, publicKey: String(encoder.encodeToString(pair.getPublic().getEncoded())),
             privateKey: String(encoder.encodeToString(pair.getPrivate().getEncoded())) })
         } else {
           if (!isMap(record) || record.version !== 1 || !isString(record.publicKey) || !isString(record.privateKey) ||
-              record.publicKey.length > 1024 || record.privateKey.length > 1024) throw new Error("Invalid DPoP key record")
-          var decoder = java.util.Base64.getDecoder(), factory = java.security.KeyFactory.getInstance("EC")
+              record.publicKey.length > (pq ? 4096 : 1024) || record.privateKey.length > (pq ? 8192 : 1024)) throw new Error("Invalid DPoP key record")
+          var decoder = java.util.Base64.getDecoder(), factory = java.security.KeyFactory.getInstance(pq ? id : "EC")
           pair = new java.security.KeyPair(factory.generatePublic(new java.security.spec.X509EncodedKeySpec(decoder.decode(record.publicKey))),
             factory.generatePrivate(new java.security.spec.PKCS8EncodedKeySpec(decoder.decode(record.privateKey))))
         }
       })
     } catch(e) { throw new Error("OAuth DPoP key storage failed") }
   }
-  if (isUnDef(pair)) pair = ow.server.jwt.genKey("ES256")
-  var jwk = jose.security.Jwks.builder().key(pair.getPublic()).build()
+  if (isUnDef(pair)) pair = ow.server.jwt.genKey(id)
+  var jwk
+  if (pq) alg.checkPair(pair)
+  else jwk = jose.security.Jwks.builder().key(pair.getPublic()).build()
   return (url, method, nonce, token) => {
-    var builder = jose.Jwts.builder().header().type("dpop+jwt").add("jwk", jwk).and()
+    var builder = jose.Jwts.builder().header().type("dpop+jwt").and()
       .id(randomId()).claim("iat", Math.floor(now() / 1000)).claim("htm", method).claim("htu", url)
+    if (pq) Packages.openaf.oauth.AkpProof.attach(builder, alg, pair.getPublic())
+    else builder.header().add("jwk", jwk).and()
     if (safeNonce(nonce)) builder.claim("nonce", nonce)
     if (isDef(token)) builder.claim("ath", tokenHash(token))
-    return String(builder.signWith(pair.getPrivate(), jose.Jwts.SIG.ES256).compact())
+    return String(builder.signWith(pair.getPrivate(), alg).compact())
   }
 }
 
@@ -103,6 +111,13 @@ function proofVerifier(options, resource, loopback) {
       !isArray(options.methods) || options.methods.length !== 1 || options.methods[0] !== "dpop") {
     throw new Error("Unsupported OAuth sender constraint policy")
   }
+  // RFC 9449 requires an explicitly acceptable asymmetric JWS algorithm.
+  var algorithms = typeof options.dpopAlgorithms === "undefined" ? ["ES256"] : options.dpopAlgorithms
+  if (!isArray(algorithms) || !algorithms.length ||
+      !algorithms.every(id => id === "ES256" || ow.server.jwt.__isMLDSA(id))) throw new Error("Invalid DPoP algorithms")
+  algorithms = Array.from(new Set(algorithms))
+  algorithms.filter(ow.server.jwt.__isMLDSA).forEach(id => ow.server.jwt.__algorithm(id).requireVerifier())
+  var proofLimit = algorithms.some(ow.server.jwt.__isMLDSA) ? 16384 : 4096
   var target = tokenTarget(resource, loopback)
   var path = options.internalPath || String(oauthURL(target, loopback).encodedPath())
   var maxAge = _$(options.proofMaxAgeSeconds).isNumber().default(60)
@@ -137,24 +152,37 @@ function proofVerifier(options, resource, loopback) {
     } finally { mutex.unlock() }
   }
   return {
-    required: options.mode === "required", nonce: nonce,
+    required: options.mode === "required", nonce: nonce, algorithms: algorithms,
     validate: (request, proof, digest, token) => {
       // Only an exact configured route can supply the public request target.
       if (!isString(request.uri) || request.uri.split("?")[0] !== path ||
-          !isString(proof) || proof.length > 4096 || !/^[\w-]+\.[\w-]+\.[\w-]+$/.test(proof)) return { error: "invalid_dpop_proof" }
+          !isString(proof) || proof.length > proofLimit || !/^[\w-]+\.[\w-]+\.[\w-]+$/.test(proof)) return { error: "invalid_dpop_proof" }
       var h, claims, thumb, issued
       try {
         h = proofHeader(proof)
-        if (!isMap(h) || h.typ !== "dpop+jwt" || h.alg !== "ES256" || !isMap(h.jwk) ||
-            ["crit", "zip", "b64", "jku", "x5u", "x5c"].some(key => Object.prototype.hasOwnProperty.call(h, key)) ||
-            h.jwk.kty !== "EC" || h.jwk.crv !== "P-256" ||
-            !isString(h.jwk.x) || !isString(h.jwk.y) || !/^[\w-]{43}$/.test(h.jwk.x) || !/^[\w-]{43}$/.test(h.jwk.y) ||
-            Object.keys(h.jwk).some(key => ["kty", "crv", "x", "y", "alg", "kid", "use", "key_ops"].indexOf(key) < 0) ||
-            (isDef(h.jwk.alg) && h.jwk.alg !== "ES256")) return { error: "invalid_dpop_proof" }
-        var jwk = jose.security.Jwks.parser().build().parse(JSON.stringify(h.jwk))
-        thumb = String(jwk.thumbprint())
+        if (!isMap(h) || h.typ !== "dpop+jwt" || algorithms.indexOf(h.alg) < 0 || !isMap(h.jwk) ||
+            ["crit", "zip", "b64", "jku", "x5u", "x5c"].some(key => Object.prototype.hasOwnProperty.call(h, key))) {
+          return { error: "invalid_dpop_proof" }
+        }
+
+        // Hash only the required public members in RFC 9964 section 6 order.
+        var publicKey
+        if (ow.server.jwt.__isMLDSA(h.alg)) {
+          if (h.jwk.alg !== h.alg || Object.keys(h.jwk).some(key =>
+              ["kty", "alg", "pub", "kid", "use", "key_ops"].indexOf(key) < 0)) return { error: "invalid_dpop_proof" }
+          publicKey = ow.server.jwt.fromJWK(h.jwk)
+          thumb = tokenHash(JSON.stringify(ow.server.jwt.toJWK(publicKey)))
+        } else {
+          if (proof.length > 4096 || h.jwk.kty !== "EC" || h.jwk.crv !== "P-256" ||
+              !isString(h.jwk.x) || !isString(h.jwk.y) || !/^[\w-]{43}$/.test(h.jwk.x) || !/^[\w-]{43}$/.test(h.jwk.y) ||
+              Object.keys(h.jwk).some(key => ["kty", "crv", "x", "y", "alg", "kid", "use", "key_ops"].indexOf(key) < 0) ||
+              (isDef(h.jwk.alg) && h.jwk.alg !== "ES256")) return { error: "invalid_dpop_proof" }
+          var jwk = jose.security.Jwks.parser().build().parse(JSON.stringify(h.jwk))
+          publicKey = jwk.toKey()
+          thumb = String(jwk.thumbprint())
+        }
         if (isDef(digest) && thumb !== digest) return { error: "invalid_dpop_proof" }
-        claims = jose.Jwts.parser().verifyWith(jwk.toKey()).build().parseSignedClaims(proof).getPayload()
+        claims = ow.server.jwt.__publicVerifier(publicKey, h.alg, 0, true)(proof).getPayload()
         var iat = claims.getIssuedAt()
         if (iat === null) return { error: "invalid_dpop_proof" }
         issued = Number(iat.getTime())
@@ -168,6 +196,20 @@ function proofVerifier(options, resource, loopback) {
       return { thumbprint: thumb }
     }
   }
+}
+
+// Validate the local assertion policy before consulting a stored credential or endpoint.
+function assertionSigner(options) {
+  var id = Object.prototype.hasOwnProperty.call(options, "algorithm") ? options.algorithm : "RS256"
+  if (ow.server.jwt.__isMLDSA(id)) {
+    var alg = ow.server.jwt.__algorithm(id)
+    if (!(options.privateKey instanceof java.security.PrivateKey)) throw new Error("OAuth assertion requires a private key")
+    alg.checkKey(options.privateKey)
+    java.security.Signature.getInstance(id)
+    return alg
+  }
+  if (["RS256", "PS256", "ES256"].indexOf(id) < 0) throw new Error("Unsupported OAuth assertion algorithm")
+  return ow.server.jwt.__algorithm(id)
 }
 
 // Use an isolated client for control-plane requests, without application cookies or authentication.
@@ -194,10 +236,8 @@ function oauthExchange(options, endpoint, parameters, legacy, binding, retried, 
     if (!isString(options.issuer) || !isString(options.keyId) || !isJavaObject(options.privateKey)) {
       throw new Error("OAuth client assertion requires an issuer, key ID and private key")
     }
-    var algorithm = options.algorithm || "RS256"
-    if (["RS256", "PS256", "ES256", "ML-DSA-65"].indexOf(algorithm) < 0) throw new Error("Unsupported OAuth assertion algorithm")
     var time = Math.floor(now() / 1000), jwt = Packages.io.jsonwebtoken
-    var signing = algorithm === "ML-DSA-65" ? Packages.openaf.oauth.MLDSA65.INSTANCE : jwt.Jwts.SIG[algorithm]
+    var signing = assertionSigner(options)
     params.client_assertion_type = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer"
     try {
       params.client_assertion = String(jwt.Jwts.builder().header().type("client-authentication+jwt").keyId(options.keyId).and()
@@ -359,6 +399,8 @@ OpenWrap.server.prototype.oauth = {
    * <odoc format="markdown">
    * <key>ow.server.oauth.client(options) : Object</key>
    * Creates an OAuth client for a configured issuer or token endpoint.
+   * For `private_key_jwt`, configure `algorithm`, `keyId` and `privateKey`. Set `senderConstraint.algorithm`
+   * independently for DPoP. Both support ML-DSA-44, ML-DSA-65 and ML-DSA-87 with a capable JCA provider.
    * </odoc>
    */
   client: function(options) {
@@ -366,6 +408,7 @@ OpenWrap.server.prototype.oauth = {
     var oauth = this, loopback = options.allowLoopbackHTTP === true
     var required = name => _$(options[name], name).isString().$_()
     required("clientId")
+    if (options.tokenEndpointAuthMethod === "private_key_jwt") assertionSigner(options)
     if (isMap(options.extraParams)) {
       var reserved = ["grant_type", "client_id", "client_secret", "client_assertion", "client_assertion_type",
         "scope", "resource", "audience", "refresh_token", "code", "code_verifier", "redirect_uri"]

@@ -101,7 +101,7 @@ Specify input format with `in=<format>`:
 * **`ini`**: INI configuration file parsed into key-value sections.
 * **`md`** / **`mdtable`** / **`mdcode`**: Markdown text, tables, or fenced code blocks.
 * **`sql`**: SQL statements or AST parsing.
-* **`jwt`**: Decodes JWT token headers and payload (`injwtsecret`, `injwtpubkey`).
+* **`jwt`**: Decodes JWT token headers and payload (`injwtverify`, `injwtsecret`, `injwtpubkey`, `injwtalg`).
 * **`openmetrics`**: Prometheus / OpenMetrics metric string parser.
 * **`xls`**: Excel spreadsheet reader (`inxlssheet`, `inxlsevalformulas`).
 * **`hsperf`**: Java HotSpot JVM performance counters (`/tmp/hsperfdata_*`).
@@ -146,9 +146,22 @@ Specify output format with `out=<format>`:
   * `openmetrics`: Prometheus metric format exporter (`metricsprefix`).
   * `envs`: Shell environment variable export script generation (`envscmd`, `envsprefix`).
   * `cmd`: Execute shell command per record (`outcmd`, `outcmdtmpl`).
-  * `jwt`: JWT token signer (`jwtsecret`, `jwtalg`).
+  * `jwt`: JWT token signer (`jwtsecret`, `jwtprivkey`, `jwtalg`).
   * `sql` / `db`: SQL INSERT statement generator or direct JDBC database batch inserter (`sqltable`, `dbjdbc`).
   * `ch`: OpenAF channel publisher (`ch`, `chkey`).
+
+### ML-DSA JWT files
+
+Use `ML-DSA-44`, `ML-DSA-65` or `ML-DSA-87` with a [capable provider](jwt-ml-dsa.md).
+Use a private AKP JWK or unencrypted PKCS#8 key to sign and a public AKP JWK or
+X.509 SubjectPublicKeyInfo key to verify. Binary keys can be DER, PEM or base64.
+
+```sh
+printf '%s' '{"subject":"service-a"}' | oafp in=json out=jwt jwtalg=ML-DSA-65 jwtprivkey=private.jwk > token.txt
+oafp in=jwt file=token.txt injwtverify=true injwtalg=ML-DSA-65 injwtpubkey=public.jwk out=json
+```
+
+Require `__verified: true` before using any claims. OAFP can display decoded claims even on verification failure.
 
 ---
 
