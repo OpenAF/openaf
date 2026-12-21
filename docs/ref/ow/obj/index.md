@@ -307,7 +307,7 @@ print(ow.obj.getPath(a, "b.d[0]")); // 0
 
 Sources:
 
-- js/owrap.obj.js:3363
+- js/owrap.obj.js:3374
 
 <a id="api-ow-obj-http-8655c780"></a>
 
@@ -348,7 +348,7 @@ Verifies if the provided aMap was signed with ow.obj.sign function.
 
 Sources:
 
-- js/owrap.obj.js:3468
+- js/owrap.obj.js:3479
 
 <a id="api-ow-obj-key2array-0bd0119c"></a>
 
@@ -372,7 +372,7 @@ Chooses a random object from the provided anArray. If aWeightField is provided t
 
 Sources:
 
-- js/owrap.obj.js:4344
+- js/owrap.obj.js:4355
 
 <a id="api-ow-obj-oneoffn-3f14d1a2"></a>
 
@@ -384,7 +384,7 @@ Equivalent to ow.obj.oneOf but each object is expected to have a field "fn" whic
 
 Sources:
 
-- js/owrap.obj.js:4364
+- js/owrap.obj.js:4375
 
 <a id="api-ow-obj-randomdaterange-f4af80ac"></a>
 
@@ -401,7 +401,7 @@ randomDateRange("yyyyMMdd hhmm", "19991231 2300", "20000101 0200");
 
 Sources:
 
-- js/owrap.obj.js:4396
+- js/owrap.obj.js:4407
 
 <a id="api-ow-obj-randomrange-81f23d1d"></a>
 
@@ -413,7 +413,7 @@ Generates a random long number between min and max.
 
 Sources:
 
-- js/owrap.obj.js:4386
+- js/owrap.obj.js:4397
 
 <a id="api-ow-obj-reorderarraymap-6be0aca9"></a>
 
@@ -437,7 +437,7 @@ Registers a JSON Schema under aKey in its selected draft engine. Keys and root $
 
 Sources:
 
-- js/owrap.obj.js:4010
+- js/owrap.obj.js:4021
 
 <a id="api-ow-obj-schemacheck-840a0ea0"></a>
 
@@ -449,7 +449,7 @@ Checks whether aSchema is valid in its selected dialect, returning true/false. U
 
 Sources:
 
-- js/owrap.obj.js:4065
+- js/owrap.obj.js:4076
 
 <a id="api-ow-obj-schemacompile-46ff050a"></a>
 
@@ -461,7 +461,7 @@ Compiles a JSON Schema into a reusable validator returning true/false with detai
 
 Sources:
 
-- js/owrap.obj.js:3981
+- js/owrap.obj.js:3992
 
 <a id="api-ow-obj-schemacreate-39665c7d"></a>
 
@@ -483,7 +483,7 @@ The returned object exposes:
 
 Sources:
 
-- js/owrap.obj.js:4464
+- js/owrap.obj.js:4475
 
 <a id="api-ow-obj-schemagenerator-1a87cab6"></a>
 
@@ -505,7 +505,7 @@ Special notation:
 
 Sources:
 
-- js/owrap.obj.js:4107
+- js/owrap.obj.js:4118
 
 <a id="api-ow-obj-schemainit-b593636d"></a>
 
@@ -517,7 +517,7 @@ Initializes JSON Schema validation once per process. Without options, enables $d
 
 Sources:
 
-- js/owrap.obj.js:3867
+- js/owrap.obj.js:3878
 
 <a id="api-ow-obj-schemaremove-6cc08108"></a>
 
@@ -529,7 +529,7 @@ Removes schemas by key/$id, regular expression, or schema object across the draf
 
 Sources:
 
-- js/owrap.obj.js:4032
+- js/owrap.obj.js:4043
 
 <a id="api-ow-obj-schemasamplegenerator-7eaf7afa"></a>
 
@@ -541,7 +541,7 @@ Tries to generate a sample JSON map based on the provided aJsonSchema. There is 
 
 Sources:
 
-- js/owrap.obj.js:4239
+- js/owrap.obj.js:4250
 
 <a id="api-ow-obj-schemavalidate-d4320f2c"></a>
 
@@ -553,7 +553,7 @@ Validates data against a schema object or registered key/$id. Returns true on su
 
 Sources:
 
-- js/owrap.obj.js:4076
+- js/owrap.obj.js:4087
 
 <a id="api-ow-obj-searcharray-9d9035a3"></a>
 
@@ -638,7 +638,7 @@ sprint(ow.obj.setPath(a, "b.c", 123)); // { a : 1, b : { c: 123, d: [0, 1] } }
 
 Sources:
 
-- js/owrap.obj.js:3401
+- js/owrap.obj.js:3412
 
 <a id="api-ow-obj-setsocksproxy-62a341ae"></a>
 
@@ -662,7 +662,7 @@ Given aMap and aKey will return a signed aMap using aHashFunction (defaults to s
 
 Sources:
 
-- js/owrap.obj.js:3441
+- js/owrap.obj.js:3452
 
 <a id="api-ow-obj-signverify-362b456d"></a>
 
@@ -674,7 +674,7 @@ Verifies the signature of a signed aMap with ow.obj.sign function given aKey. Re
 
 Sources:
 
-- js/owrap.obj.js:3485
+- js/owrap.obj.js:3496
 
 <a id="api-ow-obj-syncarray-5a0fa369"></a>
 
@@ -686,7 +686,7 @@ Creates an instance of a thread-safe array/list. Optionally it can be initialize
 
 Sources:
 
-- js/owrap.obj.js:3684
+- js/owrap.obj.js:3695
 
 <a id="api-ow-obj-syncmap-38570565"></a>
 
@@ -698,5 +698,5 @@ Creates an instance of a thread-safe map. Optionally it can be initialized with 
 
 Sources:
 
-- js/owrap.obj.js:3521
+- js/owrap.obj.js:3532
 

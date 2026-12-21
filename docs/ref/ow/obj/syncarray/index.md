@@ -12,7 +12,7 @@ Adds aObject to the internal array/list. If aPosition is provided it will be add
 
 Sources:
 
-- js/owrap.obj.js:3720
+- js/owrap.obj.js:3731
 
 <a id="api-ow-obj-syncarray-addall-c9dde818"></a>
 
@@ -24,7 +24,7 @@ Concatenates anArray with the internal array/list. If aPosition is provided it w
 
 Sources:
 
-- js/owrap.obj.js:3734
+- js/owrap.obj.js:3745
 
 <a id="api-ow-obj-syncarray-clear-3920852e"></a>
 
@@ -36,7 +36,7 @@ Clears the internal array/list.
 
 Sources:
 
-- js/owrap.obj.js:3835
+- js/owrap.obj.js:3846
 
 <a id="api-ow-obj-syncarray-foreach-11e26d37"></a>
 
@@ -48,7 +48,7 @@ Executes aFunction for each element in the internal array/list. The function sho
 
 Sources:
 
-- js/owrap.obj.js:3855
+- js/owrap.obj.js:3866
 
 <a id="api-ow-obj-syncarray-get-54ec6027"></a>
 
@@ -60,7 +60,7 @@ Returns the object on the internal array/list on position aIndex.
 
 Sources:
 
-- js/owrap.obj.js:3805
+- js/owrap.obj.js:3816
 
 <a id="api-ow-obj-syncarray-getjavaobject-0c47de3f"></a>
 
@@ -72,7 +72,7 @@ Returns the internal java object.
 
 Sources:
 
-- js/owrap.obj.js:3699
+- js/owrap.obj.js:3710
 
 <a id="api-ow-obj-syncarray-getunsafejavaobject-3a5ff888"></a>
 
@@ -84,7 +84,7 @@ Returns the internal java object without synchronization. Use with care&#33; Thi
 
 Sources:
 
-- js/owrap.obj.js:3709
+- js/owrap.obj.js:3720
 
 <a id="api-ow-obj-syncarray-indexof-29b8029f"></a>
 
@@ -96,7 +96,7 @@ Returns the position of aObject in the internal array/list.
 
 Sources:
 
-- js/owrap.obj.js:3845
+- js/owrap.obj.js:3856
 
 <a id="api-ow-obj-syncarray-isempty-67f0ac1e"></a>
 
@@ -108,7 +108,7 @@ Returns true if the internal array/list is empty.
 
 Sources:
 
-- js/owrap.obj.js:3779
+- js/owrap.obj.js:3790
 
 <a id="api-ow-obj-syncarray-length-a14947ee"></a>
 
@@ -120,7 +120,7 @@ Returns the current size of the internal array/list.
 
 Sources:
 
-- js/owrap.obj.js:3759
+- js/owrap.obj.js:3770
 
 <a id="api-ow-obj-syncarray-remove-6547795a"></a>
 
@@ -132,7 +132,7 @@ Removes the element at aIndex from the internal array/list.
 
 Sources:
 
-- js/owrap.obj.js:3815
+- js/owrap.obj.js:3826
 
 <a id="api-ow-obj-syncarray-set-84f396cb"></a>
 
@@ -144,7 +144,7 @@ Sets aObject overwriting the previous value at aIndex on the internal array/list
 
 Sources:
 
-- js/owrap.obj.js:3825
+- js/owrap.obj.js:3836
 
 <a id="api-ow-obj-syncarray-sublist-c8e370f6"></a>
 
@@ -156,7 +156,7 @@ Returns a sublist of the internal array/list from aStart to aEnd (exclusive). If
 
 Sources:
 
-- js/owrap.obj.js:3789
+- js/owrap.obj.js:3800
 
 <a id="api-ow-obj-syncarray-toarray-73643c0a"></a>
 
@@ -168,7 +168,7 @@ Returns the internal array/list as a javascript array.
 
 Sources:
 
-- js/owrap.obj.js:3749
+- js/owrap.obj.js:3760
 
 <a id="api-ow-obj-syncarray-trimtosize-7e597181"></a>
 
@@ -180,5 +180,5 @@ Trims the internal array/list to its current size.
 
 Sources:
 
-- js/owrap.obj.js:3769
+- js/owrap.obj.js:3780
 
