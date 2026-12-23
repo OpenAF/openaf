@@ -36,8 +36,8 @@ token when it renews. To authenticate with a signing key, configure
 `tokenEndpointAuthMethod: "private_key_jwt"`, a Java `privateKey`, its
 `keyId`, and the exact `issuer`. OpenAF uses the issuer as the assertion's
 sole audience. Providers that require the token endpoint as the audience need
-a different authentication method. Set `algorithm: "ML-DSA-65"` to sign
-with an RFC 9964 key on a Java runtime and provider supporting pure ML-DSA.
+a different authentication method. Set `algorithm` to `ML-DSA-44`, `ML-DSA-65` or
+`ML-DSA-87` with a [capable JCA provider](jwt-ml-dsa.md#runtime-and-provider).
 The authorization server must explicitly support this algorithm.
 
 For a browser login with explicit endpoints, set
@@ -57,7 +57,9 @@ For a machine client whose issuer supports ES256 DPoP, add
 uses it for both token and resource proofs. Supply a Java ES256 `keyPair` in
 that map to reuse a managed key. A resource nonce challenge updates the client
 for its next request. The application decides whether the original operation
-can be repeated.
+can be repeated. For [RFC 9964 proofs](jwt-ml-dsa.md#dpop-and-size-limits), select
+`senderConstraint.algorithm` independently and use a matching key pair. Both servers
+must accept the chosen proof algorithm.
 
 For client credentials, an optional `tokenStore: { type: "sec", profile: "…" }`
 stores bearer credentials for an explicitly configured resource. A custom store

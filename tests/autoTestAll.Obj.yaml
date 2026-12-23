@@ -20,6 +20,11 @@ jobs:
   #    to  : OpenAF Test
   #    exec: args.func = args.tests.testRESTErrors;
 
+   - name: Obj::REST file client
+     from: Obj::Init
+     to  : OpenAF Test
+     exec: args.func = args.tests.testRESTFileClient
+
    - name: Obj::REST closes owned client after failure
      from: Obj::Init
      to  : OpenAF Test
@@ -141,6 +146,7 @@ jobs:
      exec: args.func = args.tests.testObjPoolHealthRetries
 
 todo:
+- Obj::REST file client
 - Obj::Object pool health retries
 # Obj tests
 # ------------

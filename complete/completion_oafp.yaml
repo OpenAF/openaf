@@ -255,7 +255,7 @@ complete:
     - name: jwtprivkey=
       desc: A private key file used to sign (might require specifying the jwtalg).
     - name: jwtalg=
-      desc: Specifies the algorithm used to sign the JWT (HS* or RSA by default). Depends on available algorithms on the current JVM.
+      desc: Key algorithm for JWT signing (RSA by default for files). ML-DSA-44, ML-DSA-65 and ML-DSA-87 require a JCA provider and an AKP JWK or PKCS#8 private key.
   - name: out=key
     desc: Stores data into an OpenAF global (used inside OpenAF)
   - name: out=kyaml
@@ -567,7 +567,7 @@ complete:
     - name: injwtpubkey=
       desc: A public key file used to verify (might require specifying the injwtalg).
     - name: injwtalg=
-      desc: Specifies the algorithm used to verify the JWT (HS* or RSA by default). Depends on available algorithms on the current JVM.
+      desc: Key algorithm for JWT verification (RSA by default for files). ML-DSA-44, ML-DSA-65 and ML-DSA-87 require a JCA provider and an AKP JWK or X.509 public key.
     - name: injwtraw=
       desc: If true it won't try to convert Unix epoch timestamps to dates.
   - name: in=lines
@@ -1072,7 +1072,7 @@ complete:
 - name: injwtpubkey=
   desc: A public key file used to verify (might require specifying the injwtalg).
 - name: injwtalg=
-  desc: Specifies the algorithm used to verify the JWT (HS* or RSA by default). Depends on available algorithms on the current JVM.
+  desc: Key algorithm for JWT verification (RSA by default for files). ML-DSA-44, ML-DSA-65 and ML-DSA-87 require a JCA provider and an AKP JWK or X.509 public key.
 - name: injwtraw=
   desc: If true it won't try to convert Unix epoch timestamps to dates.
 - name: linesjoin=
@@ -1283,7 +1283,7 @@ complete:
 - name: jwtprivkey=
   desc: A private key file used to sign (might require specifying the jwtalg).
 - name: jwtalg=
-  desc: Specifies the algorithm used to sign the JWT (HS* or RSA by default). Depends on available algorithms on the current JVM.
+  desc: Key algorithm for JWT signing (RSA by default for files). ML-DSA-44, ML-DSA-65 and ML-DSA-87 require a JCA provider and an AKP JWK or PKCS#8 private key.
 - name: grid=
   desc: A JSON/SLON configuration structured as an array of row arrays. Each row array contains one map per column cell (see cell fields below).
 - name: httpdport=

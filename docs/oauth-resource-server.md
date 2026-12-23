@@ -83,7 +83,7 @@ Replies to failed authentication use `Cache-Control: no-store`. Use the same pol
 | `jwksURI`, `introspectionURL` | Optional explicit validator endpoint for the selected mode. Supplying it bypasses discovery. Required when `discovery: false`. |
 | `discoveredEndpointOrigins` | Trusted HTTPS origins in addition to the issuer's origin, for discovered validator URLs. Include the port when it is nondefault. Explicit endpoints are trusted configuration. |
 | `scopesSupported`, `requiredScopes` | Empty. The former is advertised, the latter enforced. Accept arrays or space-delimited strings. Scopes are case-sensitive and use exact matching. |
-| `algorithms` | `["RS256"]`. Also accepts explicit RS384, RS512, PS256, PS384, PS512, ES256, ES384 and ES512. |
+| `algorithms` | `["RS256"]`. Also accepts explicit RS384, RS512, PS256, PS384, PS512, ES256, ES384, ES512, ML-DSA-44, ML-DSA-65 and ML-DSA-87. |
 | `jwtProfile` | `rfc9068`, `keycloak`, `typed`, `entra-v2-delegated` or `entra-v2-app`. See token rules below. |
 | `accessTokenClaim`, `accessTokenValue` | Required for `typed`. A named signed claim and exact string value reserved for access tokens by the provider. |
 | `scopeClaim` | `scope`. Exact name of the claim that supplies permissions. Values can be arrays or space-delimited strings. |
@@ -117,6 +117,8 @@ a `{tenantid}` key-issuer template. These profiles require separate instances
 for delegated and application tokens and use tenant-specific discovery.
 [Microsoft Entra token validation](https://learn.microsoft.com/en-us/entra/identity-platform/access-tokens)
 
+[RFC 9964](jwt-ml-dsa.md) requires an AKP public JWK with a matching `alg` and raw `pub`. Configure `algorithms` explicitly. A JWK containing `priv` cannot be used for verification.
+
 Every JWT needs a bounded `kid` and a permitted asymmetric algorithm. RSA public keys must have a modulus of 2048–8192 bits and EC keys must match the algorithm's curve. EdDSA is deferred. If multiple allowed algorithms could use a key, set its JWK `alg` explicitly. Duplicate compatible key IDs and conflicting key algorithm bindings invalidate the new key set. Embedded token keys, token-supplied key URLs, compression and critical extensions are rejected. Tokens containing a confirmation key (`cnf`) are rejected because bearer validation does not establish proof of possession.
 
 Public keys are cached per resource server and its trust policy. A recognized key in a fresh cache needs no outbound call. An unknown key can trigger a single coalesced refresh after the cooldown. The new key set replaces the old one as a unit. Rotate to a new `kid`, publish the new key before issuing tokens, and keep old keys during the provider's planned overlap. After expiry the server requires a successful refresh. Fresh trusted keys may still verify during a provider outage. JWT revocation takes effect when the token expires or its key is removed and the replacement set is loaded.
@@ -144,7 +146,8 @@ checks the configured public resource URL, the request method, access-token
 hash, key thumbprint and proof freshness. Set `internalPath` when a trusted
 reverse proxy maps that public resource to a different fixed internal path.
 The configuration accepts simple exact paths. Query strings are excluded
-from proof matching.
+from proof matching. To accept an ML-DSA proof, set e.g.
+`senderConstraint.dpopAlgorithms: ["ML-DSA-44"]`. See [header limits](jwt-ml-dsa.md#dpop-and-size-limits).
 
 The default replay store lives in the resource process and requires a
 server-generated nonce. Configure a shared adapter implementing atomic

@@ -12,7 +12,7 @@ Tries to open a socket to aHostAddress on aPort sending aInputString. Will retur
 
 Sources:
 
-- js/owrap.obj.js:4440
+- js/owrap.obj.js:4451
 
 <a id="api-ow-obj-socket-string2string-0cd2daaa"></a>
 
@@ -24,5 +24,5 @@ Tries to open a socket to aHostAddress on aPort sending aInputString. Will retur
 
 Sources:
 
-- js/owrap.obj.js:4418
+- js/owrap.obj.js:4429
 

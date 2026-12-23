@@ -28,7 +28,7 @@ $a2m(['a', 'b', 'c'], [1, 2, 3])    // { a: 1, b: 2, c: 3 }
 
 Sources:
 
-- js/openaf.js:15976
+- js/openaf.js:16066
 
 <a id="api-a4m-7ca46bb3"></a>
 
@@ -57,7 +57,7 @@ $a4m(a, "key");
 
 Sources:
 
-- js/openaf.js:15917
+- js/openaf.js:16007
 
 <a id="api-atomic-cc485bd3"></a>
 
@@ -91,7 +91,7 @@ Creates an atomic object of `aType` (defaults to long) to be get/set atomically 
 
 Sources:
 
-- js/openaf.js:17426
+- js/openaf.js:17516
 
 <a id="api-await-a5b9c25f"></a>
 
@@ -103,7 +103,7 @@ Wrapper around the Java wait/notify mechanism. For the provided name will reture
 
 Sources:
 
-- js/openaf.js:17821
+- js/openaf.js:17911
 
 <a id="api-ch-98a1b084"></a>
 
@@ -151,7 +151,7 @@ Inter-channel HTTP REST:
 
 Sources:
 
-- js/openaf.js:16724
+- js/openaf.js:16814
 
 <a id="api-channels-efe21d2e"></a>
 
@@ -200,7 +200,7 @@ Inter-channel HTTP REST:
 
 Sources:
 
-- js/openaf.js:16609
+- js/openaf.js:16699
 
 <a id="api-csv-2b66fcda"></a>
 
@@ -221,7 +221,7 @@ $csv().fromInString( $csv().fromInArray( io.listFiles(".").files ) ).toOutArray(
 
 Sources:
 
-- js/openaf.js:18911
+- js/openaf.js:19001
 
 <a id="api-do-426a9998"></a>
 
@@ -233,7 +233,7 @@ Instantiates and returns a oPromise. If you provide aFunction, this aFunction wi
 
 Sources:
 
-- js/openaf.js:17919
+- js/openaf.js:18009
 
 <a id="api-doa2b-872aa422"></a>
 
@@ -245,7 +245,7 @@ Will call aAFunction with a function as argument that should be used to "send" v
 
 Sources:
 
-- js/openaf.js:17860
+- js/openaf.js:17950
 
 <a id="api-doall-f50c55aa"></a>
 
@@ -257,7 +257,7 @@ Returns an oPromise that will be resolved when all oPromise part of the anArray 
 
 Sources:
 
-- js/openaf.js:17951
+- js/openaf.js:18041
 
 <a id="api-dofirst-6e3ae5c8"></a>
 
@@ -269,7 +269,7 @@ Returns an oPromise that will be resolved when any oPromise part of the anArray 
 
 Sources:
 
-- js/openaf.js:17962
+- js/openaf.js:18052
 
 <a id="api-dov-e673d541"></a>
 
@@ -281,7 +281,7 @@ Equivalent to $do but using virtual threads (if available) to execute the aFunct
 
 Sources:
 
-- js/openaf.js:17937
+- js/openaf.js:18027
 
 <a id="api-dowait-16fbe1be"></a>
 
@@ -293,7 +293,7 @@ Blocks until aPromise is fullfilled or rejected. Optionally you can specify aWai
 
 Sources:
 
-- js/openaf.js:17973
+- js/openaf.js:18063
 
 <a id="api-err-4a701167"></a>
 
@@ -305,7 +305,7 @@ Prints the exception stack trace and the code where it was thrown. If rethrow is
 
 Sources:
 
-- js/openaf.js:19481
+- js/openaf.js:19571
 
 <a id="api-f-dda9a73f"></a>
 
@@ -335,7 +335,7 @@ $f("%10.2f", 1.9)
 
 Sources:
 
-- js/openaf.js:12685
+- js/openaf.js:12775
 
 <a id="api-fetch-1c5d5182"></a>
 
@@ -366,7 +366,7 @@ The response object will have the following methods:
 
 Sources:
 
-- js/openaf.js:12503
+- js/openaf.js:12593
 
 <a id="api-fndef4help-0ef65d24"></a>
 
@@ -378,7 +378,7 @@ Tries to retrieve an array of function argument names for the provided search st
 
 Sources:
 
-- js/openaf.js:15838
+- js/openaf.js:15928
 
 <a id="api-fnm-b366d0ce"></a>
 
@@ -396,7 +396,7 @@ $fnM("h.get", { aUrl: "https://openaf.io/release" });
 
 Sources:
 
-- js/openaf.js:16021
+- js/openaf.js:16111
 
 <a id="api-fnm2a-853209a9"></a>
 
@@ -415,7 +415,7 @@ $fnM2A(h.get, h, $fnDef4Help("HTTP.get"), { aUrl: "https://openaf.io/build", isB
 
 Sources:
 
-- js/openaf.js:15999
+- js/openaf.js:16089
 
 <a id="api-from-8cb42383"></a>
 
@@ -439,7 +439,7 @@ Equivalant to $f but number types are converted to Integer, Long, Double, Float 
 
 Sources:
 
-- js/openaf.js:12731
+- js/openaf.js:12821
 
 <a id="api-get-c8ba9242"></a>
 
@@ -451,7 +451,7 @@ Returns a value previously set with $set with aKey.
 
 Sources:
 
-- js/openaf.js:19084
+- js/openaf.js:19174
 
 <a id="api-gpt-903f1f26"></a>
 
@@ -515,7 +515,7 @@ Shortcut to oJobRunJob and ow.oJob.runJob to execute aJob with args and returned
 
 Sources:
 
-- js/openaf.js:13383
+- js/openaf.js:13473
 
 <a id="api-jq-da82c766"></a>
 
@@ -605,7 +605,7 @@ localClient.destroy();
 
 Sources:
 
-- js/openaf.js:9564
+- js/openaf.js:9654
 
 <a id="api-llm-cb2765df"></a>
 
@@ -617,7 +617,7 @@ Shortcut for $gpt on the owrap.AI library.
 
 Sources:
 
-- js/openaf.js:14646
+- js/openaf.js:14736
 
 <a id="api-m2a-ad7c39f1"></a>
 
@@ -633,7 +633,7 @@ $m2a(['c', 'b', 'a'], { a: 1, b: 2, c: 3 })    // [ 3, 2, 1 ]
 
 Sources:
 
-- js/openaf.js:15860
+- js/openaf.js:15950
 
 <a id="api-m4a-6d59cb28"></a>
 
@@ -661,7 +661,7 @@ $m4a(a, "key");
 
 Sources:
 
-- js/openaf.js:15947
+- js/openaf.js:16037
 
 <a id="api-mcp-da09ecd4"></a>
 
@@ -865,7 +865,7 @@ ojobClient.destroy();
 
 Sources:
 
-- js/openaf.js:10415
+- js/openaf.js:10505
 
 <a id="api-openaf-dc8677e1"></a>
 
@@ -877,7 +877,7 @@ Tries to start an external process running openaf (if aOpenAF is provided, as a 
 
 Sources:
 
-- js/openaf.js:12634
+- js/openaf.js:12724
 
 <a id="api-output-9cea1be1"></a>
 
@@ -972,7 +972,7 @@ $output("# Results\n\n**Complete**", { __format: "md" });
 
 Sources:
 
-- js/openaf.js:19128
+- js/openaf.js:19218
 
 <a id="api-path-78ad0d4d"></a>
 
@@ -1090,7 +1090,7 @@ Executes aPythonCodeOrFile using a map aInput as variables in python and returns
 
 Sources:
 
-- js/openaf.js:12597
+- js/openaf.js:12687
 
 <a id="api-pyexec-71067807"></a>
 
@@ -1102,7 +1102,7 @@ Runs a standalone script with callbacks and returns a process result including e
 
 Sources:
 
-- js/openaf.js:12612
+- js/openaf.js:12702
 
 <a id="api-pystart-36e879b9"></a>
 
@@ -1114,7 +1114,7 @@ Start python process on the background. Should be stopped with $pyStop.
 
 Sources:
 
-- js/openaf.js:12586
+- js/openaf.js:12676
 
 <a id="api-pystop-c9fded84"></a>
 
@@ -1126,7 +1126,7 @@ Stops the background python process started by $pyStart.
 
 Sources:
 
-- js/openaf.js:12624
+- js/openaf.js:12714
 
 <a id="api-queue-58b961fa"></a>
 
@@ -1151,7 +1151,7 @@ If `anArray` is provided, it will be added to the queue using addAll.
 
 Sources:
 
-- js/openaf.js:13117
+- js/openaf.js:13207
 
 <a id="api-retry-151a6992"></a>
 
@@ -1163,7 +1163,7 @@ Tries to execute aFunction and return the corresponding returned result. If aNum
 
 Sources:
 
-- js/openaf.js:17503
+- js/openaf.js:17593
 
 <a id="api-set-e3b59d79"></a>
 
@@ -1175,7 +1175,7 @@ Sets aValue with aKey so it can be retrieved with $get later.
 
 Sources:
 
-- js/openaf.js:19067
+- js/openaf.js:19157
 
 <a id="api-sql-3f61f134"></a>
 
@@ -1191,7 +1191,7 @@ NOTE: In "h2" you can use the table _TMP for your queries.
 
 Sources:
 
-- js/openaf.js:14658
+- js/openaf.js:14748
 
 <a id="api-stream-4ae3ffed"></a>
 
@@ -1226,7 +1226,7 @@ s.run(() => {
 
 Sources:
 
-- js/openaf.js:13081
+- js/openaf.js:13171
 
 <a id="api-tb-dd3151c8"></a>
 
@@ -1257,7 +1257,7 @@ Returns a function that tries to execute aFunc and throws and exception if the r
 
 Sources:
 
-- js/openaf.js:17486
+- js/openaf.js:17576
 
 <a id="api-unset-0dc709e5"></a>
 
@@ -1269,7 +1269,7 @@ Unset a previously set value with aKey.
 
 Sources:
 
-- js/openaf.js:19102
+- js/openaf.js:19192
 
 <a id="api-odoc-1868dc1d"></a>
 
@@ -1390,7 +1390,7 @@ Same as &#95;$ but if aValue is not defined and aPrefixMessage if defined it wil
 
 Sources:
 
-- js/openaf.js:13493
+- js/openaf.js:13583
 
 <a id="api-addopackremotedb-6d159092"></a>
 
@@ -1518,7 +1518,7 @@ Stops for user interaction prompting aPrompt waiting for an entire line of chara
 
 Sources:
 
-- js/openaf.js:16140
+- js/openaf.js:16230
 
 <a id="api-ask1-49aec0bc"></a>
 
@@ -1530,7 +1530,7 @@ Stops for user interaction prompting aPrompt waiting for a single character with
 
 Sources:
 
-- js/openaf.js:16191
+- js/openaf.js:16281
 
 <a id="api-askchoose-9faf557a"></a>
 
@@ -1544,7 +1544,7 @@ Optional aUI is the console/write/ansi map returned by askConsole (or a compatib
 
 Sources:
 
-- js/openaf.js:16265
+- js/openaf.js:16355
 
 <a id="api-askchoosemultiple-e8bc7b16"></a>
 
@@ -1556,7 +1556,7 @@ Stops for user interaction prompting aPrompt waiting for a single character to c
 
 Sources:
 
-- js/openaf.js:16397
+- js/openaf.js:16487
 
 <a id="api-askconsole-347dd601"></a>
 
@@ -1568,7 +1568,7 @@ Opens an independent controlling terminal (including with piped stdin/redirected
 
 Sources:
 
-- js/openaf.js:15604
+- js/openaf.js:15694
 
 <a id="api-askdef-f7aa713d"></a>
 
@@ -1580,7 +1580,7 @@ An optional sixth aOptions forwards onIdle/pollInterval to the input helper. If 
 
 Sources:
 
-- js/openaf.js:16244
+- js/openaf.js:16334
 
 <a id="api-askencrypt-68348c61"></a>
 
@@ -1592,7 +1592,7 @@ Similar to ask but the return user input will be encrypted. If an empty string i
 
 Sources:
 
-- js/openaf.js:16176
+- js/openaf.js:16266
 
 <a id="api-askkey-026b3a72"></a>
 
@@ -1604,7 +1604,7 @@ Reads a single key from aUI (a map returned by askConsole or compatible, providi
 
 Sources:
 
-- js/openaf.js:15629
+- js/openaf.js:15719
 
 <a id="api-askn-80ce7809"></a>
 
@@ -1616,7 +1616,7 @@ An optional fourth aOptions forwards onIdle/pollInterval to each line prompt. St
 
 Sources:
 
-- js/openaf.js:16220
+- js/openaf.js:16310
 
 <a id="api-askstruct-1604e2eb"></a>
 
@@ -1650,7 +1650,7 @@ An optional third aOptions forwards onIdle/pollInterval to each input helper.
 
 Sources:
 
-- js/openaf.js:16547
+- js/openaf.js:16637
 
 <a id="api-bcrypt-d8123d5b"></a>
 
@@ -1758,7 +1758,7 @@ Clears the interval with the provided uuid returned by setInterval.
 
 Sources:
 
-- js/openaf.js:13229
+- js/openaf.js:13319
 
 <a id="api-clone-b5d61dc8"></a>
 
@@ -1926,7 +1926,7 @@ Deletes the array element at anIndex from the provided anArray. Returns the new 
 
 Sources:
 
-- js/openaf.js:13257
+- js/openaf.js:13347
 
 <a id="api-desctype-bc35f5cd"></a>
 
@@ -2106,7 +2106,7 @@ Returns the current value of the operating system anEnvironmentVariable.
 
 Sources:
 
-- js/openaf.js:13423
+- js/openaf.js:13513
 
 <a id="api-getenvs-c1981d33"></a>
 
@@ -2323,7 +2323,7 @@ Ensures that aOPackName is installed. Optionally you can provide a minimal opack
 
 Sources:
 
-- js/openaf.js:17381
+- js/openaf.js:17471
 
 <a id="api-index-1bc04b52"></a>
 
@@ -2731,8 +2731,8 @@ Mimics, using Java, the javascript match function. Supported mods are "g", "m" a
 
 Sources:
 
-- js/openaf.js:17276
-- js/openaf.js:17307
+- js/openaf.js:17366
+- js/openaf.js:17397
 
 ### javaRegExp(text).matchAll(regExp, mods) : Array
 
@@ -2740,7 +2740,7 @@ Mimics, using Java, the javascript match function with the "g" modifier. Support
 
 Sources:
 
-- js/openaf.js:17294
+- js/openaf.js:17384
 
 ### javaRegExp(text).replaceAll(regExp, mods) : Array
 
@@ -2748,7 +2748,7 @@ Mimics, using Java, the javascript replace function with the "g" modifier. Suppo
 
 Sources:
 
-- js/openaf.js:17322
+- js/openaf.js:17412
 
 ### javaRegExp().preCompile(regExp, mods)
 
@@ -2756,7 +2756,7 @@ Pre-compiles the regExp with the corresponding mods to be used by match, matchAl
 
 Sources:
 
-- js/openaf.js:17333
+- js/openaf.js:17423
 
 ### javaRegExp().removePreCompiled(regExp, mods)
 
@@ -2764,7 +2764,7 @@ Removes a previously added pre compiled combination of regExp and mods.
 
 Sources:
 
-- js/openaf.js:17343
+- js/openaf.js:17433
 
 ### javaRegExp(text).split(regExp, mods) : Array
 
@@ -2772,7 +2772,7 @@ Returns an array of the result of spliting text using the provided regExp and mo
 
 Sources:
 
-- js/openaf.js:17352
+- js/openaf.js:17442
 
 ### javaRegExp(text).test(regExp, mods) : boolean
 
@@ -2780,7 +2780,7 @@ Mimics, using Java, the javascript RegExp test function. Supported mods are "g",
 
 Sources:
 
-- js/openaf.js:17367
+- js/openaf.js:17457
 
 <a id="api-joniregexp-c4f214d3"></a>
 
@@ -2792,7 +2792,7 @@ Compiles an Oniguruma (Ruby syntax) pattern once. Options are ignoreCase, dotAll
 
 Sources:
 
-- js/openaf.js:17167
+- js/openaf.js:17257
 
 <a id="api-jsonparse-2f1285ac"></a>
 
@@ -2962,7 +2962,7 @@ Loads the JS-YAML library.
 
 Sources:
 
-- js/openaf.js:13435
+- js/openaf.js:13525
 
 <a id="api-loadlib-888db8ac"></a>
 
@@ -3012,7 +3012,7 @@ sprint($get("myresult"))
 
 Sources:
 
-- js/openaf.js:13456
+- js/openaf.js:13546
 
 <a id="api-loadpy-4bd2e1bd"></a>
 
@@ -3036,7 +3036,7 @@ Loads the TOON image encoding/decoding library.
 
 Sources:
 
-- js/openaf.js:13445
+- js/openaf.js:13535
 
 <a id="api-loadunderscore-36404deb"></a>
 
@@ -3222,7 +3222,7 @@ Builds a new Function handling any debug needs if necessary.
 
 Sources:
 
-- js/openaf.js:13526
+- js/openaf.js:13616
 
 <a id="api-newjavaarray-a991a1da"></a>
 
@@ -3337,7 +3337,7 @@ Runs a oJob from aJson definition with the provided args (arguments). Optionally
 
 Sources:
 
-- js/openaf.js:13325
+- js/openaf.js:13415
 
 <a id="api-ojobrunfile-7e321fea"></a>
 
@@ -3349,7 +3349,7 @@ Runs a oJob aFile with the provided args (arguments). Optionally you can provide
 
 Sources:
 
-- js/openaf.js:13285
+- js/openaf.js:13375
 
 <a id="api-ojobrunfileasync-2a43d4d6"></a>
 
@@ -3361,7 +3361,7 @@ Runs a oJob aFile async with the provided args (arguments). Optionally you can p
 
 Sources:
 
-- js/openaf.js:13310
+- js/openaf.js:13400
 
 <a id="api-ojobrunjob-685a5807"></a>
 
@@ -3373,7 +3373,7 @@ Shortcut for ow.oJob.runJob. Please see help for ow.oJob.runJob. Optionally you 
 
 Sources:
 
-- js/openaf.js:13346
+- js/openaf.js:13436
 
 <a id="api-ojobrunjobasync-5d0c58f9"></a>
 
@@ -3385,7 +3385,7 @@ Creates an oPromise to run the same arguments for oJobRunJob thus executing the 
 
 Sources:
 
-- js/openaf.js:13409
+- js/openaf.js:13499
 
 <a id="api-opack-9804c1d1"></a>
 
@@ -3414,7 +3414,7 @@ Custom Promise-like implementation. If you provide aFunction, this aFunction wil
 
 Sources:
 
-- js/openaf.js:16861
+- js/openaf.js:16951
 
 <a id="api-objorstr-8199ad59"></a>
 
@@ -3844,7 +3844,7 @@ Generates an array with aCount of numbers starting at 1. Optionally you can prov
 
 Sources:
 
-- js/openaf.js:13241
+- js/openaf.js:13331
 
 <a id="api-repeat-25e2b6b1"></a>
 
@@ -3988,7 +3988,7 @@ Tries to execute aFunction every aPeriod milliseconds. Returns an id that can be
 
 Sources:
 
-- js/openaf.js:13204
+- js/openaf.js:13294
 
 <a id="api-setlog-e7467b03"></a>
 
@@ -4045,7 +4045,7 @@ var id = setInterval(() => { print("Hello after 2 seconds"); clearInterval(id); 
 
 Sources:
 
-- js/openaf.js:13179
+- js/openaf.js:13269
 
 <a id="api-sh-89c4ec9f"></a>
 
@@ -4162,7 +4162,7 @@ Tries to sort the first level map keys returning the rewritten map.  If moreLeve
 
 Sources:
 
-- js/openaf.js:15884
+- js/openaf.js:15974
 
 <a id="api-splitarray-c72950ff"></a>
 
@@ -4384,7 +4384,7 @@ Meant to be use as a stopFunction for threadBox will return true if Ctrl-C is de
 
 Sources:
 
-- js/openaf.js:13155
+- js/openaf.js:13245
 
 <a id="api-tlog-f563a8b7"></a>
 

@@ -187,6 +187,7 @@ Sources:
 
 Creates an OAuth 2.0 bearer resource server with an explicit issuer and public resource URL.
 Defaults to JWT access tokens (RFC 9068), RS256, discovery and the resource URL as audience.
+Set `algorithms` for RFC 9964 JWTs and `senderConstraint.dpopAlgorithms` independently for DPoP.
 Set `validation: "introspection"` to use an RFC 7662 endpoint with a secret reference.
 Use `wrap(handler, scopes)` to protect an HTTP route and `metadataHandler` at `metadataPath()`.
 `authenticate(request)` returns `{ ok, context }` or `{ ok, error }`. Pass successful contexts
@@ -196,7 +197,7 @@ See [OAuth resource servers](../../../../oauth-resource-server.md) for all optio
 
 Sources:
 
-- js/owrap.server.js:6300
+- js/owrap.server.js:6326
 
 <a id="api-ow-server-httpd-reply-ba06a3e7"></a>
 

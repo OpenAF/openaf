@@ -1,6 +1,97 @@
 // Copyright 2023 Nuno Aguiar
 
 (function() {
+    // Exercise OkHttp with real framing, redirects and premature EOF.
+    exports.testRESTFileDownloads = function() {
+      ow.loadObj()
+      var server = Packages.com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0)
+      var base = "http://127.0.0.1:" + server.getAddress().getPort() + "/"
+      var dir = String(java.nio.file.Files.createTempDirectory("rest-download-"))
+      var file = dir + "/out", binary = af.fromBase64("AP8BAg==")
+      var assert = ow.test.assert.bind(ow.test)
+      server.createContext("/", exchange => {
+        var route = String(exchange.getRequestURI().getPath()).substring(1)
+        var code = /^\d+$/.test(route) ? Number(route) : 200
+        var headers = exchange.getResponseHeaders(), bytes = binary
+        try {
+          exchange.getRequestBody().readAllBytes()
+          if (route == "redirect") {
+            code = 302
+            headers.add("Location", "/binary")
+          }
+          if (code >= 400) {
+            headers.add("Content-Type", "application/json")
+            headers.add("Retry-After", "7")
+            bytes = af.fromString2Bytes('{"message":"fixture failure"}')
+          }
+          if (route == "slow") sleep(250, true)
+          if (route == "resume" || route == "wrong" || route == "short") {
+            code = String(exchange.getRequestHeaders().getFirst("Range")).match(/^bytes=3-5?$/) ? 206 : 400
+            headers.add("Content-Range", route == "wrong" ? "bytes 2-4/5" : "bytes 3-5/6")
+            bytes = af.fromString2Bytes(route == "short" ? "de" : "def")
+          }
+          exchange.sendResponseHeaders(code, bytes.length + (route == "broken" ? 9 : 0))
+          exchange.getResponseBody().write(bytes)
+        } catch(ignore) {
+          // A timeout can disconnect the client before the handler writes.
+        } finally { exchange.close() }
+      })
+      server.start()
+      try {
+        // Verify all verbs, including a real redirect and non-text bytes.
+        var verbs = ["get", "post", "put", "patch", "delete"]
+        verbs.forEach(verb => {
+          io.writeFileString(file, "old")
+          $rest({ throwExceptions: true })[verb + "2File"](file, base + (verb == "get" ? "redirect" : "binary"), {})
+          assert(java.util.Arrays.equals(binary, io.readFileBytes(file)), true, verb + " binary")
+        })
+
+        // HTTP errors must retain the diagnostic and leave the destination untouched.
+        io.writeFileString(file, "abc")
+        ;[403, 404, 429, 500, 503].forEach((code, i) => {
+          var method = verbs[i] + "2File"
+          var result = $rest()[method](file, base + code, {})
+          assert(result.error.responseCode, code, method + " HTTP status")
+          assert(String(result.error.responseHeaders["retry-after"]), "7", method + " headers")
+          assert(result.error.response.message, "fixture failure", method + " JSON")
+          var thrown
+          try { $rest({ throwExceptions: true })[method](file, base + code, {}) } catch(e) { thrown = String(e) }
+          assert(isDef(thrown) && thrown.indexOf(String(code)) >= 0 && thrown.indexOf("fixture failure") >= 0, true, method + " exception")
+          assert(io.readFileString(file), "abc", method + " preserved file")
+        })
+
+        // Check mismatched and truncated ranges, full fallback and header isolation.
+        var headers = {}, rest = $rest({ downloadResume: true, requestHeaders: headers })
+        ;["wrong", "short", "416", "broken"].forEach(route => {
+          assert(isDef(rest.get2File(file, base + route).error), true, route + " should fail")
+          assert(io.readFileString(file), "abc", route + " preserved file")
+        })
+        $rest({ requestHeaders: { range: "bytes=3-5" }, throwExceptions: true }).get2File(file, base + "resume")
+        assert(io.readFileString(file), "def", "Explicit Range must not append")
+        io.writeFileString(file, "abc")
+        rest.get2File(file, base + "resume")
+        assert(io.readFileString(file), "abcdef", "Valid suffix")
+        rest.get2File(file, base + "binary")
+        assert(java.util.Arrays.equals(binary, io.readFileBytes(file)), true, "Ignored Range replaces file")
+        assert(isUnDef(headers.Range), true, "Range leaked to caller")
+
+        // Reject non-throwing clients' error streams and network failures.
+        var client = new ow.obj.http()
+        client.setThrowExceptions(false)
+        try {
+          assert($rest({ httpClient: client }).get2File(file, base + "403").error.responseCode, 403, "Error stream")
+        } finally { client.close() }
+        assert(isDef($rest({ options: { timeout: 50 } }).get2File(file, base + "slow").error), true, "Call timeout")
+        server.stop(0)
+        assert(isDef($rest().get2File(file, base + "offline").error), true, "Connection refused")
+        assert(java.util.Arrays.equals(binary, io.readFileBytes(file)), true, "Network error replaced file")
+        assert(io.listFiles(dir).files.length, 1, "Staging file leaked")
+      } finally {
+        server.stop(0)
+        io.rm(dir)
+      }
+    }
+
     exports.testHTTP = function() {
         plugin("HTTPServer");
         

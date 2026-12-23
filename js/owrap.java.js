@@ -1334,11 +1334,12 @@ OpenWrap.java.prototype.cipher.prototype.decrypt4Text = function(cipherText, pri
 };
 
 /**
- * <odoc>
+ * <odoc format="markdown">
  * <key>ow.java.cipher.saveKey2File(aFilename, aKey, isPrivate, anAlgorithm)</key>
  * Given a public or private aKey (from ow.java.cipher.readKey4File or genKeyPair) tries to save it to aFilename. If
  * the aKey is private isPrivate must be true, if public is must be false.
  * Optionally a key anAlgorithm can be provided (defaults to RSA).
+ * For `ML-DSA-44`, `ML-DSA-65` or `ML-DSA-87`, write base64 PKCS#8 private or X.509 public keys.
  * </odoc>
  */
 OpenWrap.java.prototype.cipher.prototype.saveKey2File = function(filename, key, isPrivate, anAlgorithm) {
@@ -1347,11 +1348,12 @@ OpenWrap.java.prototype.cipher.prototype.saveKey2File = function(filename, key, 
 };
 
 /**
- * <odoc>
+ * <odoc format="markdown">
  * <key>ow.java.cipher.saveKey2String(aKey, isPrivate, anAlgorithm) : String</key>
  * Given a public or private aKey (from ow.java.cipher.readKey4File or genKeyPair) tries to return a string representation. If
  * the aKey is private isPrivate must be true, if public is must be false.
  * Optionally a key anAlgorithm can be provided (defaults to RSA).
+ * For `ML-DSA-44`, `ML-DSA-65` or `ML-DSA-87`, write base64 PKCS#8 private or X.509 public keys.
  * </odoc>
  */
 OpenWrap.java.prototype.cipher.prototype.saveKey2String = function(key, isPrivate, anAlgorithm) {
@@ -1361,11 +1363,12 @@ OpenWrap.java.prototype.cipher.prototype.saveKey2String = function(key, isPrivat
 };
 
 /**
- * <odoc>
+ * <odoc format="markdown">
  * <key>ow.java.cipher.saveKey2Stream(aOutputStream, isPrivate, anAlgorithm) : String</key>
  * Given a public or private aKey (from ow.java.cipher.readKey4File or genKeyPair) tries to return output to aOutputStream. If
  * the aKey is private isPrivate must be true, if public is must be false.
  * Optionally a key anAlgorithm can be provided (defaults to RSA).
+ * For `ML-DSA-44`, `ML-DSA-65` or `ML-DSA-87`, write base64 PKCS#8 private or X.509 public keys.
  * </odoc>
  */
 OpenWrap.java.prototype.cipher.prototype.saveKey2Stream = function(aOutputStream, key, isPrivate, anAlgorithm) {
@@ -1373,6 +1376,18 @@ OpenWrap.java.prototype.cipher.prototype.saveKey2Stream = function(aOutputStream
     _$(isPrivate).isBoolean().$_("Please indicate if it's a private or public key.");
     anAlgorithm = _$(anAlgorithm).isString().default("RSA");
  
+    // Store ML-DSA as portable PKCS#8 or SubjectPublicKeyInfo, without Java serialization.
+    if (/^ML-DSA/i.test(anAlgorithm)) {
+        try {
+            Packages.openaf.oauth.MLDSA.forId(anAlgorithm).checkKey(key)
+            if (!(isPrivate ? key instanceof java.security.PrivateKey : key instanceof java.security.PublicKey)) {
+                throw new Error("Incorrect ML-DSA key type")
+            }
+            aOutputStream.write(java.util.Base64.getEncoder().encode(key.getEncoded()))
+        } finally { aOutputStream.close() }
+        return
+    }
+
     var keyFactory = java.security.KeyFactory.getInstance(anAlgorithm);
     var spec;
     if (isPrivate) {
@@ -1394,11 +1409,12 @@ OpenWrap.java.prototype.cipher.prototype.saveKey2Stream = function(aOutputStream
  };
 
 /**
- * <odoc>
+ * <odoc format="markdown">
  * <key>ow.java.cipher.readKey4File(aFilename, isPrivate, anAlgorithm) : Key</key>
  * Given a key file previously saved with ow.java.cipher.saveKey2File returns the Key object to use with other functions.
  * If the aKey is private isPrivate must be true, if public is must be false.
  * Optionally a key anAlgorithm can be provided (defaults to RSA).
+ * For `ML-DSA-44`, `ML-DSA-65` or `ML-DSA-87`, read an AKP JWK, PKCS#8 private key or X.509 public key (DER, PEM or base64).
  * </odoc>
  */
 OpenWrap.java.prototype.cipher.prototype.readKey4File = function(filename, isPrivate, anAlgorithm) {
@@ -1408,11 +1424,12 @@ OpenWrap.java.prototype.cipher.prototype.readKey4File = function(filename, isPri
 };
 
 /**
- * <odoc>
+ * <odoc format="markdown">
  * <key>ow.java.cipher.readKey4String(aString, isPrivate, anAlgorithm) : Key</key>
  * Given a key on aString previously saved with ow.java.cipher.saveKey2String returns the Key object to use with other functions.
  * If the aKey is private isPrivate must be true, if public is must be false.
  * Optionally a key anAlgorithm can be provided (defaults to RSA).
+ * For `ML-DSA-44`, `ML-DSA-65` or `ML-DSA-87`, read an AKP JWK, PKCS#8 private key or X.509 public key (DER, PEM or base64).
  * </odoc>
  */
 OpenWrap.java.prototype.cipher.prototype.readKey4String = function(key, isPrivate, anAlgorithm) {
@@ -1421,16 +1438,45 @@ OpenWrap.java.prototype.cipher.prototype.readKey4String = function(key, isPrivat
 };
 
 /**
- * <odoc>
+ * <odoc format="markdown">
  * <key>ow.java.cipher.readKey4Stream(aInputStream, isPrivate, anAlgorithm) : Key</key>
  * Given a key on aInputStream previously saved with ow.java.cipher.saveKey2Stream returns the Key object to use with other functions.
  * If the aKey is private isPrivate must be true, if public is must be false.
  * Optionally a key anAlgorithm can be provided (defaults to RSA).
+ * For `ML-DSA-44`, `ML-DSA-65` or `ML-DSA-87`, read an AKP JWK, PKCS#8 private key or X.509 public key (DER, PEM or base64).
  * </odoc>
  */
 OpenWrap.java.prototype.cipher.prototype.readKey4Stream = function(istream, isPrivate, anAlgorithm) {
     _$(isPrivate).isBoolean().$_("Please indicate if it's a private or public key.");
     anAlgorithm = _$(anAlgorithm).isString().default("RSA");
+
+    // Handle RFC 9964 JWK and standard DER, PEM or base64 before the legacy RSA path.
+    if (/^ML-DSA/i.test(anAlgorithm)) {
+        try {
+            var alg = Packages.openaf.oauth.MLDSA.forId(anAlgorithm)
+            var bytes = istream.readNBytes(16385)
+            if (!bytes.length || bytes.length > 16384) throw new Error("Invalid ML-DSA key size")
+            if (bytes[0] !== 48) {
+                var text = af.fromBytes2String(bytes).trim()
+                if (text.startsWith("{")) {
+                    ow.loadServer()
+                    var jwk = JSON.parse(text)
+                    if (jwk.alg !== anAlgorithm) throw new Error("Mismatched ML-DSA algorithm")
+                    var imported = ow.server.jwt.fromJWK(jwk, isPrivate)
+                    return isPrivate ? imported.getPrivate() : imported
+                }
+                var label = isPrivate ? "PRIVATE KEY" : "PUBLIC KEY"
+                var begin = "-----BEGIN " + label + "-----", end = "-----END " + label + "-----"
+                if (text.startsWith(begin) && text.endsWith(end)) text = text.slice(begin.length, -end.length)
+                bytes = java.util.Base64.getDecoder().decode(text.replace(/\s/g, ""))
+            }
+            var factory = java.security.KeyFactory.getInstance(anAlgorithm)
+            var importedKey = isPrivate ? factory.generatePrivate(new java.security.spec.PKCS8EncodedKeySpec(bytes)) :
+                factory.generatePublic(new java.security.spec.X509EncodedKeySpec(bytes))
+            alg.checkKey(importedKey)
+            return importedKey
+        } finally { istream.close() }
+    }
 
     var oistream = new java.io.ObjectInputStream(new java.io.BufferedInputStream(new Packages.org.apache.commons.codec.binary.Base64InputStream(istream)));
     var key;

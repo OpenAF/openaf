@@ -12,7 +12,7 @@ Shortcut for ow.obj.rest.jsonRemove (see help ow.obj.rest.jsonRemove) using aOpt
 
 Sources:
 
-- js/openaf.js:9402
+- js/openaf.js:9502
 
 <a id="api-rest-delete2file-76721f15"></a>
 
@@ -20,11 +20,11 @@ Sources:
 
 ### $rest.delete2File(aFilePath, aBaseURI, aIdxMap)
 
-Shortcut for ow.obj.rest.jsonRemove (see help ow.obj.rest.jsonRemove) using aOptions ($rest(aOptions).): login (function or string),  pass (word), connectionTimeout (in ms), requestHeaders (map), urlEncode (boolean), uriQuery (boolean), httpClient (ow.obj.http object), default (map to return when there is an exception), throwExceptions (boolean defaulting to false controlling between throwing exceptions on different from 2xx http codes or connection issues or returning a map (merge with default if available)  and an error entry), collectAllStats (boolean with default false to store per uri or host:port statitics), preAction function that receives and returns a map with changes (aBaseURL, aIdxMap, aDataRowMap, login, pass, conTimeout, reqHeaders, urlEncode and httpClient), retry (number) and retryWait (time in ms). The byte output will be saved into aFilePath. Optional $rest(aOptions.downloadResume = true) will resume download of a file if it exists.
+Shortcut for ow.obj.rest.jsonRemove (see help ow.obj.rest.jsonRemove) using aOptions ($rest(aOptions).): login (function or string),  pass (word), connectionTimeout (in ms), requestHeaders (map), urlEncode (boolean), uriQuery (boolean), httpClient (ow.obj.http object), default (map to return when there is an exception), throwExceptions (boolean defaulting to false controlling between throwing exceptions on different from 2xx http codes or connection issues or returning a map (merge with default if available)  and an error entry), collectAllStats (boolean with default false to store per uri or host:port statitics), preAction function that receives and returns a map with changes (aBaseURL, aIdxMap, aDataRowMap, login, pass, conTimeout, reqHeaders, urlEncode and httpClient), retry (number) and retryWait (time in ms). The destination is replaced after a successful transfer. With downloadResume enabled, a matching 206 appends the remaining bytes and a full 200 replaces the existing file. Returns undefined on success.
 
 Sources:
 
-- js/openaf.js:9430
+- js/openaf.js:9530
 
 <a id="api-rest-delete2stream-729f5a36"></a>
 
@@ -36,7 +36,7 @@ Shortcut for ow.obj.rest.jsonRemove (see help ow.obj.rest.jsonRemove) using aOpt
 
 Sources:
 
-- js/openaf.js:9416
+- js/openaf.js:9516
 
 <a id="api-rest-get-bf35c8ab"></a>
 
@@ -48,7 +48,7 @@ Shortcut for ow.obj.rest.jsonGet (see help ow.obj.rest.jsonGet) using aOptions (
 
 Sources:
 
-- js/openaf.js:9199
+- js/openaf.js:9314
 
 <a id="api-rest-get2file-392a4064"></a>
 
@@ -56,11 +56,11 @@ Sources:
 
 ### $rest.get2File(aFilePath, aBaseURI, aIdxMap)
 
-Shortcut for ow.obj.rest.jsonGet (see help ow.obj.rest.jsonGet) using aOptions ($rest(aOptions).): login (function or string),  pass (word), connectionTimeout (in ms), requestHeaders (map), urlEncode (boolean), uriQuery (boolean), httpClient (ow.obj.http object), default (map to return when there is an exception), throwExceptions (boolean defaulting to false controlling between throwing exceptions on different from 2xx http codes or connection issues or returning a map (merge with default if available)  and an error entry), collectAllStats (boolean with default false to store per uri or host:port statitics), preAction function that receives and returns a map with changes (aBaseURL, aIdxMap, aDataRowMap, login, pass, conTimeout, reqHeaders, urlEncode and httpClient), retry (number) and retryWait (time in ms). The byte output will be saved into aFilePath. Optional $rest(aOptions.downloadResume = true) will resume download of a file if it exists.
+Shortcut for ow.obj.rest.jsonGet (see help ow.obj.rest.jsonGet) using aOptions ($rest(aOptions).): login (function or string),  pass (word), connectionTimeout (in ms), requestHeaders (map), urlEncode (boolean), uriQuery (boolean), httpClient (ow.obj.http object), default (map to return when there is an exception), throwExceptions (boolean defaulting to false controlling between throwing exceptions on different from 2xx http codes or connection issues or returning a map (merge with default if available)  and an error entry), collectAllStats (boolean with default false to store per uri or host:port statitics), preAction function that receives and returns a map with changes (aBaseURL, aIdxMap, aDataRowMap, login, pass, conTimeout, reqHeaders, urlEncode and httpClient), retry (number) and retryWait (time in ms). The destination is replaced after a successful transfer. With downloadResume enabled, a matching 206 appends the remaining bytes and a full 200 replaces the existing file. Returns undefined on success.
 
 Sources:
 
-- js/openaf.js:9227
+- js/openaf.js:9342
 
 <a id="api-rest-get2stream-6f64dbc2"></a>
 
@@ -72,7 +72,7 @@ Shortcut for ow.obj.rest.jsonGet (see help ow.obj.rest.jsonGet) using aOptions (
 
 Sources:
 
-- js/openaf.js:9213
+- js/openaf.js:9328
 
 <a id="api-rest-head-4024f956"></a>
 
@@ -84,7 +84,7 @@ Shortcut for ow.obj.rest.head (see help ow.obj.rest.head) using aOptions ($rest(
 
 Sources:
 
-- js/openaf.js:9528
+- js/openaf.js:9618
 
 <a id="api-rest-index-fd93b41a"></a>
 
@@ -96,7 +96,7 @@ Shortcut for ow.obj.rest.writeIndexes (see help ow.obj.rest.writeIndexes).
 
 Sources:
 
-- js/openaf.js:9551
+- js/openaf.js:9641
 
 <a id="api-rest-patch-d727eb19"></a>
 
@@ -108,7 +108,7 @@ Shortcut for ow.obj.rest.jsonPatch (see help ow.obj.rest.jsonPatch) using aOptio
 
 Sources:
 
-- js/openaf.js:9451
+- js/openaf.js:9546
 
 <a id="api-rest-patch2file-f259c015"></a>
 
@@ -116,11 +116,11 @@ Sources:
 
 ### $rest.patch2File(aFilePath, aBaseURI, aDataRowMap, aIdxMap)
 
-Shortcut for ow.obj.rest.jsonPatch (see help ow.obj.rest.jsonPatch) using aOptions ($rest(aOptions).): login (function or string),  pass (word), connectionTimeout (in ms), requestHeaders (map), urlEncode (boolean), uriQuery (boolean), httpClient (ow.obj.http object), default (map to return when there is an exception), throwExceptions (boolean defaulting to false controlling between throwing exceptions on different from 2xx http codes or connection issues or returning a map (merge with default if available)  and an error entry), collectAllStats (boolean with default false to store per uri or host:port statitics), preAction function that receives and returns a map with changes (aBaseURL, aIdxMap, aDataRowMap, login, pass, conTimeout, reqHeaders, urlEncode and httpClient), retry (number) and retryWait (time in ms).  The byte output will be saved into aFilePath. Optional $rest(aOptions.downloadResume = true) will resume download of a file if it exists.
+Shortcut for ow.obj.rest.jsonPatch (see help ow.obj.rest.jsonPatch) using aOptions ($rest(aOptions).): login (function or string),  pass (word), connectionTimeout (in ms), requestHeaders (map), urlEncode (boolean), uriQuery (boolean), httpClient (ow.obj.http object), default (map to return when there is an exception), throwExceptions (boolean defaulting to false controlling between throwing exceptions on different from 2xx http codes or connection issues or returning a map (merge with default if available)  and an error entry), collectAllStats (boolean with default false to store per uri or host:port statitics), preAction function that receives and returns a map with changes (aBaseURL, aIdxMap, aDataRowMap, login, pass, conTimeout, reqHeaders, urlEncode and httpClient), retry (number) and retryWait (time in ms).  The destination is replaced after a successful transfer. With downloadResume enabled, a matching 206 appends the remaining bytes and a full 200 replaces the existing file. Returns undefined on success.
 
 Sources:
 
-- js/openaf.js:9507
+- js/openaf.js:9602
 
 <a id="api-rest-patch2stream-f64d142a"></a>
 
@@ -132,7 +132,7 @@ Shortcut for ow.obj.rest.jsonPatch (see help ow.obj.rest.jsonPatch) using aOptio
 
 Sources:
 
-- js/openaf.js:9465
+- js/openaf.js:9560
 
 <a id="api-rest-patchupload-5b510f07"></a>
 
@@ -144,7 +144,7 @@ Shortcut for ow.obj.rest.upload (see help ow.obj.rest.upload with patch) using a
 
 Sources:
 
-- js/openaf.js:9479
+- js/openaf.js:9574
 
 <a id="api-rest-patchupload2stream-86c5c817"></a>
 
@@ -156,7 +156,7 @@ Shortcut for ow.obj.rest.upload (see help ow.obj.rest.upload with patch) using a
 
 Sources:
 
-- js/openaf.js:9493
+- js/openaf.js:9588
 
 <a id="api-rest-post-1029acb0"></a>
 
@@ -168,7 +168,7 @@ Shortcut for ow.obj.rest.jsonCreate (see help ow.obj.rest.jsonCreate) using aOpt
 
 Sources:
 
-- js/openaf.js:9248
+- js/openaf.js:9358
 
 <a id="api-rest-post2file-29871401"></a>
 
@@ -176,11 +176,11 @@ Sources:
 
 ### $rest.post2File(aFilePath, aBaseURI, aDataRowMap, aIdxMap)
 
-Shortcut for ow.obj.rest.jsonCreate (see help ow.obj.rest.jsonCreate) using aOptions ($rest(aOptions).): login (function or string),  pass (word), connectionTimeout (in ms), requestHeaders (map), urlEncode (boolean), uriQuery (boolean), httpClient (ow.obj.http object), default (map to return when there is an exception), throwExceptions (boolean defaulting to false controlling between throwing exceptions on different from 2xx http codes or connection issues or returning a map (merge with default if available)  and an error entry), collectAllStats (boolean with default false to store per uri or host:port statitics), preAction function that receives and returns a map with changes (aBaseURL, aIdxMap, aDataRowMap, login, pass, conTimeout, reqHeaders, urlEncode and httpClient), retry (number) and retryWait (time in ms). The byte output will be saved into aFilePath. Optional $rest(aOptions.downloadResume = true) will resume download of a file if it exists.
+Shortcut for ow.obj.rest.jsonCreate (see help ow.obj.rest.jsonCreate) using aOptions ($rest(aOptions).): login (function or string),  pass (word), connectionTimeout (in ms), requestHeaders (map), urlEncode (boolean), uriQuery (boolean), httpClient (ow.obj.http object), default (map to return when there is an exception), throwExceptions (boolean defaulting to false controlling between throwing exceptions on different from 2xx http codes or connection issues or returning a map (merge with default if available)  and an error entry), collectAllStats (boolean with default false to store per uri or host:port statitics), preAction function that receives and returns a map with changes (aBaseURL, aIdxMap, aDataRowMap, login, pass, conTimeout, reqHeaders, urlEncode and httpClient), retry (number) and retryWait (time in ms). The destination is replaced after a successful transfer. With downloadResume enabled, a matching 206 appends the remaining bytes and a full 200 replaces the existing file. Returns undefined on success.
 
 Sources:
 
-- js/openaf.js:9304
+- js/openaf.js:9414
 
 <a id="api-rest-post2stream-10de01c2"></a>
 
@@ -192,7 +192,7 @@ Shortcut for ow.obj.rest.jsonCreate (see help ow.obj.rest.jsonCreate) using aOpt
 
 Sources:
 
-- js/openaf.js:9262
+- js/openaf.js:9372
 
 <a id="api-rest-postupload-fd64594b"></a>
 
@@ -204,7 +204,7 @@ Shortcut for ow.obj.rest.upload (see help ow.obj.rest.upload with post) using aO
 
 Sources:
 
-- js/openaf.js:9276
+- js/openaf.js:9386
 
 <a id="api-rest-postupload2stream-2b8ff859"></a>
 
@@ -216,7 +216,7 @@ Shortcut for ow.obj.rest.upload (see help ow.obj.rest.upload with post) using aO
 
 Sources:
 
-- js/openaf.js:9290
+- js/openaf.js:9400
 
 <a id="api-rest-put-129580ea"></a>
 
@@ -228,7 +228,7 @@ Shortcut for ow.obj.rest.jsonSet (see help ow.obj.rest.jsonSet) using aOptions (
 
 Sources:
 
-- js/openaf.js:9325
+- js/openaf.js:9430
 
 <a id="api-rest-put2file-c342bd6f"></a>
 
@@ -236,11 +236,11 @@ Sources:
 
 ### $rest.put2File(aFilePath, aBaseURI, aDataRowMap, aIdxMap)
 
-Shortcut for ow.obj.rest.jsonSet (see help ow.obj.rest.jsonSet) using aOptions ($rest(aOptions).): login (function or string),  pass (word), connectionTimeout (in ms), requestHeaders (map), urlEncode (boolean), uriQuery (boolean), httpClient (ow.obj.http object), default (map to return when there is an exception), throwExceptions (boolean defaulting to false controlling between throwing exceptions on different from 2xx http codes or connection issues or returning a map (merge with default if available)  and an error entry), collectAllStats (boolean with default false to store per uri or host:port statitics), preAction function that receives and returns a map with changes (aBaseURL, aIdxMap, aDataRowMap, login, pass, conTimeout, reqHeaders, urlEncode and httpClient), retry (number) and retryWait (time in ms). The byte output will be saved into aFilePath. Optional $rest(aOptions.downloadResume = true) will resume download of a file if it exists.
+Shortcut for ow.obj.rest.jsonSet (see help ow.obj.rest.jsonSet) using aOptions ($rest(aOptions).): login (function or string),  pass (word), connectionTimeout (in ms), requestHeaders (map), urlEncode (boolean), uriQuery (boolean), httpClient (ow.obj.http object), default (map to return when there is an exception), throwExceptions (boolean defaulting to false controlling between throwing exceptions on different from 2xx http codes or connection issues or returning a map (merge with default if available)  and an error entry), collectAllStats (boolean with default false to store per uri or host:port statitics), preAction function that receives and returns a map with changes (aBaseURL, aIdxMap, aDataRowMap, login, pass, conTimeout, reqHeaders, urlEncode and httpClient), retry (number) and retryWait (time in ms). The destination is replaced after a successful transfer. With downloadResume enabled, a matching 206 appends the remaining bytes and a full 200 replaces the existing file. Returns undefined on success.
 
 Sources:
 
-- js/openaf.js:9381
+- js/openaf.js:9486
 
 <a id="api-rest-put2stream-e3b7c564"></a>
 
@@ -252,7 +252,7 @@ Shortcut for ow.obj.rest.jsonSet (see help ow.obj.rest.jsonSet) using aOptions (
 
 Sources:
 
-- js/openaf.js:9339
+- js/openaf.js:9444
 
 <a id="api-rest-putupload-7c69bb76"></a>
 
@@ -264,7 +264,7 @@ Shortcut for ow.obj.rest.upload (see help ow.obj.rest.upload with put) using aOp
 
 Sources:
 
-- js/openaf.js:9353
+- js/openaf.js:9458
 
 <a id="api-rest-putupload2stream-20bbb7f5"></a>
 
@@ -276,7 +276,7 @@ Shortcut for ow.obj.rest.upload (see help ow.obj.rest.upload with post) using aO
 
 Sources:
 
-- js/openaf.js:9367
+- js/openaf.js:9472
 
 <a id="api-rest-query-df597796"></a>
 
@@ -288,5 +288,5 @@ Shortcut for ow.obj.rest.writeQuery (see help ow.obj.rest.writeQuery).
 
 Sources:
 
-- js/openaf.js:9542
+- js/openaf.js:9632
 
