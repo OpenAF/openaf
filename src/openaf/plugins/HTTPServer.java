@@ -89,6 +89,33 @@ public class HTTPServer extends ScriptableObject {
 	protected HttpServer javaHttpServer;
 	protected HttpsServer javaHttpsServer;
     private ExecutorService javaExecutor;
+    private int maxHeaderBytes;
+
+    // Apply optional limits to the parsed JDK request before any route reads the body.
+    private HttpHandler checkedHeaders(HttpHandler handler) {
+        return exchange -> {
+            long bytes = exchange.getRequestMethod().length() + exchange.getRequestURI().toASCIIString().length()
+                    + exchange.getProtocol().length() + 6L;
+            int status = 0;
+            for (var field : exchange.getRequestHeaders().entrySet()) {
+                if ("Authorization".equalsIgnoreCase(field.getKey()) && field.getValue().size() != 1) status = 400;
+                for (String value : field.getValue()) {
+                    bytes += field.getKey().length() + value.length() + 4L;
+                    if ("DPoP".equalsIgnoreCase(field.getKey()) &&
+                            (field.getValue().size() != 1 || value.indexOf(',') >= 0)) status = 400;
+                }
+            }
+            if (maxHeaderBytes > 0 && bytes > maxHeaderBytes) status = 431;
+            if (status != 0) {
+                exchange.getResponseHeaders().set("Connection", "close");
+                exchange.sendResponseHeaders(status, -1);
+                exchange.close();
+                return;
+            }
+            handler.handle(exchange);
+        };
+    }
+
     private volatile int maxRequestBodySize = javaHttpSetting("maxBodyBytes", 8 * 1024 * 1024);
 
     private static int javaHttpSetting(String name, int fallback) {
@@ -389,13 +416,26 @@ public class HTTPServer extends ScriptableObject {
 		
 	}
 
+    // Preserve both Java entry points used before listener-specific limits.
+    public void newHTTPd(int port, Object host, String keyStorePath, Object password, Object errorFunction,
+            Object ws, int timeout, String impl) throws IOException {
+        newHTTPd(port, host, keyStorePath, password, errorFunction, ws, timeout, impl, null, null);
+    }
+
+    public void newHTTPd(int port, Object host, String keyStorePath, Object password, Object errorFunction,
+            Object ws, int timeout, String impl, Object tlsProfile) throws IOException {
+        newHTTPd(port, host, keyStorePath, password, errorFunction, ws, timeout, impl, tlsProfile, null);
+    }
+
 	/**
      * <odoc format="markdown">
-	 * <key>HTTPd.HTTPd(aPort, aLocalInteface, keyStorePath, keyStorePassword, logFunction, webSockets, aTimeout, aImpl)</key>
+	 * <key>HTTPd.HTTPd(aPort, aLocalInteface, keyStorePath, keyStorePassword, logFunction, webSockets, aTimeout, aImpl, tlsProfile, maxHeaderBytes)</key>
      * <![CDATA[
 	 * Creates a HTTP server instance on the provided port and optionally on the identified local interface.
      * If the port provided is 0 or negative a random port will be assigned. To determine what this port is
 	 * you can use the function HTTPServer.getPort().
+     * After the optional Java OAuth `tlsProfile`, `maxHeaderBytes` sets a listener limit of 1–1048576 bytes.
+     * Nano counts the raw request line and headers. Java counts the normalized head after JDK parsing.
      * If `aImpl` = "java" is provided the Java built-in HttpServer implementation will be used.
      * If `keyStorePath` is defined, the corresponding SSL Key Store will be used (connections will be https) with
      * the provided `keyStorePassword`. Do note that the `keyStorePath` should be included in the OpenAF classpath.
@@ -447,7 +487,12 @@ public class HTTPServer extends ScriptableObject {
 	 * </odoc>
 	 */
 	@JSConstructor
-	public void newHTTPd(int port, Object host, String keyStorePath, Object password, Object errorFunction, Object ws, int timeout, String aImpl, Object tlsProfile) throws IOException {
+	public void newHTTPd(int port, Object host, String keyStorePath, Object password, Object errorFunction, Object ws, int timeout, String aImpl, Object tlsProfile, Object headerBytes) throws IOException {
+        if (headerBytes != null && !(headerBytes instanceof Undefined)) {
+            if (!(headerBytes instanceof Number)) throw new IllegalArgumentException("Expected numeric maxHeaderBytes");
+            maxHeaderBytes = openaf.core.HttpRequestHeaders.limit(((Number) headerBytes).doubleValue());
+        }
+
         Scriptable profile = tlsProfile instanceof Scriptable && !(tlsProfile instanceof Undefined) ? (Scriptable) tlsProfile : null;
         boolean oauthTls = profile != null;
         Object requireClientAuth = oauthTls ? ScriptableObject.getProperty(profile, "clientAuth") : null;
@@ -574,17 +619,13 @@ public class HTTPServer extends ScriptableObject {
 		if (ws instanceof NativeJavaObject) ws = ((NativeJavaObject) ws).unwrap();
 		
 		if (this.USE_NWU2) {
-			if (host == null || host instanceof Undefined) {
-				if (ws == null || ws instanceof Undefined) 
-					httpd2 = new com.nwu2.httpd.HTTPd((com.nwu2.log.Log) new HLog2(port, errorFunction), port);
-				else
-					httpd2 = new com.nwu2.httpd.HTTPWSd((com.nwu2.log.Log) new HLog2(port, errorFunction), port, (com.nwu2.httpd.IWebSock) ws, timeout);
-			} else {
-				if (ws == null || ws instanceof Undefined)
-					httpd2 = new com.nwu2.httpd.HTTPd((com.nwu2.log.Log) new HLog2(port, errorFunction), (String) host, port);
-				else
-					httpd2 = new com.nwu2.httpd.HTTPWSd((com.nwu2.log.Log) new HLog2(port, errorFunction), (String) host, port, (com.nwu2.httpd.IWebSock) ws, timeout);
-			}
+            String bind = host instanceof Undefined ? null : (String) host;
+            int limit = maxHeaderBytes == 0 ? com.nwu2.httpd.NanoHTTPD.getBufSize() : maxHeaderBytes;
+            HLog2 logger = new HLog2(port, errorFunction);
+            if (ws == null || ws instanceof Undefined)
+                httpd2 = new com.nwu2.httpd.HTTPd(logger, bind, port, limit);
+            else
+                httpd2 = new com.nwu2.httpd.HTTPWSd(logger, bind, port, (com.nwu2.httpd.IWebSock) ws, timeout, limit);
 
 			if (keyStorePath != null && !keyStorePath.equals("undefined") &&
 				password != null && !(password instanceof Undefined)) {
@@ -606,17 +647,13 @@ public class HTTPServer extends ScriptableObject {
 			httpd2.addToGzipAccept("text/richtext");
 			httpd2.addToGzipAccept("text/html");
 		} else {
-			if (host == null || host instanceof Undefined) {
-				if (ws == null || ws instanceof Undefined) 
-					httpd = new com.nwu.httpd.HTTPd((com.nwu.log.Log) new HLog(port, errorFunction), port);
-				else
-					httpd = new com.nwu.httpd.HTTPWSd((com.nwu.log.Log) new HLog(port, errorFunction), port, (com.nwu.httpd.IWebSock) ws, timeout);
-			} else {
-				if (ws == null || ws instanceof Undefined)
-					httpd = new com.nwu.httpd.HTTPd((com.nwu.log.Log) new HLog(port, errorFunction), (String) host, port);
-				else
-					httpd = new com.nwu.httpd.HTTPWSd((com.nwu.log.Log) new HLog(port, errorFunction), (String) host, port, (com.nwu.httpd.IWebSock) ws, timeout);
-			}
+            String bind = host instanceof Undefined ? null : (String) host;
+            int limit = maxHeaderBytes == 0 ? com.nwu.httpd.NanoHTTPD.getBufSize() : maxHeaderBytes;
+            HLog logger = new HLog(port, errorFunction);
+            if (ws == null || ws instanceof Undefined)
+                httpd = new com.nwu.httpd.HTTPd(logger, bind, port, limit);
+            else
+                httpd = new com.nwu.httpd.HTTPWSd(logger, bind, port, (com.nwu.httpd.IWebSock) ws, timeout, limit);
 
 			if (keyStorePath != null && !keyStorePath.equals("undefined") &&
 				password != null && !(password instanceof Undefined)) {
@@ -802,9 +839,9 @@ public class HTTPServer extends ScriptableObject {
 			};
 			
 			if (isSecure && javaHttpsServer != null) {
-				javaHttpsServer.createContext(uri, echoHandler);
+				javaHttpsServer.createContext(uri, checkedHeaders(echoHandler));
 			} else if (javaHttpServer != null) {
-				javaHttpServer.createContext(uri, echoHandler);
+				javaHttpServer.createContext(uri, checkedHeaders(echoHandler));
 			}
 		} else {
 			if (USE_NWU2) {
@@ -851,9 +888,9 @@ public class HTTPServer extends ScriptableObject {
 			};
 			
 			if (isSecure && javaHttpsServer != null) {
-				javaHttpsServer.createContext(uri, statusHandler);
+				javaHttpsServer.createContext(uri, checkedHeaders(statusHandler));
 			} else if (javaHttpServer != null) {
-				javaHttpServer.createContext(uri, statusHandler);
+				javaHttpServer.createContext(uri, checkedHeaders(statusHandler));
 			}
 		} else {
 			if (USE_NWU2)
@@ -900,9 +937,9 @@ public class HTTPServer extends ScriptableObject {
 			javaHandlers.put(uri, handler);
 
 			if (isSecure && javaHttpsServer != null) {
-				javaHttpsServer.createContext(uri, handler);
+				javaHttpsServer.createContext(uri, checkedHeaders(handler));
 			} else if (javaHttpServer != null) {
-				javaHttpServer.createContext(uri, handler);
+				javaHttpServer.createContext(uri, checkedHeaders(handler));
 			}
 		} else {
 			Map<String, String> props = new HashMap<String, String>();
@@ -962,9 +999,9 @@ public class HTTPServer extends ScriptableObject {
 			javaHandlers.put("/", defaultRedirectHandler);
 
 			if (isSecure && javaHttpsServer != null) {
-				javaHttpsServer.createContext("/", defaultRedirectHandler);
+				javaHttpsServer.createContext("/", checkedHeaders(defaultRedirectHandler));
 			} else if (javaHttpServer != null) {
-				javaHttpServer.createContext("/", defaultRedirectHandler);
+				javaHttpServer.createContext("/", checkedHeaders(defaultRedirectHandler));
 			}
 		} else {
 			if (USE_NWU2) {
@@ -1084,9 +1121,9 @@ public class HTTPServer extends ScriptableObject {
 			};
 			
 			if (isSecure && javaHttpsServer != null) {
-				javaHttpsServer.createContext(uri, fileHandler);
+				javaHttpsServer.createContext(uri, checkedHeaders(fileHandler));
 			} else if (javaHttpServer != null) {
-				javaHttpServer.createContext(uri, fileHandler);
+				javaHttpServer.createContext(uri, checkedHeaders(fileHandler));
 			}
 		} else {
 			Map<String, String> props = new HashMap<String, String>();

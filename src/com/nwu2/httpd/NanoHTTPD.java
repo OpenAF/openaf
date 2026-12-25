@@ -98,6 +98,7 @@ import com.nwu2.httpd.NanoHTTPD.Response.Status;
 
 import org.apache.commons.io.FileUtils;
 import openaf.core.HttpRequestBodyBudget;
+import openaf.core.HttpRequestHeaders;
 
 import java.lang.String;
 
@@ -158,6 +159,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 public abstract class NanoHTTPD {
 
     public volatile static int BUFSIZE = 8192;
+    protected int maxHeaderBytes = HttpRequestHeaders.limit(BUFSIZE);
 
     /**
      * Gets the buffer size used for HTTP sessions.
@@ -172,7 +174,7 @@ public abstract class NanoHTTPD {
      * @param bufSize the buffer size to set
      */
     public static void setBufSize(int bufSize) {
-        BUFSIZE = bufSize;
+        BUFSIZE = HttpRequestHeaders.limit(bufSize);
     }
 
     /**
@@ -666,7 +668,7 @@ public abstract class NanoHTTPD {
                 if (!declared.matches("[0-9]+")) throw new ResponseException(Response.Status.BAD_REQUEST, "Invalid Content-Length.");
                 try { size = Long.parseLong(declared); }
                 catch (NumberFormatException invalid) { throw new ResponseException(Response.Status.BAD_REQUEST, "Invalid Content-Length."); }
-            } else size = this.splitbyte < this.rlen ? this.rlen - this.splitbyte : 0;
+            } else size = 0;
             if (size > HttpRequestBodyBudget.maxBodyBytes()) {
                 throw new ResponseException(Response.Status.PAYLOAD_TOO_LARGE, "Request body limit exceeded.");
             }
@@ -676,10 +678,6 @@ public abstract class NanoHTTPD {
             this.admittedBodySize = size;
             this.multipartLimit = HttpRequestBodyBudget.maxMultipartParts();
         }
-
-        private int splitbyte;
-
-        private int rlen;
 
         private String uri;
         
@@ -703,13 +701,13 @@ public abstract class NanoHTTPD {
 
         public HTTPSession(TempFileManager tempFileManager, InputStream inputStream, OutputStream outputStream) {
             this.tempFileManager = tempFileManager;
-            this.inputStream = new BufferedInputStream(inputStream, NanoHTTPD.getBufSize());
+            this.inputStream = new BufferedInputStream(inputStream, maxHeaderBytes);
             this.outputStream = outputStream;
         }
 
         public HTTPSession(TempFileManager tempFileManager, InputStream inputStream, OutputStream outputStream, InetAddress inetAddress) {
             this.tempFileManager = tempFileManager;
-            this.inputStream = new BufferedInputStream(inputStream, NanoHTTPD.getBufSize());
+            this.inputStream = new BufferedInputStream(inputStream, maxHeaderBytes);
             this.outputStream = outputStream;
             this.remoteIp = inetAddress.isLoopbackAddress() || inetAddress.isAnyLocalAddress() ? "127.0.0.1" : inetAddress.getHostAddress().toString();
             this.remoteHostname = inetAddress.isLoopbackAddress() || inetAddress.isAnyLocalAddress() ? "localhost" : inetAddress.getHostName().toString();
@@ -761,7 +759,10 @@ public abstract class NanoHTTPD {
                     NanoHTTPD.LOG.log(Level.FINE, "no protocol version specified, strange. Assuming HTTP/1.1.");
                 }
                 String line = in.readLine();
-                while (line != null && !line.trim().isEmpty()) {
+                while (line != null && !line.isEmpty()) {
+                    if (Character.isWhitespace(line.charAt(0))) {
+                        throw new ResponseException(Response.Status.BAD_REQUEST, "Invalid header continuation.");
+                    }
                     int p = line.indexOf(':');
                     if (p >= 0) {
                         String name = line.substring(0, p).trim().toLowerCase(Locale.US);
@@ -769,9 +770,12 @@ public abstract class NanoHTTPD {
                         if ("content-length".equals(name) && headers.containsKey(name) && !headers.get(name).equals(value)) {
                             throw new ResponseException(Response.Status.BAD_REQUEST, "Conflicting Content-Length.");
                         }
-                        // Preserve repeated Authorization fields so bearer validation can reject them.
+                        // DPoP is a single proof, including after proxy field combination.
+                        if (name.equals("dpop") && (headers.containsKey(name) || value.indexOf(',') >= 0)) {
+                            throw new ResponseException(Response.Status.BAD_REQUEST, "Multiple DPoP proofs.");
+                        }
                         if (name.equals("authorization") && headers.containsKey(name)) {
-                            value = headers.get(name) + ", " + value;
+                            throw new ResponseException(Response.Status.BAD_REQUEST, "Multiple Authorization fields.");
                         }
                         headers.put(name, value);
                     }
@@ -942,45 +946,12 @@ public abstract class NanoHTTPD {
             this.parsedBodyFiles = null;
             Response r = null;
             try {
-                // Read the first 8192 bytes.
-                // The full header should fit in here.
-                // Apache's default header limit is 8KB.
-                // Do NOT assume that a single read will get the entire header
-                // at once!
-                byte[] buf = new byte[NanoHTTPD.getBufSize()];
-                this.splitbyte = 0;
-                this.rlen = 0;
-
-                int read = -1;
-                this.inputStream.mark(NanoHTTPD.getBufSize());
-                try {
-                    read = this.inputStream.read(buf, 0, NanoHTTPD.getBufSize());
-                } catch (SSLException e) {
-                    throw e;
-                } catch (IOException e) {
-                    safeClose(this.inputStream);
-                    safeClose(this.outputStream);
-                    throw new SocketException("NanoHttpd Shutdown");
-                }
-                if (read == -1) {
-                    // socket was been closed
-                    safeClose(this.inputStream);
-                    safeClose(this.outputStream);
-                    throw new SocketException("NanoHttpd Shutdown");
-                }
-                while (read > 0) {
-                    this.rlen += read;
-                    this.splitbyte = findHeaderEnd(buf, this.rlen);
-                    if (this.splitbyte > 0) {
-                        break;
-                    }
-                    read = this.inputStream.read(buf, this.rlen, NanoHTTPD.getBufSize() - this.rlen);
-                }
-
-                if (this.splitbyte < this.rlen) {
-                    this.inputStream.reset();
-                    this.inputStream.skip(this.splitbyte);
-                }
+                // Require a complete request head before decoding or admitting a body.
+                byte[] buf = new byte[maxHeaderBytes];
+                int length = HttpRequestHeaders.read(this.inputStream, buf);
+                if (length == 0) throw new SocketException("NanoHttpd Shutdown");
+                if (length == -2) throw new ResponseException(Response.Status.REQUEST_HEADER_FIELDS_TOO_LARGE, "Request headers too large.");
+                if (length < 0) throw new ResponseException(Response.Status.BAD_REQUEST, "Incomplete request headers.");
 
                 // A keep-alive session is reused; raw query state belongs to this request only.
                 this.queryParameterString = null;
@@ -992,7 +963,7 @@ public abstract class NanoHTTPD {
                 }
 
                 // Create a BufferedReader for parsing the header.
-                BufferedReader hin = new BufferedReader(new InputStreamReader(new ByteArrayInputStream(buf, 0, this.rlen)));
+                BufferedReader hin = new BufferedReader(new InputStreamReader(new ByteArrayInputStream(buf, 0, length)));
 
                 // Decode the header into parms and header java properties
                 Map<String, String> pre = new HashMap<String, String>();
@@ -1039,6 +1010,8 @@ public abstract class NanoHTTPD {
                     } else {
                         r.setGzipEncoding(useGzipWhenAccepted(r) && acceptEncoding != null && acceptEncoding.contains("gzip"));
                     }
+                    // Never treat unread body bytes as the next request.
+                    if (this.admittedBodySize > 0 && this.parsedBodyFiles == null) keepAlive = false;
                     r.setKeepAlive(keepAlive);
                     r.send(this.outputStream);
                 }
@@ -1063,8 +1036,9 @@ public abstract class NanoHTTPD {
                 safeClose(this.outputStream);
             } catch (ResponseException re) {
                 Response resp = newFixedLengthResponse(re.getStatus(), NanoHTTPD.MIME_PLAINTEXT, re.getMessage());
+                resp.closeConnection(true);
                 resp.send(this.outputStream);
-                safeClose(this.outputStream);
+                throw new SocketException("NanoHttpd Shutdown");
             } finally {
                 boolean cleaned = false;
                 try {
@@ -1079,28 +1053,6 @@ public abstract class NanoHTTPD {
                     this.bodyReservation = null;
                 }
             }
-        }
-
-        /**
-         * Find byte index separating header from body. It must be the last byte
-         * of the first two sequential new lines.
-         */
-        private int findHeaderEnd(final byte[] buf, int rlen) {
-            int splitbyte = 0;
-            while (splitbyte + 1 < rlen) {
-
-                // RFC2616
-                if (buf[splitbyte] == '\r' && buf[splitbyte + 1] == '\n' && splitbyte + 3 < rlen && buf[splitbyte + 2] == '\r' && buf[splitbyte + 3] == '\n') {
-                    return splitbyte + 4;
-                }
-
-                // tolerance
-                if (buf[splitbyte] == '\n' && buf[splitbyte + 1] == '\n') {
-                    return splitbyte + 2;
-                }
-                splitbyte++;
-            }
-            return 0;
         }
 
         /**
@@ -1215,15 +1167,12 @@ public abstract class NanoHTTPD {
         }
         
         /**
-         * Deduce body length in bytes. Either from "content-length" header or
-         * read bytes.
+         * Only Content-Length frames a request body. Transfer-Encoding is rejected.
          */
         public long getBodySize() {
             if (this.admittedBodySize >= 0) return this.admittedBodySize;
             if (this.headers.containsKey("content-length")) {
                 return Long.parseLong(this.headers.get("content-length"));
-            } else if (this.splitbyte < this.rlen) {
-                return this.rlen - this.splitbyte;
             }
             return 0;
         }
@@ -1245,10 +1194,10 @@ public abstract class NanoHTTPD {
                 byte[] buf = new byte[REQUEST_BUFFER_LEN];
                 long size = getBodySize();
                 while (size > 0) {
-                    this.rlen = this.inputStream.read(buf, 0, (int) Math.min(size, REQUEST_BUFFER_LEN));
-                    if (this.rlen < 0) throw new ResponseException(Response.Status.BAD_REQUEST, "Incomplete request body.");
-                    size -= this.rlen;
-                    if (this.rlen > 0) requestDataOutput.write(buf, 0, this.rlen);
+                    int read = this.inputStream.read(buf, 0, (int) Math.min(size, REQUEST_BUFFER_LEN));
+                    if (read < 0) throw new ResponseException(Response.Status.BAD_REQUEST, "Incomplete request body.");
+                    size -= read;
+                    if (read > 0) requestDataOutput.write(buf, 0, read);
                 }
 
                 ByteBuffer fbuf;
@@ -1474,6 +1423,7 @@ public abstract class NanoHTTPD {
             RANGE_NOT_SATISFIABLE(416, "Requested Range Not Satisfiable"),
             EXPECTATION_FAILED(417, "Expectation Failed"),
             TOO_MANY_REQUESTS(429, "Too Many Requests"),
+            REQUEST_HEADER_FIELDS_TOO_LARGE(431, "Request Header Fields Too Large"),
 
             INTERNAL_ERROR(500, "Internal Server Error"),
             NOT_IMPLEMENTED(501, "Not Implemented"),

@@ -116,10 +116,141 @@ The issuer keeps its 8,192-character assertion and 16,384-character form limits.
 Keep issuer URLs, IDs and scopes short enough to fit. Resource defaults remain 16 KiB per token,
 4,096 encoded header characters, 64 JWKS keys and 256 KiB per fetched document.
 Only ML-DSA-enabled DPoP policies admit proofs up to 16 KiB. ES256 proofs retain the 4 KiB cap.
-An ML-DSA-87 proof alone can exceed 11 KiB. Check both individual field and total request limits
-at every proxy and listener, including Authorization and DPoP together. Prefer the Java listener.
-NanoHTTPD's default 8 KiB request buffer may be insufficient. If required, set `__flags.HTTPD_BUFSIZE`
-before starting NanoHTTPD and account for its process-wide effect. No HTTP defaults change automatically.
+
+### Sizing the listener
+
+Use the Java listener for the built-in authorization server. For a dedicated resource listener,
+start with **32 KiB** for the measured requests below. Budget for your largest claims, scopes,
+public URL, cookies, tracing fields and headers added by intermediaries. Size each hop separately.
+A 16 KiB token and a 16 KiB proof together need more than 32 KiB once framing is included.
+Use 64 KiB only if measurements justify the additional memory per connection and the upstream
+field limits allow it. Keep unrelated listeners at their existing limits.
+
+```javascript
+ow.loadServer()
+// The ninth argument is the optional Java OAuth TLS profile.
+var hs = ow.server.httpd.start(8080, "127.0.0.1", __, __, __, __, 30000, "nwu2", __, 32768)
+```
+
+The optional last argument `maxHeaderBytes` accepts integers from 1 through 1,048,576.
+Set it when creating a dedicated listener. Reusing an existing port with an explicit limit fails.
+For `nwu` and `nwu2`, omission snapshots `__flags.HTTPD_BUFSIZE` (8,192 by default) at startup.
+Later starts cannot resize existing listeners. Direct Java callers can still set the Nano
+default with `setBufSize` before construction. The limit includes the request line, field lines
+and final blank line. The delimiter can end on the last allowed byte. A full unterminated
+head gets 431 and connection close. Partial EOF gets 400 and close. A timeout closes the socket.
+Neither case reaches the route. Clients can see a reset after the response if input remains unread.
+
+### Java listener and premature EOF
+
+The JDK HTTP server can dispatch an HTTP/1.1 request when the client closes its send
+stream before the final blank line. In loopback tests on Java 21, 25 and 27, EOF during
+the last field value or just after its CRLF reached the handler over both HTTP and HTTPS.
+With TLS the client sometimes received no response even though the handler ran.
+
+The JDK parses the request before invoking a filter or OpenAF handler. For a bodyless GET,
+the complete and truncated requests exposed identical fields and an empty body.
+`maxHeaderBytes` checks the normalized request line and fields after parsing. It cannot
+recover the original delimiters or raise JDK limits. A body read, timeout or TLS alone
+cannot establish that the header block was complete.
+
+- Keep the Java authorization server private. Bind to loopback for a local proxy or
+  restrict the backend port to trusted ingress hosts. Prevent direct client access.
+- Terminate HTTP at an ingress that rejects incomplete requests before forwarding.
+  TCP passthrough leaves HTTP parsing to the backend. For direct client-certificate
+  authentication, preserve end-to-end TLS and account for this limitation separately.
+  Never substitute a forwarded certificate header for the authenticated TLS session.
+- For resource routes that must accept HTTP/1.1 directly, use `nwu` or `nwu2` with
+  an appropriate listener limit. The built-in authorization server requires Java.
+- Reject repeated Authorization and DPoP fields at ingress. Preserve one complete value
+  per field. A proxy that selects only the first or last copy hides duplicates from the application.
+
+[RFC 9449 section 4.3](https://www.rfc-editor.org/rfc/rfc9449.html#section-4.3) requires a single proof.
+
+### Measured transport sizes
+
+Bytes from the loopback transport test on JDK 27 with a five-digit port. The field columns
+include the name, separator and CRLF. The GET total includes the request line, Host,
+Authorization, DPoP, Connection and terminating blank line. The POST proof column is the
+compact value alone. The assertion is inside the encoded form body.
+
+| Token / assertion / proof | Assertion | Form | POST proof | Authorization | DPoP | GET total |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| ML-DSA-44 throughout | 3,511 | 3,713 | 5,887 | 3,649 | 5,965 | 9,681 |
+| ML-DSA-65 throughout | 4,696 | 4,898 | 8,210 | 4,834 | 8,288 | 13,189 |
+| ML-DSA-87 throughout | 6,454 | 6,656 | 11,105 | 6,592 | 11,183 | 17,842 |
+| RS256 / ML-DSA-65 / ML-DSA-87 | 4,696 | 4,898 | 11,105 | 759 | 11,183 | 12,009 |
+| ML-DSA-87 / ML-DSA-44 / ES256 | 3,511 | 3,713 | 522 | 6,592 | 600 | 7,259 |
+| Opaque / ML-DSA-87 / ML-DSA-87 | 6,454 | 6,656 | 11,105 | 58 | 11,183 | 11,308 |
+
+All three same-algorithm GETs exceed the Nano default. Even the ML-DSA-65 POST proof
+alone exceeds it. Changing to an opaque access token leaves proof size essentially unchanged.
+The 64-key ML-DSA-87 JWKS fixture measured 224,581 bytes. Keep application limits independent
+of listener sizing. Test rotation overlap and long identifiers against your actual documents.
+Never retry with a weaker algorithm or an unbound token after rejection.
+
+### NGINX and Envoy
+
+Run `tests/mldsa-proxy/run.sh` from the checkout after building. It requires Bash, Docker,
+OpenSSL with `-addext` and the rebuilt JAR. The script runs a Java 25 fixture and two independent
+resource validators on shared container loopback. It publishes no ports. It verifies TLS,
+the actual HTTP/1.1 and HTTP/2 versions, duplicate rejection, a 401 nonce challenge,
+a successful retry, cross-listener replay rejection, a fresh proof and a wrong public target.
+For each proxy, the suite also sends raw HTTP/1.1 over TLS to a separate `/framing` route
+backed by an unmodified Java listener. It ends the stream after the last field value,
+after CR, after CRLF and after CRLF followed by CR. A closed connection or a 4xx response
+is acceptable only if the Java callback count stays unchanged. Complete requests before
+and after the four probes must each increment the count once. These delimiter checks
+apply to HTTP/1.1. HTTP/2 uses binary framing.
+
+The fixture shares an atomic in-memory replay map within one process. It cannot verify
+a production distributed store.
+
+The [NGINX example](../tests/mldsa-proxy/nginx.conf) uses `large_client_header_buffers 4 16k`.
+Each field must fit one buffer. The [Envoy example](../tests/mldsa-proxy/envoy.yaml) sets
+`max_request_headers_kb: 32`. Both terminate TLS and forward HTTP/1.1, rewriting
+`https://public.test:8443/reports` to `/internal`. Set `resource` to the canonical public URL
+and `senderConstraint.internalPath` to the private route. Never derive the trusted target from
+client-supplied forwarding headers. Preserve Authorization, DPoP, WWW-Authenticate and DPoP-Nonce.
+Disable credential logging, caching of challenges and automatic retries of signed requests.
+The replica selector and test certificate are for the isolated fixture only.
+
+### AWS ALB and WAF validation procedure
+
+1. Use a staging HTTPS listener with HTTP/2 enabled, forwarding to private HTTP/1.1 targets.
+   Use a forward action for these routes. [ALB native JWT validation](https://docs.aws.amazon.com/elasticloadbalancing/latest/application/listener-verify-jwt.html)
+   supports RS256 only. Keep JWT or introspection validation, algorithm allowlists, proof binding
+   and replay checks in OpenAF. Set the public resource URL explicitly, including nonstandard ports.
+2. Check [fixed ALB quotas](https://docs.aws.amazon.com/elasticloadbalancing/latest/application/load-balancer-limits.html).
+   The request line and **each field** have separate 16 K caps. The entire request header has a
+   **64 K** cap. Compression on the client connection is no substitute for budgeting decoded fields.
+   Include the scheme and field overhead. A token at the application cap may already be too large.
+3. Review [WAF oversize handling](https://docs.aws.amazon.com/waf/latest/developerguide/waf-oversize-request-components.html).
+   All-header inspection sees up to 8,192 bytes or 200 headers, whichever comes first.
+   Single-header inspection can inspect a named field in full without those aggregate restrictions.
+   ALB body inspection defaults to 8 KiB. Check the web ACL's configured body inspection size separately.
+   Stage rules in Count mode with synthetic markers before and after the inspection boundary.
+   Check rules using Continue, Match or No match against their actual action. A blanket oversize
+   block can deny valid proofs. Partial inspection cannot establish authentication. Redact credentials
+   in logs, samples and traces.
+4. Force HTTP/1.1 and HTTP/2 separately with curl `--http1.1` and `--http2`, checking
+   `%{http_version}` each time. Use fresh short-lived staging credentials in private header files.
+   Exercise token POST and protected GET with each parameter set. Capture response status, field
+   lengths, target ID and WAF rule outcome. Confirm the nonce and challenge survive both hops.
+   Re-sign with that nonce and a new `jti`. Require success only for the public `htu` without query
+   or fragment, correct method, key and access-token hash. Test a wrong target, wrong hash and
+   duplicate fields. Require denial without protected-handler execution.
+5. Direct the same signed GET to replica A then B using staging target groups and an unchanged
+   public URL. Use a [shared atomic replay store](oauth-resource-server.md) and verify that B
+   rejects the consumed proof but accepts a fresh one. Isolate replay from node-specific nonce
+   mismatches by checking store claims. With a shared store, nonce enforcement can be tested
+   separately on a single target. Test simultaneous delivery for exactly one success and store
+   outage for denial. Stickiness alone cannot enforce replay protection.
+6. Vary harmless padding around 16 K per field and 64 K total, keeping each other limit clear.
+   Test the smaller listener limit separately. Correlate ALB access logs, WAF counts and target
+   counters to locate rejection. An ingress rejection may have a different status or reset
+   the stream before OpenAF can send 431. Confirm no partial dispatch, then remove test routes
+   and temporary credentials.
 
 ## Regression checks
 

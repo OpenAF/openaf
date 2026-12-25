@@ -94,7 +94,12 @@ public class HTTPWSd extends NanoWSD implements IHTTPd {
      * @throws IOException
      */
     public HTTPWSd(Log aLog, String hostname, int port, IWebSock ws, int timeout) throws IOException {
+        this(aLog, hostname, port, ws, timeout, getBufSize());
+    }
+
+    public HTTPWSd(Log aLog, String hostname, int port, IWebSock ws, int timeout, int headerBytes) throws IOException {
         super(hostname, port);
+        maxHeaderBytes = openaf.core.HttpRequestHeaders.limit(headerBytes);
         super.LOG = aLog.getLogLogger();
         this.ws = ws;
         if (timeout > 0)
@@ -141,11 +146,6 @@ public class HTTPWSd extends NanoWSD implements IHTTPd {
         }
         Response res = com.nwu.httpd.HTTPSession.serve(this, log, session.getUri(), method, session.getHeaders(), parms,
                 files, session.getOriginalURI());
-        try {
-            session.getInputStream().skip(session.getInputStream().available());
-        } catch (IOException e) {
-            log.log(Type.ERROR, "Error emptying buffer: " + e.getMessage());
-        }
         return res;
         // return serve(session.getUri(), method, session.getHeaders(), parms, files);
     }

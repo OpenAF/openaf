@@ -86,7 +86,12 @@ public class HTTPd extends NanoHTTPD implements IHTTPd {
 	 * @throws IOException
 	 */
 	public HTTPd(Log aLog, String hostname, int port) throws IOException {
+		this(aLog, hostname, port, getBufSize());
+	}
+
+	public HTTPd(Log aLog, String hostname, int port, int headerBytes) throws IOException {
 		super(hostname, port);
+		maxHeaderBytes = openaf.core.HttpRequestHeaders.limit(headerBytes);
 		super.LOG = aLog.getLogLogger();
 		super.start();
 		if (aLog != null)
@@ -121,11 +126,6 @@ public class HTTPd extends NanoHTTPD implements IHTTPd {
 		}
 		Response res = com.nwu2.httpd.HTTPSession.serve(this, log, session.getUri(), method, session.getHeaders(), parms,
 				files, session.getOriginalURI());
-		try {
-			session.getInputStream().skip(session.getInputStream().available());
-		} catch (IOException e) {
-			log.log(Type.ERROR, "Error emptying buffer: " + e.getMessage());
-		}
 		return res;
 		// return serve(session.getUri(), method, session.getHeaders(), parms, files);
 	}

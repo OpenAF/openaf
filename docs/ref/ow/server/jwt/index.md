@@ -12,7 +12,7 @@ Tries to decode the JWT aToken provided.
 
 Sources:
 
-- js/owrap.server.js:6276
+- js/owrap.server.js:6286
 
 <a id="api-ow-server-jwt-fromjwk-d385afed"></a>
 
@@ -24,7 +24,7 @@ Imports a public RFC 9964 AKP JWK. Set `includePrivate` to true to require a mat
 
 Sources:
 
-- js/owrap.server.js:6130
+- js/owrap.server.js:6140
 
 <a id="api-ow-server-jwt-genkey-038400cc"></a>
 
@@ -38,7 +38,7 @@ Use `.getPrivate()` to sign and `.getPublic()` to verify. ML-DSA requires a capa
 
 Sources:
 
-- js/owrap.server.js:6149
+- js/owrap.server.js:6159
 
 <a id="api-ow-server-jwt-sign-01fc276a"></a>
 
@@ -64,7 +64,7 @@ Expected keys for `aData`:
 
 Sources:
 
-- js/owrap.server.js:6209
+- js/owrap.server.js:6219
 
 <a id="api-ow-server-jwt-tojwk-497e665f"></a>
 
@@ -76,7 +76,7 @@ Exports an ML-DSA public key as an RFC 9964 AKP JWK. Pass a Java KeyPair only fo
 
 Sources:
 
-- js/owrap.server.js:6111
+- js/owrap.server.js:6121
 
 <a id="api-ow-server-jwt-verify-ba4a1f75"></a>
 
@@ -88,5 +88,5 @@ Verifies the JWT provided with aToken using aSecret1 (key (either a string or ja
 
 Sources:
 
-- js/owrap.server.js:6177
+- js/owrap.server.js:6187
 

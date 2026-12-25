@@ -4700,7 +4700,7 @@ OpenWrap.server.prototype.httpd = {
 
 	/**
 	 * <odoc format="markdown">
-	 * <key>ow.server.httpd.start(aPort, aHost, keyStorePath, password, errorFunction, aWebSockets, aTimeout, aImpl) : Object</key>
+	 * <key>ow.server.httpd.start(aPort, aHost, keyStorePath, password, errorFunction, aWebSockets, aTimeout, aImpl, tlsProfile, maxHeaderBytes) : Object</key>
 	 * <![CDATA[
 	 * Will prepare a HTTP server to be used returning a HTTPServer object. Optionally you can provide
 	 * `aPort` where you want the HTTP server to run. Otherwise a free port will be assigned. Optionally you can provide a different
@@ -4709,6 +4709,9 @@ OpenWrap.server.prototype.httpd = {
 	 * it will be called whenever an error occurs in the server. This function will receive the error as a parameter.
 	 * If `aWebSockets` is provided it will be used to handle WebSockets connections. If `aTimeout` is provided it will be used as
 	 * the timeout for the server to wait for a request before closing the connection.
+	 * After the optional Java OAuth `tlsProfile`, `maxHeaderBytes` (1–1048576) limits the request line
+	 * and fields including the blank line. Nano listeners snapshot `__flags.HTTPD_BUFSIZE` by default.
+	 * Java uses JDK defaults and applies an explicit limit to the normalized request after parsing.
 	 *
 	 * (available after `ow.loadServer()`).
 	 *
@@ -4722,8 +4725,9 @@ OpenWrap.server.prototype.httpd = {
 	 * ]]>
 	 * </odoc>
 	 */
-	start: function(aPort, aHost, keyStorePath, password, errorFunction, aWebSockets, aTimeout, aImpl, tlsProfile) {
+	start: function(aPort, aHost, keyStorePath, password, errorFunction, aWebSockets, aTimeout, aImpl, tlsProfile, maxHeaderBytes) {
 		if (isNumber(aPort) && isDef(this.__servers[aPort])) {
+			if (isDef(maxHeaderBytes)) throw new Error("Header limit requires a dedicated listener")
 			if (isDef(tlsProfile)) throw new Error("OAuth TLS profile requires a dedicated listener")
 			return this.__servers[aPort]
 		}
@@ -4736,11 +4740,18 @@ OpenWrap.server.prototype.httpd = {
 			aPort = findRandomOpenPort();
 		}
 
+		// Resolve the Nano default once, before the listener starts.
+		if (isUnDef(maxHeaderBytes) && aImpl !== "java" && isNumber(__flags.HTTPD_BUFSIZE)) {
+			maxHeaderBytes = Number(__flags.HTTPD_BUFSIZE)
+		}
+		if (isDef(maxHeaderBytes) && (!Number.isInteger(maxHeaderBytes) || maxHeaderBytes < 1 || maxHeaderBytes > 1048576)) {
+			throw new Error("Invalid maxHeaderBytes")
+		}
+
 		var hs
 		switch(aImpl) {
 		case "nwu" :
 			if (__flags.HTTPD_THREADS != "auto") try { com.nwu.httpd.NanoHTTPD.numThreads = Number(__flags.HTTPD_THREADS) } catch(e) {}
-			if (isNumber(__flags.HTTPD_BUFSIZE)) com.nwu.httpd.NanoHTTPD.setBufSize(Number(__flags.HTTPD_BUFSIZE))
 			
 			if (isDef(aWebSockets) && isMap(aWebSockets)) 
 				hs = new HTTPd(aPort, aHost, keyStorePath, password, errorFunction, new Packages.com.nwu.httpd.IWebSock({
@@ -4749,14 +4760,13 @@ OpenWrap.server.prototype.httpd = {
 					oMessage  : aWebSockets.onMessage,
 					oPong     : aWebSockets.onPong,
 					oException: aWebSockets.onException
-				}), aTimeout, aImpl);
+				}), aTimeout, aImpl, __, maxHeaderBytes)
 			else
-				hs = new HTTPd(aPort, aHost, keyStorePath, password, errorFunction, __, aTimeout, aImpl);
+				hs = new HTTPd(aPort, aHost, keyStorePath, password, errorFunction, __, aTimeout, aImpl, __, maxHeaderBytes)
 
 			break
 		case "nwu2":
 			if (__flags.HTTPD_THREADS != "auto") try { com.nwu2.httpd.NanoHTTPD.numThreads = Number(__flags.HTTPD_THREADS) } catch(e) {}
-			if (isNumber(__flags.HTTPD_BUFSIZE)) com.nwu2.httpd.NanoHTTPD.setBufSize(Number(__flags.HTTPD_BUFSIZE))
 			
 			if (isDef(aWebSockets) && isMap(aWebSockets)) 
 				hs = new HTTPd(aPort, aHost, keyStorePath, password, errorFunction, new Packages.com.nwu2.httpd.IWebSock({
@@ -4765,16 +4775,16 @@ OpenWrap.server.prototype.httpd = {
 					oMessage  : aWebSockets.onMessage,
 					oPong     : aWebSockets.onPong,
 					oException: aWebSockets.onException
-				}), aTimeout, aImpl);
+				}), aTimeout, aImpl, __, maxHeaderBytes)
 			else
-				hs = new HTTPd(aPort, aHost, keyStorePath, password, errorFunction, __, aTimeout, aImpl);
+				hs = new HTTPd(aPort, aHost, keyStorePath, password, errorFunction, __, aTimeout, aImpl, __, maxHeaderBytes)
 
 			break
 		case "java":			
 			if (isDef(aWebSockets) && isMap(aWebSockets)) 
 				throw "WebSockets are not supported in the Java HTTPd implementation."
 			else
-				hs = new HTTPd(aPort, aHost, keyStorePath, password, errorFunction, __, aTimeout, aImpl, tlsProfile);
+				hs = new HTTPd(aPort, aHost, keyStorePath, password, errorFunction, __, aTimeout, aImpl, tlsProfile, maxHeaderBytes)
 
 			break
 		}

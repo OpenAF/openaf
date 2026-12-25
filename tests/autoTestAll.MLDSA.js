@@ -216,3 +216,11 @@ exports.testConsumers = function() {
     ow.test.assert(result.stdout.trim().split(/\r?\n/).slice(-2), ["fixture", "0"], "Strict oJob signatures")
   } finally { io.rm(dir) }
 }
+
+exports.testTransport = function() {
+  if (capable()) require("mldsa-transport.js").matrix()
+}
+
+exports.testLimits = function() {
+  if (capable()) require("mldsa-transport.js").limits()
+}

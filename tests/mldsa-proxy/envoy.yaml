@@ -1,0 +1,72 @@
+static_resources:
+  listeners:
+  - name: public
+    address:
+      socket_address: { address: 127.0.0.1, port_value: 8443 }
+    filter_chains:
+    - transport_socket:
+        name: envoy.transport_sockets.tls
+        typed_config:
+          "@type": type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.DownstreamTlsContext
+          common_tls_context:
+            alpn_protocols: [h2, http/1.1]
+            tls_certificates:
+            - certificate_chain: { filename: /tls/cert.pem }
+              private_key: { filename: /tls/key.pem }
+      filters:
+      - name: envoy.filters.network.http_connection_manager
+        typed_config:
+          "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
+          stat_prefix: ingress
+          codec_type: AUTO
+          max_request_headers_kb: 32
+          route_config:
+            name: test
+            virtual_hosts:
+            - name: resource
+              domains: ["*"]
+              routes:
+              - match: { path: /framing }
+                route: { cluster: framing }
+              - match:
+                  path: /reports
+                  headers:
+                  - { name: x-test-replica, string_match: { exact: b } }
+                route: { cluster: second, prefix_rewrite: /internal }
+              - match: { path: /reports }
+                route: { cluster: first, prefix_rewrite: /internal }
+          http_filters:
+          - name: envoy.filters.http.router
+            typed_config:
+              "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router
+  clusters:
+  - name: framing
+    type: STATIC
+    connect_timeout: 2s
+    load_assignment:
+      cluster_name: framing
+      endpoints:
+      - lb_endpoints:
+        - endpoint:
+            address:
+              socket_address: { address: 127.0.0.1, port_value: 9003 }
+  - name: first
+    type: STATIC
+    connect_timeout: 2s
+    load_assignment:
+      cluster_name: first
+      endpoints:
+      - lb_endpoints:
+        - endpoint:
+            address:
+              socket_address: { address: 127.0.0.1, port_value: 9001 }
+  - name: second
+    type: STATIC
+    connect_timeout: 2s
+    load_assignment:
+      cluster_name: second
+      endpoints:
+      - lb_endpoints:
+        - endpoint:
+            address:
+              socket_address: { address: 127.0.0.1, port_value: 9002 }

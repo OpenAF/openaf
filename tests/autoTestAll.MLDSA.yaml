@@ -22,8 +22,19 @@ jobs:
   to: OpenAF Test
   exec: args.func = require("autoTestAll.MLDSA.js").testConsumers
 
+# Check HTTP transport and independent OAuth limits.
+- name: MLDSA::Transport
+  to: OpenAF Test
+  exec: args.func = require("autoTestAll.MLDSA.js").testTransport
+
+- name: MLDSA::Limits
+  to: OpenAF Test
+  exec: args.func = require("autoTestAll.MLDSA.js").testLimits
+
 todo:
 - MLDSA::JWT
 - MLDSA::OAuth
 - MLDSA::Rotation
 - MLDSA::Consumers
+- MLDSA::Transport
+- MLDSA::Limits

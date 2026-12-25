@@ -6,11 +6,13 @@
 
 ## HTTPd.HTTPd
 
-### HTTPd.HTTPd(aPort, aLocalInteface, keyStorePath, keyStorePassword, logFunction, webSockets, aTimeout, aImpl)
+### HTTPd.HTTPd(aPort, aLocalInteface, keyStorePath, keyStorePassword, logFunction, webSockets, aTimeout, aImpl, tlsProfile, maxHeaderBytes)
 
 Creates a HTTP server instance on the provided port and optionally on the identified local interface.
 If the port provided is 0 or negative a random port will be assigned. To determine what this port is
 you can use the function HTTPServer.getPort().
+After the optional Java OAuth `tlsProfile`, `maxHeaderBytes` sets a listener limit of 1–1048576 bytes.
+Nano counts the raw request line and headers. Java counts the normalized head after JDK parsing.
 If `aImpl` = "java" is provided the Java built-in HttpServer implementation will be used.
 If `keyStorePath` is defined, the corresponding SSL Key Store will be used (connections will be https) with
 the provided `keyStorePassword`. Do note that the `keyStorePath` should be included in the OpenAF classpath.
@@ -61,7 +63,7 @@ s.addWS("/websocket");  // makes it available at ws://127.0.0.1:8091/websocket
 
 Sources:
 
-- src/openaf/plugins/HTTPServer.java:393
+- src/openaf/plugins/HTTPServer.java:431
 
 <a id="api-httpd-add-307e6486"></a>
 
@@ -79,7 +81,7 @@ hs.add("/example", function(req) { return hs.replyOKText(beautifier(req)); });
 
 Sources:
 
-- src/openaf/plugins/HTTPServer.java:868
+- src/openaf/plugins/HTTPServer.java:905
 
 <a id="api-httpd-addecho-5220316d"></a>
 
@@ -91,7 +93,7 @@ Adds a echo responder to the provided URI. Useful for debugging http requests to
 
 Sources:
 
-- src/openaf/plugins/HTTPServer.java:756
+- src/openaf/plugins/HTTPServer.java:793
 
 <a id="api-httpd-addfilebrowse-51640f44"></a>
 
@@ -103,7 +105,7 @@ Adds a responder to the provided URI that provides a very basic file browse to t
 
 Sources:
 
-- src/openaf/plugins/HTTPServer.java:979
+- src/openaf/plugins/HTTPServer.java:1016
 
 <a id="api-httpd-addsession-5aac016a"></a>
 
@@ -115,7 +117,7 @@ Provides a simple session track mechanism adding the session ID provided. See HT
 
 Sources:
 
-- src/openaf/plugins/HTTPServer.java:1352
+- src/openaf/plugins/HTTPServer.java:1389
 
 <a id="api-httpd-addstatus-3961111e"></a>
 
@@ -127,7 +129,7 @@ Adds a status responder to the provided URI. Useful for debugging proposes
 
 Sources:
 
-- src/openaf/plugins/HTTPServer.java:819
+- src/openaf/plugins/HTTPServer.java:856
 
 <a id="api-httpd-addxdtserver-d8013d10"></a>
 
@@ -163,7 +165,7 @@ hs.addXDTServer('/xdt',
 
 Sources:
 
-- src/openaf/plugins/HTTPServer.java:1103
+- src/openaf/plugins/HTTPServer.java:1140
 
 <a id="api-httpd-delsession-fcee2470"></a>
 
@@ -175,7 +177,7 @@ Removes the provided session ID data from memory.
 
 Sources:
 
-- src/openaf/plugins/HTTPServer.java:1385
+- src/openaf/plugins/HTTPServer.java:1422
 
 <a id="api-httpd-getimpl-82e8db74"></a>
 
@@ -187,7 +189,7 @@ Returns the implementation used by the HTTP server instance. Possible values are
 
 Sources:
 
-- src/openaf/plugins/HTTPServer.java:650
+- src/openaf/plugins/HTTPServer.java:687
 
 <a id="api-httpd-getport-e0c13304"></a>
 
@@ -199,7 +201,7 @@ Returns the listen port of the HTTP server instance.
 
 Sources:
 
-- src/openaf/plugins/HTTPServer.java:668
+- src/openaf/plugins/HTTPServer.java:705
 
 <a id="api-httpd-getsession-86c635ff"></a>
 
@@ -211,7 +213,7 @@ Retrieves the current data stored for the provided session ID.
 
 Sources:
 
-- src/openaf/plugins/HTTPServer.java:1363
+- src/openaf/plugins/HTTPServer.java:1400
 
 <a id="api-httpd-hassession-0eb96442"></a>
 
@@ -223,7 +225,7 @@ Returns true if the provided session ID was add to memory. False otherwise.
 
 Sources:
 
-- src/openaf/plugins/HTTPServer.java:1396
+- src/openaf/plugins/HTTPServer.java:1433
 
 <a id="api-httpd-reply-f61efe73"></a>
 
@@ -235,7 +237,7 @@ Builds a response object suitable to provide a reply to a HTTP request for a fun
 
 Sources:
 
-- src/openaf/plugins/HTTPServer.java:1272
+- src/openaf/plugins/HTTPServer.java:1309
 
 <a id="api-httpd-replybytes-51d5b85b"></a>
 
@@ -247,7 +249,7 @@ Builds a response object suitable to provide a reply to a HTTP request for a fun
 
 Sources:
 
-- src/openaf/plugins/HTTPServer.java:1297
+- src/openaf/plugins/HTTPServer.java:1334
 
 <a id="api-httpd-replyokbin-87ee2209"></a>
 
@@ -259,7 +261,7 @@ Builds a response object suitable to provide a reply to a HTTP request for a fun
 
 Sources:
 
-- src/openaf/plugins/HTTPServer.java:1250
+- src/openaf/plugins/HTTPServer.java:1287
 
 <a id="api-httpd-replyokhtml-1d0ee5f5"></a>
 
@@ -271,7 +273,7 @@ Builds a response object suitable to provide a reply to a HTTP request for a fun
 
 Sources:
 
-- src/openaf/plugins/HTTPServer.java:1206
+- src/openaf/plugins/HTTPServer.java:1243
 
 <a id="api-httpd-replyokjson-3a6522c3"></a>
 
@@ -283,7 +285,7 @@ Builds a response object suitable to provide a reply to a HTTP request for a fun
 
 Sources:
 
-- src/openaf/plugins/HTTPServer.java:1228
+- src/openaf/plugins/HTTPServer.java:1265
 
 <a id="api-httpd-replyoktext-ebfde0d2"></a>
 
@@ -295,7 +297,7 @@ Builds a response object suitable to provide a reply to a HTTP request for a fun
 
 Sources:
 
-- src/openaf/plugins/HTTPServer.java:1162
+- src/openaf/plugins/HTTPServer.java:1199
 
 <a id="api-httpd-replyokxml-17cc63bf"></a>
 
@@ -307,7 +309,7 @@ Builds a response object suitable to provide a reply to a HTTP request for a fun
 
 Sources:
 
-- src/openaf/plugins/HTTPServer.java:1184
+- src/openaf/plugins/HTTPServer.java:1221
 
 <a id="api-httpd-replystream-e3afb5ca"></a>
 
@@ -319,7 +321,7 @@ Builds a response object suitable to provide a reply to a HTTP request for a fun
 
 Sources:
 
-- src/openaf/plugins/HTTPServer.java:1325
+- src/openaf/plugins/HTTPServer.java:1362
 
 <a id="api-httpd-setdefault-74e1d254"></a>
 
@@ -337,7 +339,7 @@ hs.setDefault("/echo");
 
 Sources:
 
-- src/openaf/plugins/HTTPServer.java:919
+- src/openaf/plugins/HTTPServer.java:956
 
 <a id="api-httpd-setmaxrequestbodysize-ae20bb23"></a>
 
@@ -349,7 +351,7 @@ Sets the positive maximum inbound body size for Java-mode custom and echo routes
 
 Sources:
 
-- src/openaf/plugins/HTTPServer.java:109
+- src/openaf/plugins/HTTPServer.java:136
 
 <a id="api-httpd-setsession-47401fa7"></a>
 
@@ -361,7 +363,7 @@ Sets the provided anObject as the session data for the session ID provided.
 
 Sources:
 
-- src/openaf/plugins/HTTPServer.java:1374
+- src/openaf/plugins/HTTPServer.java:1411
 
 <a id="api-httpd-stop-895f3d39"></a>
 
@@ -373,5 +375,5 @@ Tries to stop the currently running HTTP server instance.
 
 Sources:
 
-- src/openaf/plugins/HTTPServer.java:679
+- src/openaf/plugins/HTTPServer.java:716
 

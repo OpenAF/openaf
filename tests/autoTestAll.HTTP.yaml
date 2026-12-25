@@ -40,6 +40,11 @@ jobs:
      to  : OpenAF Test
      exec: args.func = args.tests.testHTTPPersistentQueryState
 
+   # Check literal request boundaries before routing.
+   - name: HTTP::Request headers
+     to  : OpenAF Test
+     exec: args.func = require("http-request-head.js").testHeaders
+
 todo:
    # HTTP tests
    # ----------
@@ -49,3 +54,4 @@ todo:
    - HTTP::HTTP plugin test basic auth
    - HTTP::HTTP changing user agent
    - HTTP::Persistent query state
+   - HTTP::Request headers
