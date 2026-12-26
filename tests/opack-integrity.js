@@ -5,7 +5,7 @@ try {
     var fixtureChoose = () => 1
     source = source.replace("choice = askChoose(", "choice = fixtureChoose(")
     eval(source.substring(0, source.indexOf("// MAIN\n")))
-    var base = String(java.nio.file.Files.createTempDirectory("opack-integrity-"))
+    var base = String(java.nio.file.Files.createTempDirectory("opack-integrity-").toFile().getCanonicalPath())
     var calls, installed, archiveBytes, remoteBytes, manifestBytes, failPre, blockCommit, fixtureNumber = 0
     log = logWarn = logErr = function() {}
     var originalCheckVersion = checkVersion, originalErase = erase
@@ -13,6 +13,7 @@ try {
     checkVersion = () => 1
     verifyDeps = () => ({})
     findLocalDBByName = () => installed
+    findLocalDBByTarget = target => installed && String(new java.io.File(installed.__target).getCanonicalPath()) == target ? installed : undefined
     addLocalDB = function(packag, target) { calls.register++; installed = clone(packag); installed.__target = target }
     removeLocalDB = function() { installed = undefined }
     runScript = function(script) {
@@ -97,11 +98,58 @@ try {
         installed.version = "1"
         installed.scripts = { preerase: "preerase", posterase: "posterase" }
         checkVersion = originalCheckVersion
-        erase = function(args, dontRemoveDir, isUpdate, allowUnrelated) { calls.erase++; return originalErase(args, dontRemoveDir, isUpdate, allowUnrelated) }
+        erase = function() { calls.erase++; return originalErase.apply(this, arguments) }
         result = update([f.pack, "-force"])
         checkVersion = () => 1
         assert(result.updated == 1 && result.failed == 0 && calls.erase == 1, "Valid update/erase workflow failed")
         assert(calls.preerase == 1 && calls.posterase == 1, "Valid update lost erase hooks")
+
+        // A hash-only entry is not part of the backup or deletion set
+        f = fixture("local", "trusted", sha1("trusted"))
+        var withExtraHash = io.readFileJSON(f.origin + "/" + PACKAGEJSON)
+        withExtraHash.filesHash["unlisted"] = sha1("ignored")
+        io.mkdir(f.target + "/unlisted")
+        io.writeFileString(f.target + "/unlisted/local", "keep")
+        io.writeFileJSON(f.origin + "/" + PACKAGEJSON, withExtraHash)
+        assert(install([f.pack, "-d", f.target]).installed == 1, "Extra hash claimed an unlisted directory")
+        assert(io.readFileString(f.target + "/unlisted/local") == "keep", "Hash-only path changed")
+
+        // Invalid registration must not fall back to scanning the target
+        for (let files of [null, "payload.js", [false], ["../outside"]]) {
+            f = fixture("opacklocal", "trusted", sha1("trusted"))
+            installed.files = files
+            result = update([f.pack, "-force"])
+            assert(result.failed == 1 && result.updated == 0, "Invalid ownership accepted")
+            unchanged(f)
+        }
+
+        // Skip the erase lifecycle but still retire obsolete files
+        f = fixture("opacklocal", "trusted", sha1("trusted"))
+        installed.scripts = { preerase: "preerase", posterase: "posterase" }
+        result = update([f.pack, "-noerase"])
+        assert(result.updated == 1 && calls.erase == 0 && calls.preerase == 0 && calls.posterase == 0, "Unexpected erase lifecycle")
+        assert(!io.fileExists(f.target + "/obsolete.txt"), "Obsolete file retained by -noerase")
+
+        // A failure after partial erase or at registration must restore the exact old installation
+        var removeFile = deletePackageFile, register = addLocalDB
+        for (let failure of ["erase", "register"]) {
+            f = fixture("opacklocal", "trusted", sha1("trusted"))
+            deletePackageFile = function(path) {
+                if (failure == "erase" && path.endsWith("/obsolete.txt")) throw "Fixture erase failure"
+                removeFile(path)
+            }
+            addLocalDB = function(packag, target) {
+                if (failure == "register" && packag.version == "1") throw "Fixture registration failure"
+                register(packag, target)
+            }
+            result = update([f.pack, "-force"])
+            assert(result.failed == 1 && result.updated == 0 && installed.version == "0", "Registration lost after " + failure)
+            assert(io.readFileString(f.target + "/payload.js") == "old" && io.readFileString(f.target + "/obsolete.txt") == "old-extra", "Files lost after " + failure)
+            assert(io.readFileString(f.target + "/unrelated.txt") == "keep", "Unlisted file changed after " + failure)
+        }
+        deletePackageFile = removeFile
+        addLocalDB = register
+
         f = fixture("local", "unverified", undefined)
         result = install([f.pack, "-d", f.target, "-noverify", "-justcopy"])
         assert(result.installed == 1 && calls.pre == 0 && calls.post == 0 && calls.register == 0, "Explicit copy-only noverify changed")
@@ -136,7 +184,7 @@ try {
         result = install([f.pack, "-d", f.target])
         assert(result.failed == 1 && result.installed == 0 && calls.post == 0 && calls.register == 0, "Promotion failure reported success")
         assert(io.readFileString(f.target + "/payload.js") == "old" && io.readFileString(f.target + "/obsolete.txt") == "old-extra", "Partial promotion was not rolled back")
-        assert(!io.fileExists(f.target + "/blocked.js"), "Rollback left a new destination")
+        assert(io.readFileString(f.target + "/blocked.js/child") == "block promotion", "Rollback deleted untracked hook output")
         f = fixture("local", "a\u0000b", sha1("a\u0000b"))
         assert(install([f.pack, "-d", f.target]).installed == 1, "Binary hash control rejected")
         f = fixture("local", "a\u0000c", sha1("a\u0000b"))

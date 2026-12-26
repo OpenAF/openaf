@@ -102,7 +102,7 @@ Invoke it as `openaf --opack <verb> [args...] [options]` (packaged distributions
 | `search [keyword]` | Search name/description/keywords across configured remote repositories. No keyword lists everything. |
 | `install <path\|name\|url> [opts]` | Install a package. |
 | `update [name\|-all] [opts]` | Re-run install for an existing package (or all installed packages with `-all`) if a newer version is available. |
-| `erase <name\|path> [-force] [-arg x]` | Uninstall — deletes the files listed in the manifest and removes the local DB entry. Refuses if another installed package still depends on it (unless `-force`). |
+| `erase <name\|path> [-force] [-arg x]` | Uninstall a registered package by name or installation path. Deletes registered files and removes the local DB entry. Refuses if another installed package still depends on it (unless `-force`). |
 | `exec <name>` | Loads an installed package's `main` script (or runs its `mainJob` via oJob). |
 | `list` | List installed packages. |
 | `genpack <dir> [--exclude a,b] [--includeSCM]` | (Re)generate `.package.json`/`.package.yaml` — refreshes `files` and `filesHash` from the directory contents. Doesn't touch `name`/`version`/etc, which you edit by hand. |
@@ -118,20 +118,46 @@ For `install`, `update` and `erase`, the shell exit status is **0** when every o
 
 In an OpenAF script, `oPack()` returns `undefined` on success. A failed batch throws one catchable `Error`. Its `message` describes the failure, `verb` identifies the command, `stats` contains the same counters as the CLI summary, and `failures` lists objects with `package` and `reason`. A missing package argument gives `package: null`.
 
-### 3.1 Common `install`/`update` options
+### 3.1 Install and update options
 
-- `-d <dir>` — install into a specific directory instead of the default (`<OpenAF install path>/<PackageName>`, or `~/.openaf-opack-<PackageName>` if the OpenAF install path isn't writable).
-- `-force` — reinstall even if already at the same/newer version, and skip the dependency-satisfied check.
+- `install -d <dir>` — install into a specific directory instead of the default (`<OpenAF install path>/<PackageName>`, or `~/.openaf-opack-<PackageName>` if the OpenAF install path isn't writable).
+- `-force` allows reinstalling the same or an older version. `install -force` also skips dependency checks. `update -force` still checks dependencies.
 - `-repo <url\|path>` — prepend an extra repository to search for this run only.
 - `-deps` — automatically install missing dependencies instead of prompting interactively.
-- `-useunzip` — accepted for compatibility; extraction uses the same safe internal streaming path.
-- `-noverify` — explicitly bypass staged file-hash verification for trusted input; file-copy failures still abort.
+- `install -useunzip` — accepted for compatibility; extraction uses the same safe internal streaming path.
+- `install -noverify` — explicitly bypass staged file-hash verification for trusted input; file-copy failures still abort.
 - `-cred <user:pass>` — HTTP basic-auth credentials, bound to the first challenged scheme, host, port and package directory. Other protection spaces use their own stored credentials or prompt separately. Older stored credentials without a scheme must be entered again.
 - `-arg <value>` — passed through to `preinstall`/`postinstall` scripts as `arg`.
-- `-justcopy` — copy files without registering in the DB or checking versions (used internally by `oJob-common`'s packaging job, see §5).
-- `update` also adds: `-all` (update every installed package), `-noerase` (don't delete the old version's files before installing the new one), `-erasefolder` (do remove the old version's install folder — the "keep folder" behavior is the default).
+- `install -justcopy` — copy files without registering in the DB or checking versions (used internally by `oJob-common`'s packaging job, see §5).
+- `update -all` checks each registered destination independently, including multiple installations of the same package.
+- `update -noerase` skips the preliminary erase and both erase hooks. Obsolete registered files are still removed after the new files are copied.
+- `update -erasefolder` attempts to remove the installation directory during preliminary erase only if it is empty. The default keeps it. With `-noerase` there is no preliminary erase.
 
 Named updates, including `opack update -all`, install from the repository source selected by the catalog. A same-named installed folder beneath the current directory does not override that source. The standalone regression can be run from the checkout root with `java -jar openaf.jar -f tests/opack-update-source.js`.
+
+### How updates decide which files to remove
+
+oPack uses the **registered `files` list for the exact installation directory** as the record of what the old version owns. A modified or missing on-disk `.package.json` or `.package.yaml` does not change that record. The incoming package supplies the new list. Hashes verify payloads, and only the file lists determine which paths to replace or remove.
+
+| Registered before | Listed by incoming package | Result |
+|---|---|---|
+| Yes | Yes | Replace with the incoming file, even if locally edited |
+| Yes | No | Delete the obsolete file if present |
+| No | Yes | Install the incoming file, replacing anything already at that path |
+| No | No | Leave the file alone |
+
+Suppose the registration lists `lib/driver-1.jar` and `lib/unused.jar`, and the next release lists only `lib/driver-2.jar` in that directory. The update removes both registered JARs and installs `driver-2.jar`. An unlisted `lib/driver-0.jar` and `lib/config/local.ini` survive. Neither the filename nor a version number proves that oPack owns a file.
+
+1. Resolve the installed target, select the incoming version and check dependencies. An already current version skips cleanup unless forced. `-force` does not expand deletion rights.
+2. Validate the paths, stage and verify the incoming files, then back up existing files affected by either list. Missing or malformed registered file lists and unsafe destinations stop the update before deletion.
+3. Unless `-noerase` is set, run the registered `preerase` hook, remove registered files, prune empty parent directories inside the package, unregister the old version and run `posterase`.
+4. Run the incoming `preinstall` hook, recheck destinations, copy the verified files, remove remaining obsolete paths and run `postinstall`. Register the new version and discard temporary files. On failure after backup, oPack attempts to restore affected files and any registration removed during the update. See the rollback limits below.
+
+An in-place `install` also removes obsolete files after copying. Installing elsewhere cannot borrow a deletion list from another installation. `install -justcopy` only copies incoming files and skips hooks, registration and obsolete-file removal. Standalone `erase` needs a registration and can succeed with unrelated files left in the folder. Cleanup never recursively purges unlisted content, including files under `.openaf_precompiled`. Package hooks run their own code and can change other files.
+
+For a target under the OpenAF directory, the local database expands `$DIR/` to the installation path. If both that key and its absolute spelling exist in the installation database, the `$DIR/` record wins. Registering or erasing that target retires the stale absolute alias. Other installation directories remain separate.
+
+**Reviewing historical leftovers.** Compare the paths on disk with `getOPackLocalDB()[getOPackPath("MyPackage")].files` for the selected installation. For multiple installations, index `getOPackLocalDB()` by the exact absolute directory. Check unlisted JARs against previous trusted release manifests and local dependencies before moving them outside the load directory for testing. `loadExternalJars()` can load unlisted JARs. Test in a fresh JVM before discarding any backup. Repeating an update cannot identify files already absent from both lists.
 
 ### Integrity checks
 

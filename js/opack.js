@@ -31,18 +31,18 @@ var verbs = {
 	},
 	"erase": {
 		"help"        : "Deletes a package",
-		"optionshelp" : [ "Deletes a package on the path specified",
-		                  "(only files declared on the package.json will be deleted)",
+		"optionshelp" : [ "Remove a registered package by name or installation path",
+		                  "Delete only registered files and empty package directories",
 		                  "'-force': Force operation even with package dependencies",
 		                  "'-arg'  : Pass an argument to the pre/post erase scripts"]
 	},
 	"update": {
 		"help"		  : "Updates a package",
-		"optionshelp" : [ "The install/erase verbs options are valid also for update.",
+		"optionshelp" : [ "Keep unlisted files. Remove registered files absent from the new version.",
 				"'-all'       : Tries to update all packages locally installed",
 				"'-cred'      : Provide authentication credentials (e.g. user:pass)",
-				"'-noerase'   : When updating don't delete the package first",
-			  "'-erasefolder: Erase previous version folder while updating to a new version"]
+				"'-noerase'   : Skip erase hooks and initial deletion, still remove obsolete files",
+			  "'-erasefolder': Remove the old folder only if empty before installation"]
 	},
 	"exec": {
 		"help"		  : "Executes code from an installed package",
@@ -94,7 +94,6 @@ ow.loadObj();
 
 var localDB;
 var remoteDB;
-var outputPath;
 var verb;
 var arg;
 var __remoteUser;
@@ -354,6 +353,8 @@ function addLocalDB(aPackage, aTarget, failOnError) {
 	for(var pi in packages) { if (packages[pi].name == "OpenAF") delete packages[pi] }
 
 	if (!isUnDef(packages)) {
+		// Retire the absolute alias when saving an installation-relative entry
+		if (aTarget.startsWith("$DIR/")) delete packages[fi]
 		packages[aTarget] = aPackage;
 	} else {
 		packages = {};
@@ -413,8 +414,9 @@ function getLocalDB(shouldRefresh) {
 
 // OpenPack find a package by target
 function findLocalDBByTarget(aTarget) {
-	var packages = getLocalDB();
-	return packages[aTarget];
+	var packag = getLocalDB()[aTarget]
+	if (isDef(packag)) packag.__target = aTarget
+	return packag
 }
 
 // OpenPack find a package by name
@@ -422,23 +424,18 @@ function findLocalDBByName(aName) {
 	var packages = getLocalDB(true)
 
 	if(isUnDef(aName) || aName.length <= 0) return;
-	var res;
-
-	for(var target in packages) {
-		var packag = packages[target];
-		if (packag.name.toUpperCase() == aName.toUpperCase() ||
-		    ow.format.string.separatorsToUnix(target) == ow.format.string.separatorsToUnix(aName)) {
-			if (isDef(res)) {
-				if (ow.format.string.separatorsToUnix(target) == ow.format.string.separatorsToUnix(aName)) res = packag;
-			} else {
-				res = packag;
-			}
-
+	// Keep the selected manifest and path together, matching the runtime name index
+	var res
+	for (var target in packages) {
+		var packag = packages[target]
+		var exact = ow.format.string.separatorsToUnix(target) == ow.format.string.separatorsToUnix(aName)
+		if (exact || packag.name.toUpperCase() == aName.toUpperCase()) {
+			res = packag
 			res.__target = target
+			if (exact) break
 		}
 	}
-
-	return res;
+	return res
 }
 
 // OpenPack find a package target by name
@@ -534,13 +531,12 @@ function removeLocalDB(aPackage, aTarget, failOnError) {
 		if (includeInFileDB) {
 			try {
 				if (isDef(packages)) {
-					let keyToDelete = isDef(packages[aTarget]) ? aTarget :
-						Object.keys(packages).find(key => key.toUpperCase() === aTarget.toUpperCase())
-					if (isDef(keyToDelete)) {
-						delete packages[keyToDelete]
-						removed = true
-					} else {
-						logWarn(`Package '${aTarget.replace("$DIR/", getOpenAFPath())}' not found in OpenPack DB.`)
+					// Delete both spellings so a stale registration cannot reappear
+					for (let key of [aTarget, fi]) {
+						if (isDef(packages[key])) {
+							delete packages[key]
+							removed = true
+						}
 					}
 				}
 				if (removed) zip.streamPutFile(fileDB, PACKAGESJSON, af.fromString2Bytes(stringify(packages)));
@@ -553,10 +549,8 @@ function removeLocalDB(aPackage, aTarget, failOnError) {
 		if (homeDBCheck) {
 			try {
 				if (isDef(packagesLocal)) {
-					let keyToDelete = isDef(packagesLocal[aTarget]) ? aTarget :
-						Object.keys(packagesLocal).find(key => key.toUpperCase() === aTarget.replace("$DIR/", getOpenAFPath()).toUpperCase())
-					if (keyToDelete) {
-						delete packagesLocal[keyToDelete]
+					if (isDef(packagesLocal[fi])) {
+						delete packagesLocal[fi]
 						removed = true
 					}
 				}
@@ -867,10 +861,11 @@ function packageFileTransaction(targets, obsolete, root) {
 			var failures = []
 			backups.forEach(backup => {
 				try {
+					checkPackageFile(backup.target)
 					if (isDef(backup.source)) {
 						mkdir(String(new java.io.File(backup.target).getParent()))
 						java.nio.file.Files.copy(java.nio.file.Paths.get(backup.source), java.nio.file.Paths.get(backup.target), java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.COPY_ATTRIBUTES)
-					} else io.rm(backup.target)
+					} else deletePackageFile(backup.target)
 				} catch(e) { failures.push(String(e)) }
 			})
 			if (failures.length > 0) throw "Package rollback failed: " + failures.join("; ")
@@ -910,24 +905,61 @@ function localPackageRelativePath(pack, file) {
 	return normalized.startsWith(prefix) ? normalized.substring(prefix.length) : normalized
 }
 
-// Delete files from target
-function deleteFile(target) {
-	return io.rm(target);
+// Only operate on ordinary files at their original paths, including after hooks
+function checkPackageFile(path) {
+	var file = new java.io.File(path)
+	if (String(file.getCanonicalPath()) != path || java.nio.file.Files.isSymbolicLink(file.toPath()) ||
+		(file.exists() && !file.isFile())) throw "Invalid package file destination: " + path
+}
+
+function packageDestination(root, file) {
+	var path = resolvePackagePath(root, file)
+	var expected = new java.io.File(root, file).toPath().normalize()
+	if (!expected.equals(java.nio.file.Paths.get(path)) || String(file).split("/").includes("..")) {
+		throw "Unsafe package destination: " + file
+	}
+	checkPackageFile(path)
+	return path
+}
+
+// Validate every registered file before allowing any deletion
+function registeredPackagePaths(packag) {
+	if (String(new java.io.File(packag.__target).getCanonicalPath()) != packag.__target) throw "Package directory changed: " + packag.__target
+	if (!isArray(packag.files) || packag.files.some(file => !isString(file))) {
+		throw "Invalid registered file list for " + packag.name
+	}
+	return packag.files.map(file => packageDestination(packag.__target, file))
+}
+
+function deletePackageFile(path) {
+	checkPackageFile(path)
+	java.nio.file.Files.deleteIfExists(java.nio.file.Paths.get(path))
+}
+
+// Prune only ancestors of tracked files. A nonempty directory belongs to its remaining contents.
+function prunePackageDirectories(root, paths, removeRoot) {
+	var dirs = Object.create(null)
+	paths.forEach(path => {
+		var parent = new java.io.File(path).getParentFile()
+		while (parent != null && String(parent.getPath()) != root) {
+			dirs[String(parent.getPath())] = true
+			parent = parent.getParentFile()
+		}
+	})
+	if (removeRoot) dirs[root] = true
+	Object.keys(dirs).sort((a, b) => b.length - a.length).forEach(path => {
+		var dir = new java.io.File(path)
+		if (!dir.isDirectory() || String(dir.getCanonicalPath()) != path) return
+		try { java.nio.file.Files.deleteIfExists(dir.toPath()) }
+		catch(e) {
+			if (!(e.javaException instanceof java.nio.file.DirectoryNotEmptyException)) throw e
+		}
+	})
 }
 
 // Make directory
 function mkdir(aNewDirectory) {
-    return io.mkdir(aNewDirectory);
-}
-
-// Remove directory
-function rmdir(aNewDirectory, shouldCheck) {
-	if (shouldCheck && 
-		io.fileExists(aNewDirectory) && 
-		$from(io.listFiles(aNewDirectory).files)
-		.equals("isFile", true)
-		.any()) return;
-	return io.rm(aNewDirectory);
+	return io.mkdir(aNewDirectory)
 }
 
 // Sort packages by dependencies (topological sort) 
@@ -1562,9 +1594,9 @@ function processOPackBatch(packages, stats, batch, action, isErase, allowEmpty) 
 }
 
 // Check version given package and force parameters
-function checkVersion(packag, force) {
+function checkVersion(packag, force, installed) {
 	if (isUnDef(packag)) return -1
-	var installedVersion = getPackVersion(packag.name)
+	var installedVersion = getPackVersion(packag.name, installed)
 
 	if (isUnDef(installedVersion)) return -1
 	if (force) return 1
@@ -1581,7 +1613,7 @@ function checkVersion(packag, force) {
 }
 
 // INSTALL
-function install(args, beforeCommit, forceVersion, inheritedArchives, batch, requested) {
+function install(args, beforeCommit, forceVersion, inheritedArchives, batch, requested, updatePack) {
 	batch = batch || newOPackBatch()
     checkOpenAFinDB();
 
@@ -1706,11 +1738,20 @@ function install(args, beforeCommit, forceVersion, inheritedArchives, batch, req
 		}
 		log("Install folder: " + opackDiagnostic(output))
 
+		// Bind cleanup to this destination, never to another installation of the same name
+		var outputPath = String(new java.io.File(output).getCanonicalPath())
+		var origPack = updatePack
+		if (!justCopy && isUnDef(origPack)) origPack = findLocalDBByTarget(outputPath)
+		if (isDef(origPack)) {
+			if (isDef(updatePack) && origPack.__target != outputPath) throw "Package directory changed: " + outputPath
+			if (origPack.name.toUpperCase() != packag.name.toUpperCase()) throw "Package name mismatch at " + outputPath
+			origPack.__target = outputPath
+		}
+		var oldPaths = isDef(origPack) ? registeredPackagePaths(origPack) : []
+
 		// Verify version
-		var origPack
-		if (checkVersion(packag, force || forceVersion) || justCopy) {
+		if (justCopy || checkVersion(packag, force || forceVersion, origPack)) {
 			log((justCopy ? "COPYING" : "INSTALLING") + " -- " + packag.name + " version " + packag.version);
-			origPack = findLocalDBByName(packag.name)
 		} else {
 			log("No need to install/update " + opackDiagnostic(pack));
 			_stats.notNeeded++
@@ -1776,17 +1817,15 @@ function install(args, beforeCommit, forceVersion, inheritedArchives, batch, req
 		}
 
 		// Validate the full target list before staging any files
-		outputPath = output
 		var packageTargets = Object.create(null), packageSources = Object.create(null)
 		packag.files.forEach(file => {
 			var relative = packag.__filelocation == "local" ? localPackageRelativePath(pack, file) : String(file)
-			packageTargets[file] = resolvePackagePath(outputPath, relative)
+			packageTargets[file] = packageDestination(outputPath, relative)
 			if (packag.__filelocation == "local") packageSources[file] = resolvePackagePath(pack, relative)
 		})
 		if (isMap(packag.filesHash)) Object.keys(packag.filesHash).forEach(file => {
-			if (!Object.prototype.hasOwnProperty.call(packageTargets, file)) packageTargets[file] = resolvePackagePath(outputPath, file)
+			if (!Object.prototype.hasOwnProperty.call(packageTargets, file)) resolvePackagePath(outputPath, file)
 		})
-		if (isDef(origPack) && isArray(origPack.files)) origPack.files.forEach(file => resolvePackagePath(outputPath, file))
 
         var archive = archives[pack], stagingRoot, transaction, updateErased = false
         try {
@@ -1795,12 +1834,8 @@ function install(args, beforeCommit, forceVersion, inheritedArchives, batch, req
             mkdir(payloadRoot)
             mkdir(backupRoot)
             var staged = stagePackageFiles(packag, pack, payloadRoot, nohash, packageSources, archive)
-            var obsolete = [], obsoleteNames = Object.create(null)
-            var finalPaths = packag.files.map(file => packageTargets[file])
-            if (isDef(origPack) && isArray(origPack.files)) origPack.files.forEach(file => {
-                var path = resolvePackagePath(outputPath, file)
-                if (finalPaths.indexOf(path) < 0) { obsolete.push(path); obsoleteNames[path] = file }
-            })
+            var finalPaths = new Set(packag.files.map(file => packageTargets[file]))
+            var obsolete = oldPaths.filter(path => !finalPaths.has(path))
             transaction = packageFileTransaction(packageTargets, obsolete, backupRoot)
             // An update may erase its old installation only after this exact snapshot passed.
             if (isFunction(beforeCommit)) { updateErased = true; beforeCommit(origPack) }
@@ -1810,16 +1845,15 @@ function install(args, beforeCommit, forceVersion, inheritedArchives, batch, req
             // Hooks may change directories/symlinks; revalidate before the first promotion write.
             packag.files.forEach(file => {
                 var relative = packag.__filelocation == "local" ? localPackageRelativePath(pack, file) : String(file)
-                if (resolvePackagePath(outputPath, relative) != packageTargets[file]) throw "Package destination changed: " + file
+                if (packageDestination(outputPath, relative) != packageTargets[file]) throw "Package destination changed: " + file
             })
-            obsolete.forEach(path => {
-                if (resolvePackagePath(outputPath, obsoleteNames[path]) != path) throw "Obsolete package destination changed: " + path
-            })
+            obsolete.forEach(checkPackageFile)
             packag.files.forEach(file => {
                 mkdir(String(new java.io.File(packageTargets[file]).getParent()))
                 java.nio.file.Files.copy(java.nio.file.Paths.get(staged[file]), java.nio.file.Paths.get(packageTargets[file]), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
             })
-            obsolete.forEach(path => io.rm(path))
+            obsolete.forEach(deletePackageFile)
+            prunePackageDirectories(outputPath, obsolete, false)
             if (isDef(packag.scripts.postinstall) && !justCopy && !runScript(packag.scripts.postinstall, { OPACK_PATH: outputPath })) {
                 throw "Error while executing postinstall script"
             }
@@ -2053,6 +2087,7 @@ function update(args, batch) {
 		_packages.push(args[i])
 	}
 
+	var allTargets = Object.create(null)
 	var _stats = { updated: 0, erasedToUpdate: 0, failed: 0, notNeeded: 0 }
 
 	// Update all packages
@@ -2060,7 +2095,13 @@ function update(args, batch) {
 		try {
 			var packages = getOPackLocalDB()
 			for (let i in packages) {
-				if (packages[i].name.toUpperCase() != "OPENAF") _packages.push(packages[i].name)
+				let name = packages[i].name
+				if (name.toUpperCase() == "OPENAF") continue
+				if (!allTargets[name]) {
+					allTargets[name] = []
+					if (!_packages.includes(name)) _packages.push(name)
+				}
+				allTargets[name].push(i)
 			}
 		} catch(e) {
 			recordOPackFailure(_stats, batch, {}, e)
@@ -2068,7 +2109,7 @@ function update(args, batch) {
 	}
 
 	// Update each package against the installation left by earlier operations
-	processOPackBatch(_packages, _stats, batch, (_pack, item) => withPackageArchives(archives => {
+	var updateOne = (_pack, item, target) => withPackageArchives(archives => {
 		// Check OpenAF
 		if (_pack.toUpperCase() == 'OPENAF') {
 			throw "Please use 'openaf --update' to update OpenAF"
@@ -2083,7 +2124,9 @@ function update(args, batch) {
 
 		// Get original installation path for update
 		var originalInstallPath
-		var origPackForUpdate = findLocalDBByName(isDef(packag) && packag.name ? packag.name : _pack)
+		var origPackForUpdate = isDef(target) ? findLocalDBByTarget(target) :
+			findLocalDBByName(isDef(packag) && packag.__filelocation != "local" && packag.name ? packag.name : _pack)
+		if (isUnDef(origPackForUpdate)) throw "Can't update since package is not installed."
 		if (isDef(origPackForUpdate) && isDef(origPackForUpdate.__target)) {
 			originalInstallPath = origPackForUpdate.__target
 			log("Found existing installation at: " + originalInstallPath)
@@ -2102,7 +2145,7 @@ function update(args, batch) {
 		if (!isUnDef(packag) &&
 			(typeof packag.name !== 'undefined')) {
 			if (packag.name.toUpperCase() == "OPENAF") throw "Please use 'openaf --update' to update OpenAF"
-			var _res = checkVersion(packag, force)
+			var _res = checkVersion(packag, force, origPackForUpdate)
 			if (_res < 0) {
 				throw "Can't update since package is not installed."
 			}
@@ -2138,7 +2181,7 @@ function update(args, batch) {
         if (ferase && isDef(packag) && isDef(packag.name)) beforeInstallCommit = function(oldPack) {
             if (isUnDef(oldPack)) return
             var eraseBatch = newOPackBatch()
-            var erased = erase([oldPack.__target || packag.name], derase, true, true, eraseBatch)
+            var erased = erase([oldPack.__target], derase, true, oldPack, eraseBatch)
             _stats.erasedToUpdate += erased.erased
             if (erased.failed > 0) throw "Cannot erase previous package for update: " + eraseBatch.failures[0].reason
         }
@@ -2147,11 +2190,20 @@ function update(args, batch) {
 			installArgs.push("-d")
 			installArgs.push(originalInstallPath)
 		}
-		var otherStats = install(installArgs, beforeInstallCommit, force && isDef(packag), archives, batch, _pack)
+		var otherStats = install(installArgs, beforeInstallCommit, force && isDef(packag), archives, batch, _pack, origPackForUpdate)
 		_stats.updated += otherStats.installed
 		_stats.failed += otherStats.failed
 		_stats.notNeeded += otherStats.notNeeded
-	}), false, all)
+	})
+
+	// Sort names once, then update each registered destination independently
+	processOPackBatch(_packages, _stats, batch, (name, item) => {
+		if (!allTargets[name]) return updateOne(name, item)
+		allTargets[name].forEach(target => {
+			try { updateOne(name, item, target) }
+			catch(e) { recordOPackFailure(_stats, batch, item, e) }
+		})
+	}, false, all)
 
 	log(ansiColor("FAINT",repeat(4, "-")))
 
@@ -2159,7 +2211,7 @@ function update(args, batch) {
 }
 
 // ERASE
-function erase(args, dontRemoveDir, isUpdate, allowUnrelated, batch) {
+function erase(args, dontRemoveDir, isUpdate, snapshot, batch) {
 	batch = batch || newOPackBatch()
 	checkOpenAFinDB()
 
@@ -2193,21 +2245,11 @@ function erase(args, dontRemoveDir, isUpdate, allowUnrelated, batch) {
 		var _msg = "Getting package '" + opackDiagnostic(_pack) + "'..."
 		log(ansiColor("FAINT",repeat(_msg.length, "-")))
 		log(_msg)
-		var packag = getPackage(_pack, __, true)
-	
-		if (isUnDef(packag) || isUnDef(packag["name"])) {
-			packag = findLocalDBByName(_pack)
-	
-			if (isUnDef(packag) || isUnDef(packag["name"])) {
-				throw `Package '${_pack}' not found.`
-			} else {
-				packag.__filelocation = "local";
-			}
-		} else {
-			_pack = packag.name
-		}
-	
+		// Never infer ownership from a directory listing or a modified description
+		var packag = snapshot || findLocalDBByTarget(String(new java.io.File(_pack).getCanonicalPath())) || findLocalDBByName(_pack)
+		if (isUnDef(packag)) throw "Package '" + _pack + "' not found."
 		if (packag.name.toUpperCase() == "OPENAF") throw "Can't delete OpenAF."
+		var paths = registeredPackagePaths(packag)
 
 		// Find deps
 		if (!force && !isUpdate) {
@@ -2220,57 +2262,21 @@ function erase(args, dontRemoveDir, isUpdate, allowUnrelated, batch) {
 			}
 		}
 	
-		if (typeof packag.scripts.preerase !== 'undefined') {
+		if (isMap(packag.scripts) && typeof packag.scripts.preerase !== 'undefined') {
 			var _r = runScript(packag.scripts.preerase, { OPACK_PATH: packag.__target })
 			if (!_r) {
 				throw "Error while executing preerase script."
 			}
 		}
 	
-		switch(packag.__filelocation) {
-		case "url":
-		case "opackurl": throw "Can't remove non local packages"
-		case "opacklocal": throw "Please provide a local installed package location or the package name"
-		case "local": {
-			log("Erasing files...");
+		// Remove only the validated files and empty ancestors
+		log("Erasing files...")
+		paths.forEach(deletePackageFile)
+		prunePackageDirectories(packag.__target, paths, !dontRemoveDir)
+		removeLocalDB(packag, packag.__target, true)
+		log("Package " + packag.name + " erased.")
 
-			if (io.fileExists(packag.__target) && io.fileInfo(packag.__target).permissions.indexOf("w") < 0) {
-				throw "No write permissions over '" + packag.__target + "'"
-			}
-
-			var _ul = ow.format.string.updateLine(lognl)
-			for(var i in packag.files) {
-				var message = "Removing " + packag.files[i].replace(/^\/*/, "") + "..."
-				_ul.line(message)
-				deleteFile(packag.__target + "/" + packag.files[i].replace(/^\/*/, ""));
-			}
-			_ul.end()
-
-			// Remove precompiled
-			var list = listFilesRecursive(packag.__target);
-			for(var i in list) {
-				if (list[i].isDirectory) {
-					if (list[i].filename == ".openaf_precompiled") {
-						rmdir(list[i].filepath)
-					} else {
-						rmdir(list[i].filepath, true)
-					}
-				}
-			}
-			if (!dontRemoveDir) rmdir(packag.__target, true);
-            var remainingPackageFiles = packag.files.some(file => io.fileExists(resolvePackagePath(packag.__target, file)))
-			if (!(io.fileExists(packag.__target) && io.listFiles(packag.__target).files.length > 0) || (allowUnrelated && !remainingPackageFiles)) {
-				log("Package " + packag.name + " erased.")
-			} else {
-				throw "Package " + packag.name + " could not be erased."
-			}
-			removeLocalDB(packag, packag.__target, true)
-			break;
-		}
-		default: throw "Unknown package location"
-		}
-	
-		if (typeof packag.scripts.posterase !== 'undefined') {
+		if (isMap(packag.scripts) && typeof packag.scripts.posterase !== 'undefined') {
 			var _r = runScript(packag.scripts.posterase, { OPACK_PATH: packag.__target })
 			if (!_r) {
 				throw "Error while executing posterase script."

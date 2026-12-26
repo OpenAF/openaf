@@ -22,7 +22,7 @@ def exercise(jar, root):
            "OAF_FLAGS": '{"ANSICOLOR_ASK":false}'}
     manifests = {}
 
-    def package(name, version, *, fails=False, dependencies=None):
+    def package(name, version, *, fails=False, dependencies=None, jars=()):
         archive = catalog / (name + ".opack")
         payload = f'print("{name} version {version}")'.encode()
         manifest = {
@@ -33,7 +33,12 @@ def exercise(jar, root):
             "files": [".package.json", "main.js"],
             "filesHash": {"main.js": hashlib.sha256(payload).hexdigest()},
         }
+        for jar_name in jars:
+            manifest["files"].append(jar_name)
+            manifest["filesHash"][jar_name] = hashlib.sha256(jar_name.encode()).hexdigest()
         with ZipFile(archive, "w") as out:
+            for jar_name in jars:
+                out.writestr(jar_name, jar_name)
             out.writestr(".package.json", json.dumps(manifest))
             out.writestr("main.js", payload)
         manifests[name] = manifest
@@ -144,6 +149,83 @@ try {
     cli("erase FixtureB", erased=1, failed=0)
     cli("erase FixtureB", 1, erased=0, failed=1)
     cli("update -all", updated=0, failed=0)
+    # Exercise the actual on-disk database, including two aliases and a separate installation.
+    def registrations():
+        with ZipFile(runtime / ".opack.db") as db:
+            return json.loads(db.read("packages.json"))
+
+    def write_registrations(entries):
+        with ZipFile(runtime / ".opack.db", "w") as db:
+            db.writestr("packages.json", json.dumps(entries))
+
+    target = runtime / "Cleanup"
+    other = root / "second"
+    old = ("lib/tool-1.jar", "lib/retired/unused.jar")
+    package("Cleanup", "1", jars=old)
+    cli("install Cleanup", installed=1)
+    other.mkdir()
+    (other / "lib").mkdir()
+    (other / old[0]).write_text("private")
+    cli(f"install Cleanup -justcopy -d {other}", installed=1)
+    assert str(other) not in registrations()
+    entries = registrations()
+    key = "$DIR/Cleanup"
+    entries[str(target)] = dict(entries[key], version="0", files=["private.jar"])
+    write_registrations(entries)
+
+    # A changed disk description cannot claim additional files or hide removed dependencies.
+    keep = ["private.jar", "lib/tool-0.jar", "lib/data/nested/user.ini",
+            ".openaf_precompiled/keep.jar", "lib/retired/data/nested/user.ini"]
+    for path in keep:
+        (target / path).parent.mkdir(parents=True, exist_ok=True)
+        (target / path).write_text("keep")
+    (target / ".package.json").write_text(json.dumps(dict(entries[key], files=keep)))
+    package("Cleanup", "2", jars=["lib/tool-2.jar"])
+    cli("update Cleanup -erasefolder", updated=1, failed=0)
+    assert all(not (target / path).exists() for path in old)
+    assert all((target / path).read_text() == "keep" for path in keep)
+    assert (target / "lib/tool-2.jar").exists()
+    assert str(target) not in registrations() and registrations()[key]["version"] == "2"
+
+    # Copy-only and fresh destinations cannot inherit the first installation's removal list.
+    (other / "lib/tool-2.jar").write_text("private")
+    package("Cleanup", "3", jars=["lib/tool-3.jar"])
+    cli(f"install Cleanup -justcopy -d {target}", installed=1)
+    assert (target / "lib/tool-2.jar").exists() and registrations()[key]["version"] == "2"
+    cli(f"install Cleanup -force -d {other}", installed=1)
+    assert (other / "lib/tool-2.jar").read_text() == "private"
+    cli("update -all -noerase", updated=1, notNeeded=1, erasedToUpdate=0, failed=0)
+    assert not (target / "lib/tool-2.jar").exists()
+    assert (other / "lib/tool-2.jar").read_text() == "private"
+    package("Cleanup", "4", jars=["lib/tool-4.jar"])
+    cli("update -all", updated=2, failed=0)
+    for folder in (target, other):
+        assert (folder / "lib/tool-4.jar").exists() and not (folder / "lib/tool-3.jar").exists()
+
+    # Missing ownership metadata and redirecting links fail before any deletion.
+    entries = registrations()
+    broken = dict(entries[key])
+    del broken["files"]
+    write_registrations({key: broken})
+    cli("update Cleanup -force", 1, failed=1, reason="Invalid registered file list")
+    assert (target / "lib/tool-4.jar").exists()
+    write_registrations(entries)
+    link = target / "lib/tool-4.jar"
+    link.unlink()
+    link.symlink_to(target / "private.jar")
+    cli(f"erase {target}", 1, failed=1)
+    assert (target / "private.jar").read_text() == "keep" and link.is_symlink()
+    link.unlink()
+
+    # Uninstall removes stale aliases without touching nested leftovers or another target.
+    entries[str(target)] = dict(entries[key], version="0", files=keep)
+    write_registrations(entries)
+    cli(f"erase {target}", erased=1, failed=0)
+    assert key not in registrations() and str(target) not in registrations()
+    assert all((target / path).read_text() == "keep" for path in keep)
+    cli("erase Cleanup", erased=1, failed=0)
+    assert (other / "lib/tool-2.jar").read_text() == "private"
+    cli("update -all", updated=0, failed=0)
     print("oPack shell statuses, batch results, dependency checks and rollback PASS")
 
 
@@ -152,4 +234,4 @@ if __name__ == "__main__":
     parser.add_argument("jar", type=Path)
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="openaf-opack-status-") as directory:
-        exercise(args.jar.resolve(), Path(directory))
+        exercise(args.jar.resolve(), Path(directory).resolve())

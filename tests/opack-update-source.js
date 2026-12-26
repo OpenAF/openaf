@@ -17,7 +17,7 @@ try {
     return db
   }
   eval(source.substring(0, source.indexOf("// MAIN\n")))
-  var base = String(java.nio.file.Files.createTempDirectory("opack-update-source-"))
+  var base = String(java.nio.file.Files.createTempDirectory("opack-update-source-").toFile().getCanonicalPath())
   var readPackage = getPackage, readSources = []
   sortPackagesByDeps = packages => packages
   verifyDeps = () => ({})
