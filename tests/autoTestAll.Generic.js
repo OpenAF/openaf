@@ -895,7 +895,7 @@
         // Simple array parallel processing
         //
         arr = []
-        var ctrl
+        var ctrl = {}
         var count = 0
         for(var i = 0; i < 1000; i++) { arr.push(i); }
 
@@ -907,6 +907,14 @@
         ctrl)
 
         ow.test.assert(res.length, count, "Problem with parallel4Array.")
+        // Legacy local reversal and opt-in input order.
+        ow.test.assert(parallel4Array([1,2,3], (v,i) => i, 1), [2,1,0], "legacy indexes")
+        var metrics = {}, ordered = {ordered:true, maxWorkers:4, metrics:metrics}
+        ow.test.assert(parallel4Array(arr, (v,i) => i, 4, __, ordered), arr, "global indexes")
+        ow.test.assert(metrics.timedOut, false, "deadline metric")
+        ow.test.assert(parallel4Array([], v => v, 2, __, ordered), [], "empty")
+        ow.test.assert(parallel4Array([1,2], v => pForEach([v], x => x)[0], 1, __, ordered), [1,2], "nested")
+
 
         // Parallel processing
         //

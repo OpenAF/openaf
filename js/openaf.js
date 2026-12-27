@@ -6653,7 +6653,9 @@ const parallelArray = function(anArray, aReduceFunction, initValues, aAggFunctio
  * will be executed for each value in sequence. An array with all the `aFunction` results will be returned. If no `numThreads` is
  * provided, the number of threads will be automatically determined. Optionally you can provide a empty map as `aControlMap`
  * that it will be filled with `aControlMap.__threads` with the threads object, the `aControlMap.__numThreads` for the number of
- * threads in use and a thread `__uuid` list. Example:
+ * threads in use and a thread `__uuid` list. Use `{ordered:true, maxWorkers:4, timeoutMs:500, metrics:{}}`
+ * for input order and global indexes via CPU `pForEach`. A deadline or sequential execution also selects this
+ * mode. It accepts `onError` and excludes control maps. Legacy indexes are partition-local. Example:
  *
  * ```javascript
  * var count = 0;
@@ -6691,21 +6693,34 @@ const __gpuDelegate = function(method, options) {
 
 const parallel4Array = function(anArray, aFunction, numberOfThreads, threads, options) {
   // Explicit thread counts/control maps retain their original scheduler and synchronization API.
-  if (isUnDef(numberOfThreads) && isUnDef(threads)) {
+  if (isUnDef(numberOfThreads) && isUnDef(threads) && !(options && (options.ordered || options.timeoutMs > 0 || options.execution == "sequential"))) {
     var gpu = __gpuDelegate("parallel4Array", options)
     if (gpu) return gpu.parallel4Array(anArray, aFunction, options)
   }
-	var res = parallelArray(anArray,
-		function(p, c, ii, a) {
-			var subres = aFunction(c, ii)
-			return [ subres ].concat(p)
-		},
-		[],
-		function(arr) { var res = []; for(var i in arr) { res = res.concat(arr[i]); } return res },
-		numberOfThreads,
-		threads
-	)
-	return res
+  // Ordered calls share pForEach's cancellation and adaptive worker limits.
+  if (options && (options.ordered || options.timeoutMs > 0 || options.execution == "sequential")) {
+    if (isDef(threads)) throw "Ordered execution does not support a Threads control map"
+    var config = merge(options, { useGPU: false })
+    if (isDef(numberOfThreads)) config.maxWorkers = Math.min(numberOfThreads, options.maxWorkers || numberOfThreads)
+    config.metrics = options.metrics
+    return pForEach(anArray, aFunction, options.onError, options.execution == "sequential", options.timeoutMs, config)
+  }
+
+  // Each partition owns its accumulator. Keep completion order and reverse local order.
+  var limit = options && options.maxWorkers
+  if (isNumber(limit) && limit >= 1) numberOfThreads = Math.min(numberOfThreads || getNumberOfCores() + 1, Math.floor(limit))
+  return parallelArray(anArray, function(part, value, index) {
+    if (!part) part = []
+    part.push(aFunction(value, index))
+    return part
+  }, null, function(parts) {
+    var result = []
+    for (var i = 0; i < parts.length; i++) {
+      var part = parts[i]
+      if (part) for (var j = part.length - 1; j >= 0; j--) result.push(part[j])
+    }
+    return result
+  }, numberOfThreads, threads)
 }
 
 /**
@@ -6939,9 +6954,10 @@ const pForEach = (anArray, aFn, aErrFn, aUseSeq, aTimeoutMs, options) => {
 	fRes.toArray().forEach(rs => { if (isUnDef(_byIdx[rs.i])) _byIdx[rs.i] = rs.r })
 	fRes.clear()
 
-	var res = []
+	var res = new Array(arS)
 	for (var _i2 = 0; _i2 < pres.length; _i2++) {
-		res = res.concat(isDef(_byIdx[_i2]) ? _byIdx[_i2] : new Array(pres[_i2].end - pres[_i2].start).fill(__))
+		var part = pres[_i2], values = _byIdx[_i2]
+		for (var pos = part.start; pos < part.end; pos++) res[pos] = values ? values[pos - part.start] : __
 	}
 
 	return res
