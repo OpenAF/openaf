@@ -1,0 +1,38 @@
+// Exercise policy boundaries against a real on-disk backend.
+ow.loadOJob()
+ow.loadTest()
+var dir = String(java.nio.file.Files.createTempDirectory("durable-test-"))
+var opts = {file:dir+"/jobs.db",id:"workflow",workers:2,leaseMs:200}
+var spec = {jobs:[
+  {name:"a",exec:"return 2",typeArgs:{durable:{output:true}}},
+  {name:"b",exec:"if (args.attempt == 1) throw 'temporary'; return 3",typeArgs:{durable:{idempotent:true,retries:1,backoffMs:1,output:true}}},
+  {name:"sum",deps:["a","b"],exec:"return args.outputs.a+args.outputs.b",typeArgs:{durable:{output:true}}}
+],todo:["sum"]}
+function reject(def,opts,reason) {
+  var failed = false
+  try { ow.oJob.runDurable(def,opts) } catch(e) { failed = String(e).includes(reason) }
+  ow.test.assert(failed,true,reason)
+}
+try {
+  ow.test.assert(ow.oJob.runDurable(spec,opts).outputs.sum,5,"branch results")
+  reject(spec,opts,"exists")
+  opts.resume = true
+  ow.test.assert(ow.oJob.runDurable(spec,opts).reused,3,"completed jobs")
+  spec.jobs[0].exec = "return 4"
+  reject(spec,opts,"checkpoint")
+  spec.jobs[0].deps = ["sum"]
+  reject(spec,opts,"cycle")
+
+  // Reject unsafe outputs and default to manual intervention after interruption.
+  var one = {jobs:[{name:"effect",exec:"return 'secret'",typeArgs:{durable:{output:true}}}],todo:["effect"]}
+  var other = {id:"effect",file:dir+"/second.db",leaseMs:100}
+  reject(one,other,"Failed durable")
+  other.file = dir+"/deadline.db"
+  one.jobs[0].exec = "sleep(1000,true)"
+  one.jobs[0].typeArgs.durable = {timeoutMs:10}
+  reject(one,other,"Deadline")
+  sleep(150,true)
+  other.resume = true
+  reject(one,other,"Manual recovery")
+  print("durable checks passed")
+} finally { io.rm(dir) }

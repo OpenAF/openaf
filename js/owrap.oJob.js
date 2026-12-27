@@ -2110,6 +2110,188 @@ OpenWrap.oJob.prototype.stop = function() {
 	}
 };
 
+/**
+ * <odoc format="markdown">
+ * <key>ow.oJob.runDurable(definition, options) : Map</key>
+ * Run an explicit DAG of JavaScript jobs with a dedicated MVStore checkpoint file.
+ * Supply `id`, `file` and optionally `workers`, `leaseMs`, `resume`, `cancel` (atomic boolean)
+ * and `args`. Use `typeArgs.durable` for retries, deadlines and numeric or boolean output.
+ * Interrupted effects require `interrupted:"retry"` and idempotent jobs. Delivery is at least
+ * once on replay. See docs/runtime-options.md for the supported YAML subset.
+ * </odoc>
+ */
+OpenWrap.oJob.prototype.runDurable = function(definition, options) {
+  var parent = this, jobs = Object.create(null), order = [], visiting = new Set(), visited = new Set()
+  var id = options.id, workers = isDef(options.workers) ? options.workers : 1
+  var leaseMs = isDef(options.leaseMs) ? options.leaseMs : 30000
+  function validName(name) {
+    return isString(name) && /^[A-Za-z0-9][A-Za-z0-9 ._-]{0,127}$/.test(name)
+  }
+  function checkKeys(map, keys) {
+    if (!isMap(map) || Object.keys(map).some(k => !keys.includes(k))) throw "Unsupported durable workflow option"
+  }
+  if (!validName(id) || !isString(options.file) || !options.file.length ||
+      !isInteger(workers) || workers < 1 || !isInteger(leaseMs) || leaseMs < 100) throw "Invalid execution options"
+
+  // Validate and compile the entire graph before opening a checkpoint.
+  checkKeys(definition,["jobs","todo"])
+  if (!isArray(definition.jobs) || !isArray(definition.todo) || !definition.todo.length) throw "Expected jobs and todo"
+  definition.jobs.forEach(job => {
+    checkKeys(job,["name","deps","exec","typeArgs"])
+    if (!validName(job.name) || jobs[job.name] || !isString(job.exec) ||
+        (isDef(job.deps) && !isArray(job.deps))) throw "Invalid durable job"
+    checkKeys(job.typeArgs || {},["durable"])
+    var policy = (job.typeArgs || {}).durable || {}
+    checkKeys(policy,["retries","backoffMs","jitterMs","timeoutMs","interrupted","idempotent","output"])
+    ;["retries","backoffMs","jitterMs","timeoutMs"].forEach(k => {
+      if (isDef(policy[k]) && (!isInteger(policy[k]) || policy[k] < 0 || policy[k] > 2147483647)) throw "Invalid durable " + k
+    })
+    if ((policy.retries || policy.interrupted == "retry") && policy.idempotent !== true) throw "Replay requires idempotence"
+    if (isDef(policy.interrupted) && !["stop","retry"].includes(policy.interrupted)) throw "Invalid interruption policy"
+    jobs[job.name] = {name:job.name,deps:job.deps || [],policy:policy,
+      fn:parent.__getCachedFn("var args = arguments[0]\n" + job.exec)}
+  })
+  function visit(name) {
+    if (!validName(name) || !jobs[name] || visiting.has(name)) throw "Invalid dependency or cycle"
+    if (visited.has(name)) return
+    visiting.add(name)
+    jobs[name].deps.forEach(visit)
+    visiting.delete(name)
+    visited.add(name)
+    order.push(jobs[name])
+  }
+  definition.todo.forEach(visit)
+  if (order.length != definition.jobs.length || new Set(definition.todo).size != definition.todo.length) throw "Ambiguous job selection"
+
+  // One owner per file. MVStore excludes other processes and the guard excludes local duplicates.
+  var file = String(new java.io.File(options.file).getCanonicalPath())
+  var guard = java.nio.channels.FileChannel.open(java.nio.file.Paths.get(file+".lock"),
+    java.nio.file.StandardOpenOption.CREATE,java.nio.file.StandardOpenOption.WRITE)
+  var lease, ch, active = new Map(), events = new java.util.concurrent.LinkedBlockingQueue()
+  var fingerprint = String(sha256(stringify(definition,__,"")))
+  var owner = genUUID(), nextRenew = 0, outputs = Object.create(null), completed = 0, reused = 0
+  function checksum(name, state) {
+    return String(sha256(stringify([id,fingerprint,name,sortMapKeys(state)],__,"")))
+  }
+  function write(name, state) {
+    ch.set({job:name},{state:state,checksum:checksum(name,state)})
+  }
+  function read(name) {
+    var record = ch.get({job:name})
+    if (isUnDef(record)) return
+    if (!isMap(record) || !isMap(record.state) || record.checksum !== checksum(name,record.state)) throw "Invalid checkpoint"
+    return record.state
+  }
+  function renew(expiry) {
+    write("",{version:1,id:id,definition:fingerprint,owner:owner,expires:expiry})
+    nextRenew = now() + Math.floor(leaseMs/3)
+  }
+  function record(job,state) {
+    write(job.name,state)
+    job.state = state
+    if (state.status == "done") {
+      completed++
+      if (isDef(state.output)) outputs[job.name] = state.output
+    }
+  }
+
+  // Only the coordinator writes checkpoints. Workers return a completion or a redacted failure.
+  function dispatch(job) {
+    var attempt = job.state.attempt + 1, policy = job.policy
+    var args = clone(options.args || {})
+    args.executionId = id
+    args.idempotencyKey = String(sha256(stringify([id,fingerprint,job.name],__,"")))
+    args.attempt = attempt
+    args.outputs = {}
+    job.deps.forEach(dep => { if (isDef(outputs[dep])) args.outputs[dep] = outputs[dep] })
+    record(job,{status:"running",attempt:attempt})
+    var deadline = policy.timeoutMs ? nowNano()+policy.timeoutMs*1e6 : Infinity
+    var task = $doV(() => {
+      var event = {name:job.name,ok:false}
+      try {
+        var value = job.fn(args)
+        if (policy.output === true) {
+          if (!(typeof value == "boolean" || (typeof value == "number" && isFinite(value)))) throw "Unsafe output"
+          event.output = value
+        }
+        event.ok = true
+      } catch(e) { event.ok = false }
+      event.end = nowNano()
+      events.offer(event)
+    })
+    active.set(job.name,{task:task,deadline:deadline})
+  }
+  try {
+    lease = guard.tryLock()
+    if (!lease) throw "Execution already owned"
+    if (options.resume && !io.fileExists(file)) throw "Missing checkpoint"
+    ch = $ch("oJob::durable::"+owner).create(false,"mvs",{file:file,closeOnShutdown:false})
+    var meta = read("")
+    if (options.resume) {
+      if (!meta || meta.version !== 1 || meta.id !== id || meta.definition !== fingerprint ||
+          !isNumber(meta.expires) || meta.expires > now()) throw "Incompatible or leased checkpoint"
+    } else if (ch.size() != 0) throw "Execution exists. Resume explicitly"
+
+    // Recover only known successes. Uncertain effects fail closed unless explicitly replayable.
+    order.forEach(job => {
+      var state = read(job.name)
+      job.state = state || {status:"ready",attempt:0}
+      if (!state) return
+      if (!isInteger(state.attempt) || state.attempt < 1 || job.deps.some(d => jobs[d].state.status != "done")) throw "Invalid checkpoint history"
+      if (state.status == "done") {
+        completed++
+        reused++
+        if (isDef(state.output)) outputs[job.name] = state.output
+      } else if (state.status == "running" && job.policy.interrupted === "retry") {
+        job.state.status = "ready"
+      } else if (state.status != "waiting" || !isNumber(state.due)) throw "Manual recovery required for " + job.name
+    })
+    renew(now()+leaseMs)
+    try {
+      while (completed < order.length) {
+        if (options.cancel && options.cancel.get()) throw "Execution cancelled"
+        if (now() >= nextRenew) renew(now()+leaseMs)
+        var wait = Math.min(100,Math.max(1,nextRenew-now()))
+        for (var i = 0; i < order.length && active.size < workers; i++) {
+          var job = order[i]
+          if (job.state.status == "done" || active.has(job.name)) continue
+          if (job.state.due > now()) { wait = Math.min(wait,job.state.due-now()); continue }
+          if (job.deps.every(dep => jobs[dep].state.status == "done")) dispatch(job)
+        }
+
+        // Wait for a completion or the next retry, heartbeat or cancellation check.
+        active.forEach(slot => wait = Math.min(wait,(slot.deadline-nowNano())/1e6))
+        var event = events.poll(Math.max(0,Math.ceil(wait)),java.util.concurrent.TimeUnit.MILLISECONDS)
+        if (event != null) {
+          var job = jobs[event.name], attempt = job.state.attempt, policy = job.policy
+          if (event.end > active.get(job.name).deadline) throw "Deadline exceeded for " + job.name
+          active.delete(job.name)
+          if (event.ok) {
+            var state = {status:"done",attempt:attempt}
+            if (isDef(event.output)) state.output = event.output
+            record(job,state)
+          } else if (attempt <= policy.retries) {
+            var delay = Math.min(3600000,(policy.backoffMs || 100) * Math.pow(2,attempt-1))
+            record(job,{status:"waiting",attempt:attempt,due:now()+delay+Math.floor(Math.random()*(policy.jitterMs || 0))})
+          } else {
+            record(job,{status:"failed",attempt:attempt})
+            throw "Failed durable job " + job.name
+          }
+        }
+        active.forEach((slot,name) => { if (nowNano() > slot.deadline) throw "Deadline exceeded for " + name })
+      }
+      return {id:id,completed:completed,reused:reused,outputs:outputs}
+    } finally {
+      active.forEach(slot => { try { slot.task.cancel("Workflow stopped") } catch(e) {} })
+      renew(active.size ? now()+leaseMs : 0)
+    }
+  } finally {
+    try { if (ch) ch.destroy() } finally {
+      try { if (lease) lease.release() } finally { guard.close() }
+    }
+  }
+}
+
 OpenWrap.oJob.prototype.__getCachedFn = function(aSource) {
 	if (!__flags.OJOB_FNCACHE || isDef(global.__debugLoadPreParser)) return newFn(aSource)
 	if (isUnDef(this.__fnCache)) this.__fnCache = new java.util.concurrent.ConcurrentHashMap()

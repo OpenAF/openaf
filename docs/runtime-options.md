@@ -57,3 +57,69 @@ a concurrency slot during backoff. Retry budgets limit starting another attempt,
 not the HTTP call duration. The breaker pauses admission after consecutive errors.
 Token totals cover recognized non-streaming response fields. Use provider usage
 stats for streaming. These limits do not cover tool execution or outer agent loops.
+
+## Durable JavaScript workflows
+
+Save as workflow.yaml.
+
+```yaml
+jobs:
+- name: Count
+  typeArgs:
+    durable:
+      output: true
+      idempotent: true
+      interrupted: retry
+      retries: 2
+      backoffMs: 100
+      jitterMs: 25
+      timeoutMs: 5000
+  exec: |
+    return 42
+
+- name: Display
+  deps: [Count]
+  exec: |
+    print(args.outputs.Count)
+
+todo: [Display]
+```
+
+```js
+ow.loadOJob()
+var workflow = io.readFileYAML("workflow.yaml")
+var cancel = $atomic(false,"boolean")
+var run = {file:"workflow.db", id:"report-001", workers:2, cancel:cancel}
+print(stringify(ow.oJob.runDurable(workflow,run)))
+run.resume = true
+print(stringify(ow.oJob.runDurable(workflow,run)))
+```
+
+Use one dedicated local MVStore file per execution. Keep its lock file.
+The runner accepts only names, JavaScript exec bodies, string dependencies,
+typeArgs.durable and a todo list of unique root names. Dependencies run once
+per graph. Ordinary oJob loading, cron, shortcuts, hooks, job logs, argument
+sharing and non-JavaScript adapters remain separate. Use the same definition
+and input values on resume. The fingerprint covers definition serialization,
+including key order. It excludes runtime args and external code.
+
+The coordinator holds an OS file lock and renews a checkpoint lease (30 seconds
+by default). After a crash wait for expiry. Missing, incompatible or damaged
+records can require manual recovery. Checksums detect accidental changes to
+individual records. They cannot detect every missing record or authenticate
+a store. Keep the directory private and backed up. No distributed fencing.
+
+Each job gets a private copy of run.args plus executionId, attempt,
+idempotencyKey and outputs of its dependencies. The default persists no
+outputs, arguments, script text or exception messages. Only enable output
+for non-sensitive numbers and booleans. Identifiers must also be public.
+A retry requires idempotent:true. Backoff doubles up to one hour before
+optional jitter. Exhaustion stops the execution. A deadline or cancel.set(true)
+requests interruption. Running code may outlive cancellation. Interrupted
+work stops on resume unless explicitly marked for retry. The retry limit
+covers reported failures. Repeated crashes can trigger additional attempts.
+
+External effects may occur before the completion checkpoint. For replayable
+jobs the delivery model is at least once. Use args.idempotencyKey at the
+destination to deduplicate. Reconcile uncertain effects before starting a new
+execution. Exactly-once external delivery is not guaranteed.
