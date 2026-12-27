@@ -36,3 +36,24 @@ workers. Failures count attempts. Retried callbacks must tolerate duplicate
 side effects. Backoff doubles up to 30 seconds. Stop publishers before draining,
 check report.timedOut and then unsubscribe. Cancellation discards waiting work
 and allows running callbacks to finish. Never wait for a queue from its callback.
+
+## AI transport
+
+```js
+ow.loadAI()
+var transport = ow.ai.transport({maxConcurrent:4, maxPending:8, queueMs:1000,
+  retries:1, retryBudgetMs:2000, failureThreshold:5, cooldownMs:10000})
+try { print(stringify(transport.snapshot())) } finally { transport.close() }
+```
+
+Pass the configuration map as the provider's `transport` option for OpenAI,
+Gemini, Ollama or Anthropic. Each adapter owns its pool. Use one immutable
+identity and configuration per instance. Replace the adapter when credentials,
+proxy or TLS settings change. Caller-owned HTTP clients bypass this option.
+The adapter exposes transportStats() and closeTransport(). Close streams even
+on early termination. Drain before closing. Redirects are disabled in this mode.
+Retries apply only to non-streaming 429/503 refusals, default to zero, and consume
+a concurrency slot during backoff. Retry budgets limit starting another attempt,
+not the HTTP call duration. The breaker pauses admission after consecutive errors.
+Token totals cover recognized non-streaming response fields. Use provider usage
+stats for streaming. These limits do not cover tool execution or outer agent loops.

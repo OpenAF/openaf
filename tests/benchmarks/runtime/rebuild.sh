@@ -9,4 +9,5 @@ for module in "$@"; do
   java -classpath bin:lib/js.jar openaf.CompileJS2Java "$name" "$work/js/$module" "$work"
   zip -q -d openaf.jar "${name}*.class" "js/$module"
 done
-jar uf openaf.jar -C "$work" .
+target="$PWD/openaf.jar"
+(cd "$work" && zip -qr "$target" .)

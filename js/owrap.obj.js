@@ -2353,6 +2353,16 @@ OpenWrap.obj.prototype.http.prototype.responseType = function() {
 	return this._response.header("content-type")
 }
 /**
+ * <odoc format="markdown">
+ * <key>ow.obj.http.closeResponse()</key>
+ * Close the response body and retain idle connections in the client pool.
+ * </odoc>
+ */
+OpenWrap.obj.prototype.http.prototype.closeResponse = function() {
+  if (isDef(this._response)) this._response.body().close()
+}
+
+/**
  * <odoc>
  * <key>ow.obj.http.close()</key>
  * Closes the current http connection response (if any) and releases any pooled connections
@@ -2361,7 +2371,7 @@ OpenWrap.obj.prototype.http.prototype.responseType = function() {
  * </odoc>
  */
 OpenWrap.obj.prototype.http.prototype.close = function() {
-	if (isDef(this._response)) this._response.body().close()
+	this.closeResponse()
 	// with options.delayBuild the client can still be an unbuilt OkHttpClient.Builder;
 	// only a built OkHttpClient exposes a usable connectionPool() to evict
 	if (isDef(this.client) && this.client instanceof Packages.okhttp3.OkHttpClient) this.client.connectionPool().evictAll()

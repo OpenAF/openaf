@@ -671,14 +671,165 @@ OpenWrap.ai.prototype.__decision = {
     }
 }
 
+/**
+ * <odoc format="markdown">
+ * <key>ow.ai.transport(options) : Object</key>
+ * A private connection pool and admission limits for one provider identity.
+ * Provider constructors accept a `transport` configuration map and expose
+ * `transportStats()` and `closeTransport()`. Retries default to zero.
+ * </odoc>
+ */
+OpenWrap.ai.prototype.transport = function(options) {
+  function count(key, fallback, min) {
+    var value = isDef(options[key]) ? options[key] : fallback
+    if (!Number.isSafeInteger(value) || value < min || value > 2147483647) throw "Invalid transport " + key
+    return value
+  }
+
+  // Scope all state to one adapter. Keep request-specific headers and clients separate.
+  var max = count("maxConcurrent",8,1), queue = count("maxPending",32,0)
+  var permits = new java.util.concurrent.Semaphore(max,true)
+  var slots = new java.util.concurrent.Semaphore(max + queue)
+  var timeout = count("queueMs",30000,0), retries = count("retries",0,0)
+  var backoff = count("backoffMs",100,1), budget = count("retryBudgetMs",5000,0)
+  var threshold = count("failureThreshold",0,0), cooldown = count("cooldownMs",30000,1)
+  var pool = new Packages.okhttp3.ConnectionPool(), lock = $sync(), closed = false
+  var failures = 0, until = 0
+  var stats = {requests:0,errors:0,retries:0,rejected:0,queueMs:0,elapsedMs:0,tokens:0}
+
+  function delay(header, attempt) {
+    if (header != null) {
+      var value = String(header)
+      if (/^\d+$/.test(value)) return Number(value) * 1000
+      var date = Date.parse(value)
+      if (isFinite(date)) return Math.max(0,date-now())
+      return Infinity
+    }
+    return Math.floor(Math.random() * backoff * Math.pow(2,attempt))
+  }
+
+  return {
+    close: function() {
+      lock.run(() => closed = true)
+      pool.evictAll()
+    },
+    snapshot: function() {
+      var result
+      lock.run(() => result = clone(stats))
+      return result
+    },
+    run: function(http, options, verb, url, data, streaming) {
+      var queued = nowNano(), acquired = false
+      if (!slots.tryAcquire()) {
+        lock.run(() => stats.rejected++)
+        throw new Error("AI transport queue full")
+      }
+      try {
+        acquired = permits.tryAcquire(timeout,java.util.concurrent.TimeUnit.MILLISECONDS)
+        if (!acquired) {
+          lock.run(() => stats.rejected++)
+          throw new Error("AI transport queue timeout")
+        }
+      } finally {
+        if (!acquired) slots.release()
+      }
+
+      // A stream retains its permit until close, EOF or read failure.
+      var started = nowNano(), released = $atomic(false,"boolean"), handedOff = false
+      function release() {
+        if (!released.setIf(false,true)) return
+        permits.release()
+        slots.release()
+        lock.run(() => stats.elapsedMs += (nowNano()-started)/1e6)
+      }
+      try {
+        lock.run(() => {
+          stats.queueMs += (started-queued)/1e6
+          if (closed || until > started) {
+            stats.rejected++
+            throw new Error("AI transport unavailable")
+          }
+          stats.requests++
+        })
+        // OkHttp can follow a 503 with Retry-After zero even without connection retries.
+        var sent = new java.util.concurrent.atomic.AtomicBoolean(false), retryAfter
+        http.client = http.client.newBuilder().connectionPool(pool).retryOnConnectionFailure(false)
+          .followRedirects(false).followSslRedirects(false)
+          .addNetworkInterceptor(chain => {
+            if (!sent.compareAndSet(false,true)) throw new java.io.IOException("AI HTTP follow-up rejected")
+            var response = chain.proceed(chain.request())
+            retryAfter = response.header("Retry-After")
+            if (response.code() == 503 && /^0+$/.test(String(retryAfter))) {
+              return response.newBuilder().removeHeader("Retry-After").build()
+            }
+            return response
+          }).build()
+
+        // Retry only explicit refusals before delivery. Never re-enter a provider tool loop.
+        for (var i = 0; ; i++) {
+          var result, error
+          error = __
+          sent.set(false)
+          http._response = __
+          try {
+            result = ow.ai.__httpAttempt(http,options,verb,url,data,streaming,false,streaming ? release : function() {})
+          } catch(e) { error = e }
+          var code = http.responseCode()
+          if (error || code >= 400) {
+            lock.run(() => stats.errors++)
+            if (!streaming && i < retries && (code == 429 || code == 503) &&
+                !(error && (error.safeToRetry === false || error.toolsExecuted)) &&
+                !data.tools && !data.toolsExecuted && data.safeToRetry !== false) {
+              var wait = delay(retryAfter,i)
+              if ((nowNano()-started)/1e6 + wait <= budget) {
+                lock.run(() => stats.retries++)
+                if (wait > 0) sleep(wait,true)
+                continue
+              }
+            }
+            lock.run(() => {
+              if (threshold && ++failures >= threshold) until = nowNano() + cooldown*1e6
+            })
+            if (error) throw error
+          } else {
+            if (streaming) lock.run(() => failures = 0)
+            else {
+              var usage = result && (result.usage || result.usageMetadata) || {}
+              var tokens = usage.total_tokens || usage.totalTokenCount ||
+                (Number(usage.input_tokens || result && result.prompt_eval_count || 0) +
+                 Number(usage.output_tokens || result && result.eval_count || 0))
+              lock.run(() => {
+                failures = 0
+                if (isNumber(tokens) && isFinite(tokens)) stats.tokens += tokens
+              })
+            }
+          }
+          handedOff = streaming && result instanceof java.io.InputStream
+          return result
+        }
+      } finally {
+        if (!handedOff) release()
+      }
+    }
+  }
+}
+
+OpenWrap.ai.prototype.__httpRequest = function(http, options, verb, url, data, streaming, ownsClient, transport) {
+  if (transport && ownsClient) return transport.run(http, options, verb, url, data, streaming)
+  return ow.ai.__httpAttempt(http, options, verb, url, data, streaming, ownsClient)
+}
+
 // A streaming response owns its per-request client until EOF or explicit close.
-OpenWrap.ai.prototype.__httpRequest = function(http, options, verb, url, data, streaming, ownsClient) {
+OpenWrap.ai.prototype.__httpAttempt = function(http, options, verb, url, data, streaming, ownsClient, release) {
     var response, handedOff = false
     var close = () => {
         try {
             if (response instanceof java.io.InputStream) response.close()
         } finally {
-            if (ownsClient) http.close()
+            try {
+                if (ownsClient) http.close()
+                else if (release) http.closeResponse()
+            } finally { if (release) release() }
         }
     }
     try {
@@ -800,6 +951,7 @@ OpenWrap.ai.prototype.__gpttypes = {
             }
 
             var _key = aOptions.key
+            var _transport = aOptions.transport ? ow.ai.transport(aOptions.transport) : __
             var _timeout = aOptions.timeout
             var _model = aOptions.model
             var _temperature = aOptions.temperature
@@ -1536,6 +1688,8 @@ OpenWrap.ai.prototype.__gpttypes = {
                         throw error
                     }
                 },
+                transportStats: () => _transport && _transport.snapshot(),
+                closeTransport: () => _transport && _transport.close(),
                 getLastStats: () => _lastStats,
                 setDebugCh: (aChName) => {
                     if (isDef(aChName)) {
@@ -2044,7 +2198,7 @@ OpenWrap.ai.prototype.__gpttypes = {
                        requestHeaders: _headers("*/*")
                     } 
                  
-                    return ow.ai.__httpRequest(_h, __m, aVerb, _buildURL(aURI), aData, false, true)
+                    return ow.ai.__httpRequest(_h, __m, aVerb, _buildURL(aURI), aData, false, true, _transport)
                 },
                 _requestStream: (aURI, aData, aVerb) => {
                     _$(aURI, "aURI").isString().$_()
@@ -2058,7 +2212,7 @@ OpenWrap.ai.prototype.__gpttypes = {
                        requestHeaders: _headers("text/event-stream")
                     } 
 
-                    return ow.ai.__httpRequest(_h, __m, aVerb, _buildURL(aURI), aData, true, true)
+                    return ow.ai.__httpRequest(_h, __m, aVerb, _buildURL(aURI), aData, true, true, _transport)
                 },
                 __debugTransport: (aEndpoint, aDeploymentFallback, aAccept) => {
                     var _u = _route(aEndpoint, aDeploymentFallback)
@@ -2085,6 +2239,7 @@ OpenWrap.ai.prototype.__gpttypes = {
             aOptions.headers = _$(aOptions.headers, "aOptions.headers").isMap().default({})
 
             var _key = aOptions.key
+            var _transport = aOptions.transport ? ow.ai.transport(aOptions.transport) : __
             var _timeout = aOptions.timeout
             var _model = aOptions.model
             var _temperature = aOptions.temperature
@@ -2503,6 +2658,8 @@ OpenWrap.ai.prototype.__gpttypes = {
                     _r.conversation = conversation.concat([{ role: "user", parts: [{ text: prompt }] }, { role: "model", parts: [{ text: JSON.stringify(response) }] }])
                     return { response: response, stats: execution.stats }
                 },
+                transportStats: () => _transport && _transport.snapshot(),
+                closeTransport: () => _transport && _transport.close(),
                 getLastStats: () => _lastStats,
                 setDebugCh: (aChName) => {
                     if (isDef(aChName)) {
@@ -2900,7 +3057,7 @@ OpenWrap.ai.prototype.__gpttypes = {
                        })
                     } 
                  
-                    return ow.ai.__httpRequest(_h, __m, aVerb, aOptions.url + (aOptions.url.endsWith("/") ? "" : "/") + aURI + (aURI.indexOf("?") >= 0 ? "&" : "?") + "key=" + Packages.openaf.AFCmdBase.afc.dIP(_key), aData, false, true)
+                    return ow.ai.__httpRequest(_h, __m, aVerb, aOptions.url + (aOptions.url.endsWith("/") ? "" : "/") + aURI + (aURI.indexOf("?") >= 0 ? "&" : "?") + "key=" + Packages.openaf.AFCmdBase.afc.dIP(_key), aData, false, true, _transport)
                 },
                 _requestStream: (aURI, aData, aVerb) => {
                     _$(aURI, "aURI").isString().$_()
@@ -2916,7 +3073,7 @@ OpenWrap.ai.prototype.__gpttypes = {
                        })
                     } 
 
-                    return ow.ai.__httpRequest(_h, __m, aVerb, aOptions.url + (aOptions.url.endsWith("/") ? "" : "/") + aURI + (aURI.indexOf("?") >= 0 ? "&" : "?") + "key=" + Packages.openaf.AFCmdBase.afc.dIP(_key), aData, true, true)
+                    return ow.ai.__httpRequest(_h, __m, aVerb, aOptions.url + (aOptions.url.endsWith("/") ? "" : "/") + aURI + (aURI.indexOf("?") >= 0 ? "&" : "?") + "key=" + Packages.openaf.AFCmdBase.afc.dIP(_key), aData, true, true, _transport)
                 }
             }
             return _r
@@ -2947,6 +3104,7 @@ OpenWrap.ai.prototype.__gpttypes = {
                 return message
             }
 
+            var _transport = aOptions.transport ? ow.ai.transport(aOptions.transport) : __
             var _timeout = aOptions.timeout
             var _model = aOptions.model
             var _temperature = aOptions.temperature
@@ -3221,6 +3379,8 @@ OpenWrap.ai.prototype.__gpttypes = {
                     return { raw: raw, stats: stats }
                 },
                 normalizeDecisionResponse: (raw, request) => ow.ai.__decision.ollamaAnswers(raw, request),
+                transportStats: () => _transport && _transport.snapshot(),
+                closeTransport: () => _transport && _transport.close(),
                 getLastStats: () => _lastStats,
                 setDebugCh: (aChName) => {
                     if (isDef(aChName)) {
@@ -3556,7 +3716,7 @@ OpenWrap.ai.prototype.__gpttypes = {
                        }
                     }
                  
-                    return ow.ai.__httpRequest(_h, __r, aVerb, _url + aURI, aData, false, _ownsClient)
+                    return ow.ai.__httpRequest(_h, __r, aVerb, _url + aURI, aData, false, _ownsClient, _transport)
                 },
                 _requestStream: (aURI, aData, aVerb) => {
                     _$(aURI, "aURI").isString().$_()
@@ -3576,7 +3736,7 @@ OpenWrap.ai.prototype.__gpttypes = {
                        }
                     }
 
-                    return ow.ai.__httpRequest(_h, __r, aVerb, _url + aURI, aData, true, _ownsClient)
+                    return ow.ai.__httpRequest(_h, __r, aVerb, _url + aURI, aData, true, _ownsClient, _transport)
                 }
             }
             return _r
@@ -3621,6 +3781,7 @@ OpenWrap.ai.prototype.__gpttypes = {
             aOptions.noSystem = _$(aOptions.noSystem, "aOptions.noSystem").isBoolean().default(true)
 
             var _key = aOptions.key
+            var _transport = aOptions.transport ? ow.ai.transport(aOptions.transport) : __
             var _timeout = aOptions.timeout
             var _model = aOptions.model
             var _noSystem = aOptions.noSystem
@@ -3864,6 +4025,8 @@ OpenWrap.ai.prototype.__gpttypes = {
                     _r.conversation = _conv
                     return _r
                 },
+                transportStats: () => _transport && _transport.snapshot(),
+                closeTransport: () => _transport && _transport.close(),
                 getLastStats: () => _lastStats,
                 setDebugCh: (aChName) => {
                     if (isDef(aChName)) {
@@ -4296,7 +4459,7 @@ OpenWrap.ai.prototype.__gpttypes = {
                        requestHeaders: _reqHeaders
                     } 
                  
-                    return ow.ai.__httpRequest(_h, __m, aVerb, _baseURL + "/" + aURI, aData, false, true)
+                    return ow.ai.__httpRequest(_h, __m, aVerb, _baseURL + "/" + aURI, aData, false, true, _transport)
                 },
                 _requestStream: (aURI, aData, aVerb) => {
                     _$(aURI, "aURI").isString().$_()
@@ -4311,7 +4474,7 @@ OpenWrap.ai.prototype.__gpttypes = {
                        requestHeaders: _reqHeaders
                     } 
 
-                    return ow.ai.__httpRequest(_h, __m, aVerb, _baseURL + "/" + aURI, aData, true, true)
+                    return ow.ai.__httpRequest(_h, __m, aVerb, _baseURL + "/" + aURI, aData, true, true, _transport)
                 }
             }
             return _r
