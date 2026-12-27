@@ -106,8 +106,8 @@ including key order. It excludes runtime args and external code.
 The coordinator holds an OS file lock and renews a checkpoint lease (30 seconds
 by default). After a crash wait for expiry. Missing, incompatible or damaged
 records can require manual recovery. Checksums detect accidental changes to
-individual records. They cannot detect every missing record or authenticate
-a store. Keep the directory private and backed up. No distributed fencing.
+individual records. Resume requires a record for each job. Checksums cannot
+authenticate the store. Keep the directory private and backed up. No distributed fencing.
 
 Each job gets a private copy of run.args plus executionId, attempt,
 idempotencyKey and outputs of its dependencies. The default persists no

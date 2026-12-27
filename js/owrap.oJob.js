@@ -2230,13 +2230,23 @@ OpenWrap.oJob.prototype.runDurable = function(definition, options) {
     if (options.resume) {
       if (!meta || meta.version !== 1 || meta.id !== id || meta.definition !== fingerprint ||
           !isNumber(meta.expires) || meta.expires > now()) throw "Incompatible or leased checkpoint"
-    } else if (ch.size() != 0) throw "Execution exists. Resume explicitly"
+    } else {
+      if (ch.size() != 0) throw "Execution exists. Resume explicitly"
+
+      // Materialize the pending set before publishing the lease. A missing row on
+      // resume must never turn a completed side effect into a fresh dispatch.
+      ch.setAll(["job"],order.map(job => {
+        var state = {status:"ready",attempt:0}
+        return {job:job.name,state:state,checksum:checksum(job.name,state)}
+      }))
+    }
 
     // Recover only known successes. Uncertain effects fail closed unless explicitly replayable.
     order.forEach(job => {
       var state = read(job.name)
-      job.state = state || {status:"ready",attempt:0}
-      if (!state) return
+      if (!state) throw "Missing job checkpoint"
+      job.state = state
+      if (state.status == "ready" && state.attempt === 0) return
       if (!isInteger(state.attempt) || state.attempt < 1 || job.deps.some(d => jobs[d].state.status != "done")) throw "Invalid checkpoint history"
       if (state.status == "done") {
         completed++

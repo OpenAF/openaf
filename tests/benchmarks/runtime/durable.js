@@ -23,6 +23,14 @@ try {
   spec.jobs[0].deps = ["sum"]
   reject(spec,opts,"cycle")
 
+  // Losing a completion must never silently replay the job.
+  delete spec.jobs[0].deps
+  spec.jobs[0].exec = "return 2"
+  var store = $ch(genUUID()).create(false,"mvs",{file:opts.file,closeOnShutdown:false})
+  store.unset({job:"sum"})
+  store.destroy()
+  reject(spec,opts,"Missing job checkpoint")
+
   // Reject unsafe outputs and default to manual intervention after interruption.
   var one = {jobs:[{name:"effect",exec:"return 'secret'",typeArgs:{durable:{output:true}}}],todo:["effect"]}
   var other = {id:"effect",file:dir+"/second.db",leaseMs:100}
