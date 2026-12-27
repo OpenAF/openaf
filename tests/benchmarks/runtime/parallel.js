@@ -29,4 +29,4 @@ function measure(n, kind) {
     if (run) print(stringify({kind:kind,n:n,run:run,ms:ms,rate:n*1000/ms,peak:after.peak,bytes:after.allocated-before.allocated,gc:after.gc-before.gc},__, ""))
   }
 }
-;[1000,10000,100000,1000000].forEach(n => ["cpu","io","uneven"].forEach(k => measure(n,k)))
+;[1000,10000,100000,1000000].filter(n => n <= Number(java.lang.System.getProperty("maxN","1000000"))).forEach(n => ["cpu","io","uneven"].forEach(k => measure(n,k)))

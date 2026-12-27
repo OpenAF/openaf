@@ -134,6 +134,16 @@ jobs:
         python3 tests/test-ojob-code.py --jar openaf.jar
         java -jar openaf.jar -f tests/runOJobCode.js
 
+    - name: Check optional runtime controls against the build
+      run: |
+        set -eo pipefail
+        java -jar openaf.jar -f tests/benchmarks/runtime/controls.js | grep 'controls passed'
+        java -jar openaf.jar -f tests/benchmarks/runtime/subscribers.js | grep 'subscriber checks passed'
+        java -jar openaf.jar -f tests/benchmarks/runtime/durable.js | grep 'durable checks passed'
+        sh tests/benchmarks/runtime/restart.sh
+        python3 tests/benchmarks/runtime/locked-cli.py openaf.jar
+        java -jar openaf.jar -f tests/benchmarks/runtime/ai.js | grep 'transport checks passed'
+
     - name: Test documentation examples against the build
       run: python3 tools/docs/test_examples.py --jar openaf.jar --report authoring-results.json
 

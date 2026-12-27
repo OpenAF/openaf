@@ -123,3 +123,13 @@ External effects may occur before the completion checkpoint. For replayable
 jobs the delivery model is at least once. Use args.idempotencyKey at the
 destination to deduplicate. Reconcile uncertain effects before starting a new
 execution. Exactly-once external delivery is not guaranteed.
+
+## Metrics integration
+
+Register snapshots under stable, non-sensitive metric names once per process.
+
+```js
+ow.loadMetrics()
+ow.metrics.add("workDelivery", () => ow.ch.subscriberStats("work",id))
+ow.metrics.add("providerHTTP", () => transport.snapshot())
+```
