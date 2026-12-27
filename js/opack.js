@@ -7,6 +7,11 @@
 
 // Verbs to be used
 var verbs = {
+  "lock": {help:"Generate opack.lock.json from opack.sources.json",optionshelp:[]},
+  "lock-update": {help:"Refresh the reviewed archive graph",optionshelp:[]},
+  "outdated": {help:"Compare configured archives with opack.lock.json",optionshelp:[]},
+  "verify-lock": {help:"Verify the locked graph and archive hashes",optionshelp:["-offline"]},
+  "frozen": {help:"Install the exact locked graph",optionshelp:["-offline"]},
 	"info": {
 		"help"        : "Provides information about the current package.",
 		"optionshelp" : [ "If no option is provided will look for the package in the current directory.",
@@ -157,7 +162,7 @@ function isRemoteOPack(url) {
 }
 
 // Stream a remote archive into private numbered files before interpreting the manifest.
-function getHTTPOPack(url, archives, required) {
+function getHTTPOPack(url, archives, required, snapshot) {
 	if (isDef(archives[url])) return archives[url]
 	log("Retrieving " + opackDiagnostic(url))
 	var root, input, zip
@@ -165,7 +170,7 @@ function getHTTPOPack(url, archives, required) {
 		// Give ZIP entries no control over temporary paths.
 		root = String(java.nio.file.Files.createTempDirectory("openaf-opack-stage-"))
 		var files = Object.create(null), paths = Object.create(null), index = 0
-		input = execHTTPWithCred(url.replace(/ /g, "%20"), "GET", "", {}, true, __, true)
+		input = snapshot ? io.readFileStream(snapshot) : execHTTPWithCred(url.replace(/ /g, "%20"), "GET", "", {}, true, __, true)
 		zip = Packages.openaf.core.ArchiveLimits.opackZip(input)
 		try {
 			var entry
@@ -1687,7 +1692,7 @@ function install(args, beforeCommit, forceVersion, inheritedArchives, batch, req
 		var _msg = "Getting package '" + opackDiagnostic(pack) + "'..."
 		log(ansiColor("FAINT",repeat(_msg.length, "-")))
 		log(_msg)
-		var packag = getPackage(pack, archives, true)
+		var packag = batch.frozen ? clone(archives[pack].manifest) : getPackage(pack, archives, true)
 		if (isUnDef(packag)) throw "Cannot read package manifest"
 
 		// Verify remote repositories
@@ -1766,6 +1771,7 @@ function install(args, beforeCommit, forceVersion, inheritedArchives, batch, req
 
 				if (!(depsResults[i.toLowerCase()])) {
 					var unmet = "Unmet dependency on '" + i + "', version " + depend + "."
+					if (batch.frozen) throw unmet
 					if (batch.resolving.has(i.toLowerCase())) throw unmet + " Circular dependency."
 					if (batch.failedNames.has(i.toLowerCase())) throw unmet + " Its earlier operation failed."
 					if (i.toUpperCase() == "OPENAF") throw unmet + " Please update OpenAF."
@@ -2637,6 +2643,125 @@ function genpack(args) {
 }
 
 // ----------------------------------------------------------
+// Resolve a reviewed archive catalog or replay its exact, dependency-first snapshot.
+function opackLock(mode, specPath, lockPath, cache, offline, destination) {
+  var Files = java.nio.file.Files, Paths = java.nio.file.Paths, Move = java.nio.file.StandardCopyOption
+  var lockFile = Paths.get(lockPath || "opack.lock.json").toAbsolutePath().normalize()
+  var base = lockFile.getParent(), dir = Paths.get(cache || __gHDir()+"/.openaf-opack-cache").toAbsolutePath()
+  var generating = mode == "lock" || mode == "lock-update" || mode == "outdated"
+  var stats = {hits:0,requests:0,bytes:0}
+  Files.createDirectories(dir)
+
+  // Serialize writers sharing a cache across threads and processes.
+  var mutex = $lock("opack::" + dir.toRealPath()), channel, lease
+  mutex.lock()
+  try {
+    channel = java.nio.channels.FileChannel.open(dir.resolve(".lock"),java.nio.file.StandardOpenOption.CREATE,java.nio.file.StandardOpenOption.WRITE)
+    lease = channel.lock()
+    if (mode == "lock" && Files.exists(lockFile)) throw "Lock exists. Use lock-update"
+    var old = mode == "lock" ? __ : io.readFileJSON(String(lockFile))
+    var platform = java.lang.System.getProperty("os.name") + "/" + java.lang.System.getProperty("os.arch")
+    if (old && (old.version !== 1 || old.platform != platform || !isArray(old.packages))) throw "Incompatible lock"
+    var spec = generating ? io.readFileJSON(specPath || "opack.sources.json") : old
+    var graph = {version:1,platform:platform,root:spec.root,packages:[]}
+    var pinned = Object.create(null), seen = Object.create(null), visiting = new Set()
+    if (!generating) old.packages.forEach(p => {
+      if (!/^[a-f0-9]{64}$/.test(p.sha256) || !isString(p.sha256) || pinned[p.name]) throw "Invalid lock entry"
+      pinned[p.name] = p
+    })
+
+    // Hash and parse the same private snapshot. Publish cache entries by atomic rename.
+    function snapshot(source, expected, archives) {
+      if (!isString(source) || !/\.(opack|jar)$/i.test(source) || /[?#@]/.test(source)) throw "Expected an archive without credentials"
+      var remote = isRemoteOPack(source)
+      if (!remote && (Paths.get(source).isAbsolute() || !base.resolve(source).normalize().startsWith(base))) throw "Expected relative archive"
+      var temp = Files.createTempFile(dir,"download-",".tmp")
+      try {
+        var hit = expected && Files.exists(dir.resolve(expected))
+        if (hit) {
+          Files.copy(dir.resolve(expected),temp,Move.REPLACE_EXISTING)
+          stats.hits++
+        } else {
+          if (offline) throw "Missing offline archive"
+          if (remote) {
+            var stream = execHTTPWithCred(source,"GET","",{},true,__,true)
+            try { Files.copy(stream,temp,Move.REPLACE_EXISTING) } finally { stream.close() }
+            stats.requests++
+            stats.bytes += Number(Files.size(temp))
+          } else Files.copy(base.resolve(source),temp,Move.REPLACE_EXISTING)
+        }
+        var input = io.readFileStream(String(temp)), digest
+        try { digest = String(sha256(input)) } finally { input.close() }
+        if (expected && expected !== digest) throw "Locked archive digest mismatch"
+        var archive = getHTTPOPack(source,archives,true,String(temp))
+        var manifest = archive.manifest
+        manifest.files.forEach(file => {
+          if (file != PACKAGEJSON && file != PACKAGEYAML) verifyPackageHash(file,archive.files[file],(manifest.filesHash || {})[file])
+        })
+        if (!hit) Files.move(temp,dir.resolve(digest),Move.ATOMIC_MOVE,Move.REPLACE_EXISTING)
+        return {manifest:manifest,sha256:digest}
+      } finally { Files.deleteIfExists(temp) }
+    }
+
+    return withPackageArchives(archives => {
+      // Validate every incoming constraint, even for an already visited dependency.
+      function visit(name, constraint) {
+        if (!isString(name) || !/^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$/.test(name)) throw "Invalid package name"
+        var key = name.toLowerCase()
+        if (key == "openaf") {
+          if (!constraint || !ow.format.checkVersionSpec(String(getVersion()),constraint)) throw "Incompatible OpenAF"
+          return
+        }
+        if (visiting.has(key)) throw "Circular dependency: " + name
+        if (!seen[key]) {
+          visiting.add(key)
+          var entry = pinned[name]
+          if (!generating && !entry) throw "Missing lock entry: " + name
+          var source = generating ? spec.sources[name] : entry.source
+          var file = snapshot(source,entry && entry.sha256,archives), m = file.manifest
+          if (m.name !== name || !isDef(m.version) || (isDef(m.dependencies) && !isMap(m.dependencies))) throw "Invalid manifest: " + name
+          var deps = {}
+          Object.keys(m.dependencies || {}).sort().forEach(dep => {
+            if (!isString(m.dependencies[dep])) throw "Invalid dependency constraint"
+            visit(dep,m.dependencies[dep])
+            deps[dep] = m.dependencies[dep]
+          })
+          visiting.delete(key)
+          seen[key] = {name:name,version:String(m.version),source:source,sha256:file.sha256,dependencies:deps}
+          graph.packages.push(seen[key])
+        }
+        if (seen[key].name != name || (isDef(constraint) && !ow.format.checkVersionSpec(seen[key].version,constraint))) throw "Conflicting dependency: " + name
+      }
+      visit(spec.root)
+      var changed = !compare(graph,old)
+      if (!generating && changed) throw "Lock differs from resolved graph"
+      if (mode == "outdated") return {changed:changed,resolved:graph}
+      if (generating) {
+        var tmp = Files.createTempFile(base,"opack-lock-",".json")
+        try {
+          io.writeFileJSON(String(tmp),graph)
+          Files.move(tmp,lockFile,Move.ATOMIC_MOVE,Move.REPLACE_EXISTING)
+        } finally { Files.deleteIfExists(tmp) }
+      } else if (mode == "frozen") {
+        // Only install after the entire graph and all payloads have been checked.
+        var batch = newOPackBatch()
+        batch.frozen = true
+        graph.packages.forEach(p => {
+          var args = [p.source]
+          if (destination) args.push("-d",destination+"/"+p.name)
+          var result = install(args,__,true,archives,batch)
+          if (result.failed || result.installed != 1) throw "Frozen install failed: " + p.name
+        })
+      }
+      return stats
+    })
+  } finally {
+    try { if (lease) lease.release() } finally {
+      try { if (channel) channel.close() } finally { mutex.unlock() }
+    }
+  }
+}
+
 // MAIN
 // ----------------------------------------------------------
 
@@ -2660,7 +2785,17 @@ function runOPackCommand() {
 	var fnDone = () => log("Done.")
 
 	switch(verb) {
-		case 'info'           : __opack_info(args); break;
+		case 'lock': case 'lock-update': case 'outdated': case 'verify-lock': case 'frozen':
+      try {
+        if (args.some(arg => arg != "-offline")) throw "Unsupported lock argument"
+        print(stringify(opackLock(verb,__,__,__,args.includes("-offline"))))
+      } catch(e) {
+        if (programmatic) throw e
+        logErr(opackDiagnostic(e))
+        exit(1)
+      }
+      break
+    case 'info'           : __opack_info(args); break;
 		case 'install':
 		case 'erase':
 		case 'update': {

@@ -384,3 +384,38 @@ The public [`openaf-opacks`](https://github.com/OpenAF/openaf-opacks) repo hosts
 - `oJob-common/oJobOPack.yaml` — CI-friendly packaging job.
 - `ojob.md` §"External Dependencies" — the `ojob.opacks:`/`owraps:` header.
 - [openaf-opacks](https://github.com/OpenAF/openaf-opacks) — the public opack monorepo and its `AGENTS.md`.
+
+## Archive lockfiles
+
+Start with a reviewed `opack.sources.json` in the current directory. Supply one
+archive per package, including every transitive dependency except OpenAF.
+
+```json
+{"root":"Root","sources":{"Root":"dist/Root.opack","Leaf":"dist/Leaf.opack"}}
+```
+
+```sh
+opack lock
+opack verify-lock
+opack frozen -offline
+opack outdated
+opack lock-update
+```
+
+Version 1 pins the OS and architecture, exact versions, dependency constraints
+including OpenAF, source locations and SHA-256 of each complete archive. Use
+relative paths under this directory or HTTPS archive URLs without credentials,
+queries or fragments. Choose platform variants explicitly. Commit and review
+the lockfile. Initial resolution trusts the chosen sources. A hash cannot
+authenticate an untrusted lock. The ordinary installer remains available for
+repositories, directories and packages without an archive catalog.
+
+The cache lives in `~/.openaf-opack-cache`. Resolution and installation share
+a file lock there. Frozen installs recheck every digest and manifest before
+promotion. A missing cache entry can be fetched unless -offline is set.
+A corrupted entry fails verification. Outdated compares the configured sources
+without replacing the lock. Edit the catalog and run lock-update to refresh
+the graph. Check the diff before installation. Cycles, incompatible versions
+and unresolved dependencies fail. Rollback applies per package. A later
+failure can leave earlier dependencies installed. Offline controls the
+resolver only. Trusted install hooks can still access the network.
