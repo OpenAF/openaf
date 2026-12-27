@@ -121,7 +121,7 @@ Rates are per second. Percentiles use milliseconds. See [method and limitations]
 | fail 1000000 peakPending | N/A | 1,858.00 | N/A | No matched baseline |
 | fail 1000000 peak | N/A | 650,076,164.00 | N/A | No matched baseline |
 
-## Original t8 and final runtime
+## Initial repeat before the missing-record fix
 
 | Metric | Baseline | Improved | Delta % | Verdict |
 |---|---:|---:|---:|---|
@@ -136,3 +136,76 @@ Rates are per second. Percentiles use milliseconds. See [method and limitations]
 | AI default sequential peak | 105,156,948.00 | 108,498,092.00 | +3.18% | higher (unfavorable) |
 | Default 100 jobs ms | 3,853.57 | 3,504.69 | -9.05% | lower (favorable) |
 | Local archives offline ms | 583.44 | 255.46 | -56.21% | lower (favorable) |
+
+## Matched repeat from upstream to final
+
+| Metric | Baseline | Improved | Delta % | Verdict |
+|---|---:|---:|---:|---|
+| cpu items/s | 35,754.50 | 3,953,246.38 | +10956.64% | higher (favorable) |
+| cpu allocated bytes | 11,987,410,824.00 | 69,958,608.00 | -99.42% | lower (favorable) |
+| cpu peak | 653,837,832.00 | 196,832,352.00 | -69.90% | lower (favorable) |
+| cpu gc | 19.00 | 1.00 | -94.74% | lower (favorable) |
+| Default fast rate | 2,016.17 | 4,428.65 | +119.66% | higher (favorable) |
+| Default fast p95 | 4,753.59 | 1,533.08 | -67.75% | lower (favorable) |
+| Default fast peakPending | 9,188.00 | 7,220.00 | -21.42% | lower (favorable) |
+| Default fast peak | 516,346,952.00 | 621,812,044.00 | +20.43% | higher (unfavorable) |
+| 1 workers connections | 128.00 | 1.00 | -99.22% | lower (favorable) |
+| 1 workers rate | 221.50 | 295.75 | +33.52% | higher (favorable) |
+| 1 workers p50 | 4.32 | 3.18 | -26.43% | lower (favorable) |
+| 1 workers p95 | 5.87 | 4.50 | -23.40% | lower (favorable) |
+| 1 workers p99 | 7.38 | 6.29 | -14.73% | lower (favorable) |
+| 1 workers peak | 136,813,384.00 | 143,079,212.00 | +4.58% | higher (unfavorable) |
+| 4 workers connections | 128.00 | 4.00 | -96.88% | lower (favorable) |
+| 4 workers rate | 932.06 | 1,046.15 | +12.24% | higher (favorable) |
+| 4 workers p50 | 3.94 | 3.27 | -16.94% | lower (favorable) |
+| 4 workers p95 | 5.88 | 6.08 | +3.29% | higher (unfavorable) |
+| 4 workers p99 | 8.66 | 10.87 | +25.49% | higher (unfavorable) |
+| 4 workers peak | 206,488,512.00 | 224,276,408.00 | +8.61% | higher (unfavorable) |
+| 8 workers connections | 128.00 | 7.00 | -94.53% | lower (favorable) |
+| 8 workers rate | 1,457.09 | 1,846.87 | +26.75% | higher (favorable) |
+| 8 workers p50 | 4.34 | 3.77 | -13.19% | lower (favorable) |
+| 8 workers p95 | 10.86 | 6.54 | -39.76% | lower (favorable) |
+| 8 workers p99 | 12.49 | 7.49 | -39.99% | lower (favorable) |
+| 8 workers peak | 206,039,016.00 | 223,864,328.00 | +8.65% | higher (unfavorable) |
+| 32 workers connections | 128.00 | 20.50 | -83.98% | lower (favorable) |
+| 32 workers rate | 1,413.88 | 1,703.62 | +20.49% | higher (favorable) |
+| 32 workers p50 | 17.55 | 7.55 | -57.01% | lower (favorable) |
+| 32 workers p95 | 26.93 | 19.63 | -27.12% | lower (favorable) |
+| 32 workers p99 | 35.59 | 24.02 | -32.50% | lower (favorable) |
+| 32 workers peak | 261,728,368.00 | 322,445,792.00 | +23.20% | higher (unfavorable) |
+| cold ms | 30.35 | 66.79 | +120.05% | higher (unfavorable) |
+| warm ms | 30.35 | 53.08 | +74.87% | higher (unfavorable) |
+| offline ms | 30.35 | 44.70 | +47.26% | higher (unfavorable) |
+| 10 jobs ms | 263.95 | 131.89 | -50.03% | lower (favorable) |
+| 10 jobs recoveryMs | N/A | 28.28 | N/A | New capability |
+| 10 jobs size | N/A | 147,456.00 | N/A | New capability |
+| 10 jobs reused | N/A | 10.00 | N/A | New capability |
+| 100 jobs ms | 1,414.70 | 479.72 | -66.09% | lower (favorable) |
+| 100 jobs recoveryMs | N/A | 79.56 | N/A | New capability |
+| 100 jobs size | N/A | 2,457,600.00 | N/A | New capability |
+| 100 jobs reused | N/A | 100.00 | N/A | New capability |
+| 1000 jobs ms | 18,504.76 | 5,462.63 | -70.48% | lower (favorable) |
+| 1000 jobs recoveryMs | N/A | 458.86 | N/A | New capability |
+| 1000 jobs size | N/A | 41,330,688.00 | N/A | New capability |
+| 1000 jobs reused | N/A | 1,000.00 | N/A | New capability |
+
+## Alternating order with new options disabled
+
+| Metric | Baseline | Improved | Delta % | Verdict |
+|---|---:|---:|---:|---|
+| 1K fast ms | 538.35 | 736.92 | +36.89% | higher (unfavorable) |
+| 1K slow ms | 450.40 | 407.85 | -9.45% | lower (favorable) |
+| 1K fail ms | 460.29 | 539.70 | +17.25% | higher (unfavorable) |
+| Local archive ms | 117.98 | 138.84 | +17.68% | higher (unfavorable) |
+
+## Five warmups and ten measured 1K batches
+
+| Metric | Baseline | Improved | Delta % | Verdict |
+|---|---:|---:|---:|---|
+| fast ms | 453.53 | 523.77 | +15.49% | higher (unfavorable) |
+| slow ms | 493.10 | 430.04 | -12.79% | lower (favorable) |
+| fail ms | 531.79 | 442.34 | -16.82% | lower (favorable) |
+| Discarded direct call 7 fast ms | 506.88 | 370.30 | -26.94% | lower (favorable) |
+| Discarded direct call 7 fast bytes | 226,423,472.00 | 239,428,828.00 | +5.74% | higher (unfavorable) |
+| Discarded direct call 8 fast ms | 430.45 | 578.96 | +34.50% | higher (unfavorable) |
+| Discarded direct call 8 fast bytes | 217,216,956.00 | 233,738,712.00 | +7.61% | higher (unfavorable) |

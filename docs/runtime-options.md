@@ -41,9 +41,16 @@ and allows running callbacks to finish. Never wait for a queue from its callback
 
 ```js
 ow.loadAI()
-var transport = ow.ai.transport({maxConcurrent:4, maxPending:8, queueMs:1000,
-  retries:1, retryBudgetMs:2000, failureThreshold:5, cooldownMs:10000})
-try { print(stringify(transport.snapshot())) } finally { transport.close() }
+var client = new ow.ai.gpt("ollama", {
+  url:"http://127.0.0.1:11434",
+  transport:{maxConcurrent:4, maxPending:8, queueMs:1000,
+    retries:1, retryBudgetMs:2000, failureThreshold:5, cooldownMs:10000}
+})
+try {
+  print(stringify(client.model.transportStats()))
+} finally {
+  client.model.closeTransport()
+}
 ```
 
 Pass the configuration map as the provider's `transport` option for OpenAI,
@@ -131,5 +138,5 @@ Register snapshots under stable, non-sensitive metric names once per process.
 ```js
 ow.loadMetrics()
 ow.metrics.add("workDelivery", () => ow.ch.subscriberStats("work",id))
-ow.metrics.add("providerHTTP", () => transport.snapshot())
+ow.metrics.add("providerHTTP", () => client.model.transportStats())
 ```

@@ -69,7 +69,7 @@ for kind in ("fast", "slow", "fail"):
         for field in ("rate","p95","peakPending","peak"):
             tables.append(f'| {kind} {n} {field} | N/A | {median(s[field] for s in group):,.2f} | N/A | No matched baseline |')
 
-section("Original t8 and final runtime")
+section("Initial repeat before the missing-record fix")
 for kind in ("cpu", "io", "uneven"):
     row(kind + " 10K items/s", "fp0", "fp5", "rate", False, kind=kind, n=10000)
 for key in ("rate","peak"):
@@ -81,19 +81,52 @@ if samples.get("fk5"):
     samples["offline5"] = [s for s in samples["fk5"] if s["mode"] == "offline"]
     row("Local archives offline ms", "fk0", "offline5", "ms")
 
+# Keep the initial phase comparisons and chart only the matched final repeat.
+panels.clear()
+section("Matched repeat from upstream to final")
+for field in ("rate", "bytes", "peak", "gc"):
+    row("cpu " + {"rate":"items/s","bytes":"allocated bytes"}.get(field,field),
+        "parallel-original","parallel-candidate",field,field != "rate",kind="cpu",n=100000)
+for field in ("rate","p95","peakPending","peak"):
+    row("Default fast " + field,"channel-original","channel-candidate",field,field != "rate",kind="fast",n=10000)
+for workers in (1,4,8,32):
+    for field in ("connections","rate","p50","p95","p99","peak"):
+        row(f"{workers} workers {field}","ai-original","ai-candidate",field,field != "rate",workers=workers)
+for mode in ("cold","warm","offline"):
+    samples[mode] = [s for s in samples["pack-candidate"] if s["mode"] == mode]
+    row(mode + " ms","pack-original",mode,"ms")
+for n in (10,100,1000):
+    row(f"{n} jobs ms","jobs-original","jobs-candidate","ms",n=n)
+    recover = [s for s in samples["jobs-candidate"] if s["n"] == n]
+    for field in ("recoveryMs", "size", "reused"):
+        tables.append(f'| {n} jobs {field} | N/A | {median(s[field] for s in recover):,.2f} | N/A | New capability |')
+
+section("Alternating order with new options disabled")
+for kind in ("fast","slow","fail"):
+    row("1K " + kind + " ms", "short-channel-original","short-channel-candidate","ms",kind=kind)
+row("Local archive ms","short-pack-original","short-pack-candidate","ms")
+
+section("Five warmups and ten measured 1K batches")
+for kind in ("fast","slow","fail"):
+    row(kind + " ms","5-warm-channel-original","5-warm-channel-candidate","ms",kind=kind)
+for group, left, right in [("7","original","candidate"),("8","candidate","original")]:
+    for field in ("ms","bytes"):
+        row("Discarded direct call " + group + " fast " + field,group+"-warm-channel-"+left,
+            group+"-warm-channel-"+right,field,kind="fast")
+
 (root / "tables.md").write_text("# Median observations\n\nRates are per second. Percentiles use milliseconds. See [method and limitations](README.md).\n" + "\n".join(tables) + "\n")
 
 # Independent scales preserve the units of each observation.
-selected = [p for p in panels if p[0] in ("cpu items/s", "cpu allocated bytes", "Configured fast p95",
-            "Configured fast peakPending", "1 workers connections", "1 workers rate", "offline ms", "1000 jobs ms")]
+selected = [p for p in panels if p[0] in ("cpu items/s", "cpu allocated bytes", "Default fast p95",
+            "Default fast peakPending", "1 workers connections", "1 workers rate", "offline ms", "1000 jobs ms")]
 svg = ['<svg xmlns="http://www.w3.org/2000/svg" width="900" height="780" viewBox="0 0 900 780">',
-       '<rect width="900" height="650" fill="#fafbff"/><g font-family="Helvetica,Arial,sans-serif" fill="#192743">',
+       '<rect width="900" height="780" fill="#fafbff"/><g font-family="Helvetica,Arial,sans-serif" fill="#192743">',
        '<text x="30" y="40" font-weight="bold" font-size="24">OpenAF  /  ARM64 · JDK 27</text>',
        '<text x="30" y="69" font-size="16">Medians · independent scales · concurrent system load</text>',
        '<text x="570" y="40" fill="#64748b">■ Baseline</text><text x="700" y="40" fill="#00776f">■ Candidate</text>']
 for i, (label, a, b) in enumerate(selected):
     x, y = 30 + 440 * (i % 2), 115 + 130 * (i // 2)
-    label = label.replace("cpu ", "100K CPU  ·  ").replace("Configured fast ", "10K channel  ·  ").replace("1 workers ", "AI sequential  ·  ").replace("offline ms", "oPack  ·  offline ms").replace("p95","p95 ms")
+    label = label.replace("cpu ", "100K CPU  ·  ").replace("Default fast ", "10K channel  ·  ").replace("1 workers ", "AI sequential  ·  ").replace("offline ms", "oPack  ·  offline ms").replace("p95","p95 ms")
     svg.append(f'<text x="{x}" y="{y}" font-weight="bold" font-size="16">{escape(label)}</text>')
     for j, v in enumerate([a,b]):
         color = ["#64748b","#00776f"][j]
@@ -101,7 +134,7 @@ for i, (label, a, b) in enumerate(selected):
         svg.append(f'<rect x="{x}" y="{top}" width="{260*v/max(a,b):.2f}" height="18" rx="3" fill="{color}"/>')
         svg.append(f'<text x="{x+270}" y="{top+14}" font-size="14">{v:,.2f}</text>')
 svg.append('<text x="30" y="642" font-size="17" font-weight="bold">Durable workflow  ·  1,000 jobs, four workers</text>')
-jobs = [s for s in samples["j5b"] if s["n"] == 1000]
+jobs = [s for s in samples["jobs-candidate"] if s["n"] == 1000]
 cold, resume = [median(s[key] for s in jobs) for key in ("ms", "recoveryMs")]
 for i, (caption, value) in enumerate([("New run", cold), ("Resume", resume)]):
     y = 663 + i * 30

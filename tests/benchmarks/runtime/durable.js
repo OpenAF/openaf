@@ -42,5 +42,32 @@ try {
   sleep(150,true)
   other.resume = true
   reject(one,other,"Manual recovery")
+  // A second local owner cannot acquire the execution lock.
+  var duplicate = {id:"duplicate",file:dir+"/duplicate.db"}
+  var handle = new java.io.RandomAccessFile(duplicate.file+".lock","rw")
+  var held = handle.getChannel().lock()
+  try { reject(one,duplicate,"OverlappingFileLockException") } finally {
+    held.release()
+    handle.close()
+  }
+
+  // Cancellation before dispatch leaves all pending records resumable.
+  duplicate.cancel = $atomic(true,"boolean")
+  one.jobs[0].exec = "return 7"
+  one.jobs[0].typeArgs.durable = {output:true}
+  reject(one,duplicate,"Execution cancelled")
+  duplicate.cancel.set(false)
+  duplicate.resume = true
+  ow.test.assert(ow.oJob.runDurable(one,duplicate).outputs.effect,7,"resume after cancel")
+
+  // Exhaust the explicit retry budget and keep failure terminal on resume.
+  global.__retryCount = $atomic()
+  one.jobs[0].exec = "global.__retryCount.inc(); throw 'failure'"
+  one.jobs[0].typeArgs.durable = {idempotent:true,retries:2,backoffMs:1}
+  var exhausted = {id:"failed",file:dir+"/failed.db"}
+  reject(one,exhausted,"Failed durable")
+  exhausted.resume = true
+  reject(one,exhausted,"Manual recovery")
+  ow.test.assert(global.__retryCount.get(),3,"retry exhaustion")
   print("durable checks passed")
 } finally { io.rm(dir) }

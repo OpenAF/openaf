@@ -21,7 +21,7 @@ try {
   fixture("Root",{Leaf:">=1"})
   var spec = dir+"/sources.json", lock = dir+"/opack.lock.json", cache = dir+"/cache"
   io.writeFileJSON(spec,{root:"Root",sources:sources})
-  var locked = typeof opackLock == "function"
+  var locked = typeof opackLock == "function" && !java.lang.Boolean.getBoolean("legacy")
   if (locked) opackLock("lock",spec,lock,cache)
   ;(locked ? ["cold","warm","offline"] : ["legacy"]).forEach(mode => {
     for (var run = 0; run < 4; run++) {

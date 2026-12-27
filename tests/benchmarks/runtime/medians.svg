@@ -1,54 +1,54 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="900" height="780" viewBox="0 0 900 780">
-<rect width="900" height="650" fill="#fafbff"/><g font-family="Helvetica,Arial,sans-serif" fill="#192743">
+<rect width="900" height="780" fill="#fafbff"/><g font-family="Helvetica,Arial,sans-serif" fill="#192743">
 <text x="30" y="40" font-weight="bold" font-size="24">OpenAF  /  ARM64 · JDK 27</text>
 <text x="30" y="69" font-size="16">Medians · independent scales · concurrent system load</text>
 <text x="570" y="40" fill="#64748b">■ Baseline</text><text x="700" y="40" fill="#00776f">■ Candidate</text>
 <text x="30" y="115" font-weight="bold" font-size="16">100K CPU  ·  items/s</text>
-<rect x="30" y="130" width="3.20" height="18" rx="3" fill="#64748b"/>
-<text x="300" y="144" font-size="14">8,855.54</text>
+<rect x="30" y="130" width="2.35" height="18" rx="3" fill="#64748b"/>
+<text x="300" y="144" font-size="14">35,754.50</text>
 <rect x="30" y="159" width="260.00" height="18" rx="3" fill="#00776f"/>
-<text x="300" y="173" font-size="14">720,163.84</text>
+<text x="300" y="173" font-size="14">3,953,246.38</text>
 <text x="470" y="115" font-weight="bold" font-size="16">100K CPU  ·  allocated bytes</text>
 <rect x="470" y="130" width="260.00" height="18" rx="3" fill="#64748b"/>
-<text x="740" y="144" font-size="14">11,987,408,848.00</text>
-<rect x="470" y="159" width="1.62" height="18" rx="3" fill="#00776f"/>
-<text x="740" y="173" font-size="14">74,757,312.00</text>
+<text x="740" y="144" font-size="14">11,987,410,824.00</text>
+<rect x="470" y="159" width="1.52" height="18" rx="3" fill="#00776f"/>
+<text x="740" y="173" font-size="14">69,958,608.00</text>
 <text x="30" y="245" font-weight="bold" font-size="16">10K channel  ·  p95 ms</text>
 <rect x="30" y="260" width="260.00" height="18" rx="3" fill="#64748b"/>
-<text x="300" y="274" font-size="14">15,273.71</text>
-<rect x="30" y="289" width="0.12" height="18" rx="3" fill="#00776f"/>
-<text x="300" y="303" font-size="14">7.31</text>
+<text x="300" y="274" font-size="14">4,753.59</text>
+<rect x="30" y="289" width="83.85" height="18" rx="3" fill="#00776f"/>
+<text x="300" y="303" font-size="14">1,533.08</text>
 <text x="470" y="245" font-weight="bold" font-size="16">10K channel  ·  peakPending</text>
 <rect x="470" y="260" width="260.00" height="18" rx="3" fill="#64748b"/>
-<text x="740" y="274" font-size="14">8,857.00</text>
-<rect x="470" y="289" width="8.59" height="18" rx="3" fill="#00776f"/>
-<text x="740" y="303" font-size="14">292.50</text>
+<text x="740" y="274" font-size="14">9,188.00</text>
+<rect x="470" y="289" width="204.31" height="18" rx="3" fill="#00776f"/>
+<text x="740" y="303" font-size="14">7,220.00</text>
 <text x="30" y="375" font-weight="bold" font-size="16">AI sequential  ·  connections</text>
 <rect x="30" y="390" width="260.00" height="18" rx="3" fill="#64748b"/>
 <text x="300" y="404" font-size="14">128.00</text>
 <rect x="30" y="419" width="2.03" height="18" rx="3" fill="#00776f"/>
 <text x="300" y="433" font-size="14">1.00</text>
 <text x="470" y="375" font-weight="bold" font-size="16">AI sequential  ·  rate</text>
-<rect x="470" y="390" width="77.85" height="18" rx="3" fill="#64748b"/>
-<text x="740" y="404" font-size="14">69.54</text>
+<rect x="470" y="390" width="194.72" height="18" rx="3" fill="#64748b"/>
+<text x="740" y="404" font-size="14">221.50</text>
 <rect x="470" y="419" width="260.00" height="18" rx="3" fill="#00776f"/>
-<text x="740" y="433" font-size="14">232.23</text>
+<text x="740" y="433" font-size="14">295.75</text>
 <text x="30" y="505" font-weight="bold" font-size="16">oPack  ·  offline ms</text>
-<rect x="30" y="520" width="260.00" height="18" rx="3" fill="#64748b"/>
-<text x="300" y="534" font-size="14">134.12</text>
-<rect x="30" y="549" width="163.45" height="18" rx="3" fill="#00776f"/>
-<text x="300" y="563" font-size="14">84.32</text>
+<rect x="30" y="520" width="176.56" height="18" rx="3" fill="#64748b"/>
+<text x="300" y="534" font-size="14">30.35</text>
+<rect x="30" y="549" width="260.00" height="18" rx="3" fill="#00776f"/>
+<text x="300" y="563" font-size="14">44.70</text>
 <text x="470" y="505" font-weight="bold" font-size="16">1000 jobs ms</text>
 <rect x="470" y="520" width="260.00" height="18" rx="3" fill="#64748b"/>
-<text x="740" y="534" font-size="14">53,787.22</text>
-<rect x="470" y="549" width="29.86" height="18" rx="3" fill="#00776f"/>
-<text x="740" y="563" font-size="14">6,176.71</text>
+<text x="740" y="534" font-size="14">18,504.76</text>
+<rect x="470" y="549" width="76.75" height="18" rx="3" fill="#00776f"/>
+<text x="740" y="563" font-size="14">5,462.63</text>
 <text x="30" y="642" font-size="17" font-weight="bold">Durable workflow  ·  1,000 jobs, four workers</text>
 <text x="30" y="677" font-size="15">New run</text>
 <rect x="115" y="663" width="500.00000000000006" height="18" fill="#00776f"/>
-<text x="630" y="677" font-size="15">6,176.7 ms</text>
+<text x="630" y="677" font-size="15">5,462.6 ms</text>
 <text x="30" y="707" font-size="15">Resume</text>
-<rect x="115" y="693" width="42.705290281929564" height="18" fill="#00776f"/>
-<text x="630" y="707" font-size="15">527.6 ms</text>
+<rect x="115" y="693" width="42.000193815755246" height="18" fill="#00776f"/>
+<text x="630" y="707" font-size="15">458.9 ms</text>
 <text x="30" y="746" font-size="15">All 1,000 completions reused. No repeated callbacks in the measured resumes.</text>
 </g></svg>

@@ -105,6 +105,18 @@ try {
         try { request(200,{},false,other) } catch(e) { open = String(e).includes("unavailable") }
         if (!open || attempts.get()) throw "circuit did not open"
       } finally { other.close() }
+      // Each adapter reuses its own connection at the same mock origin.
+      ports.clear()
+      ;["openai","gemini","ollama","anthropic"].forEach(provider => {
+        var client = new ow.ai.gpt(provider,{url:url.slice(0,-1),key:"local-fixture",transport:{maxConcurrent:1}})
+        try {
+          for (var i = 0; i < 2; i++) {
+            if (!client.model._request("200",{},"GET").ok) throw "adapter response " + provider
+          }
+          if (client.model.transportStats().requests != 2) throw "adapter bypass " + provider
+        } finally { client.model.closeTransport() }
+      })
+      if (ports.size() != 4) throw "unexpected adapter connection count " + ports.size()
       print("transport checks passed")
     } finally { retry.close() }
   }

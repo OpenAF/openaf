@@ -101,3 +101,87 @@ objects printed per measured run. report.py reads the saved groups in samples.js
 The source is in flows.md. To regenerate on macOS, run
 `swift render.swift /Applications/OpenAF/Mermaid/lib/mermaid.min.js`
 from this directory. The renderer uses the local Mermaid oPack and WebKit.
+
+## Matched repeat and regressions
+
+The chart uses the matched repeat of 2ab2cb82 and 75f7d0d4. It ran under
+lower host load than the individual phase comparisons. Each directory needs
+the matching repacked openaf.jar and js/opack.js. Use a fresh output directory.
+
+```sh
+sh tests/benchmarks/runtime/compare.sh /tmp/runtime0 /tmp/runtime5 /tmp/comparison
+sh tests/benchmarks/runtime/small.sh /tmp/runtime0 /tmp/runtime5 /tmp/comparison
+sh tests/benchmarks/runtime/warm.sh /tmp/runtime0 /tmp/runtime5 /tmp/comparison
+```
+
+Files ending in -original or -candidate contain the corresponding run.
+The short runs alternate launch order for three pairs of JVMs. The warm
+runs repeat each channel case ten times after five warmups.
+
+* The 100K CPU run reduced whole-JVM allocation by 99.42%. The gain is
+  consistent with removing repeated array concatenation. Per-thread results
+  and slice snapshots still use memory proportional to input size.
+* At 10K, the default fast subscriber improved throughput but increased peak
+  heap 20.43%. At 1K its median elapsed time increased 36.89% across the short
+  launches and 15.49% with more warmups. The fast path remains a follow-up.
+  Group 5 compares upstream with the final code. Group 6 compared upstream
+  with a temporary direct-call variant that omitted the argument array.
+  Groups 7 and 8 compare final and direct-call code in opposite order. The
+  variant allocated more in both orders and the timing direction reversed.
+  It was discarded. Allocation counters were added for groups 7 and 8.
+* AI used fewer connections at all four concurrency levels. Four-worker p99
+  rose 25.49% and the 32-worker peak increased 23.20%. The benchmark retains
+  pooled connections and still constructs a wrapper per request. More runs
+  with fixed heap occupancy are needed to distinguish pool and GC costs.
+* Offline local archive time increased 47.26% in this repeat. Both archives
+  came from cache. Each hit still copies and hashes a private snapshot, checks
+  the complete graph and revalidates staged payloads before promotion. The
+  earlier apparent speedup did not reproduce. Even the unlocked short fixture
+  was 17.68% slower, so the difference cannot all be attributed to locking.
+* The four-worker checkpoint runner reused 1,000 completions in 459 ms.
+  It executes a narrower subset than the ordinary sequential scheduler.
+  Its fresh execution times are not a persistence-only comparison.
+
+## Regression evidence
+
+[Structured results](regression.json) · [JAR hashes](runtime-sha256.txt)
+
+All six runs had the same 588 test names and no infrastructure errors.
+The full suite ran serially to avoid port conflicts. Implementation continued
+while prior suites ran. Each phase had a separate JAR. The final suite and
+focused tests used a fresh full build from d884de61, whose runtime sources
+match 75f7d0d4. All six packaged JS modules matched the incremental JAR
+byte for byte. Hash labels 0 through 5 refer to the suite order. The
+incremental JAR in directory 5 was used for the matched benchmark.
+
+| JDK | Arch | Runtime | Pass | Fail | Skip | Assertions | New failures confirmed |
+|---|---|---|---:|---:|---:|---:|---|
+| 27 | ARM64 | Original | 587 | 1 | 0 | 16,398 | N/A |
+| 27 | ARM64 | Parallel | 588 | 0 | 0 | 16,407 | 0 |
+| 27 | ARM64 | Channels | 587 | 1 | 0 | 16,404 | 0 |
+| 27 | ARM64 | AI | 588 | 0 | 0 | 16,407 | 0 |
+| 27 | ARM64 | oPack | 588 | 0 | 0 | 16,407 | 0 |
+| 27 | ARM64 | Durable oJob | 587 | 1 | 0 | 16,404 | 0 |
+
+Original ODocReference::TraversalAndMemory exited 137 during its timed
+generation. All five candidates passed that case. The channel and final suites
+failed MCPOAuth::AutomaticOAuthConcurrentRegistration with a child reporting
+an unavailable callback port. Isolated repeats reproduced the identical
+failure twice in five upstream trials. Phase 2 and the incremental phase 5
+passed five of five each. The full final build passed four of five. These
+observations establish an intermittent issue on both revisions. They do
+not determine its precise cause. The callback reservation code and test
+assertions were unchanged.
+
+From tests, repeat against a selected JAR using the existing fixture.
+
+```sh
+java -jar ../openaf.jar -c 'ow.loadTest(); var test = require("autoTestAll.MCPOAuth.js").testAutomaticOAuthConcurrentRegistration; for (var n=0;n<5;n++) { try {test(); print("case pass")} catch(e) {print("case failed " + e)} }'
+```
+
+Archive each complete autoTestAll.results.json separately. Run regression.py
+with the six paths in order to regenerate the summary. Runtime 27 was the
+only locally registered JDK. 8, 17, 21, 25 and AMD64 are untested. The suite
+skip counter covers registered records only. Some optional language probes
+reported missing executables such as PowerShell. No downstream application
+suite, remote CI or publication ran.

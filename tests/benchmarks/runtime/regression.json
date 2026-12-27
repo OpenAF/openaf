@@ -1,0 +1,98 @@
+[
+  {
+    "runId": "7cfc15be-9f13-4ed1-b300-1e8849d8aae0",
+    "complete": true,
+    "count": 588,
+    "pass": 587,
+    "fail": 1,
+    "skip": 0,
+    "asserts": 16398,
+    "exitCode": 1,
+    "sha": "2ab2cb82",
+    "failures": [
+      {
+        "name": "ODocReference::TraversalAndMemory",
+        "status": "ERROR",
+        "messages": [
+          "Generation failed:  (got 137 but expected 0)"
+        ]
+      }
+    ]
+  },
+  {
+    "runId": "53f1fe0e-d282-42ca-94af-faacb2a48d28",
+    "complete": true,
+    "count": 588,
+    "pass": 588,
+    "fail": 0,
+    "skip": 0,
+    "asserts": 16407,
+    "exitCode": 0,
+    "sha": "f860ca15",
+    "failures": []
+  },
+  {
+    "runId": "f911c8f1-02db-44a0-8cb4-57d11c3b8883",
+    "complete": true,
+    "count": 588,
+    "pass": 587,
+    "fail": 1,
+    "skip": 0,
+    "asserts": 16404,
+    "exitCode": 1,
+    "sha": "b2162e8f",
+    "failures": [
+      {
+        "name": "MCPOAuth::AutomaticOAuthConcurrentRegistration",
+        "status": "ERROR",
+        "messages": [
+          "Child automatic login: Error: OAuth callback port unavailable; close the conflicting listener or clear the registration\n (got 1 but expected 0)"
+        ]
+      }
+    ]
+  },
+  {
+    "runId": "446d3d6d-00c6-4f6c-b875-f7cbf92a8d99",
+    "complete": true,
+    "count": 588,
+    "pass": 588,
+    "fail": 0,
+    "skip": 0,
+    "asserts": 16407,
+    "exitCode": 0,
+    "sha": "74bcbe12",
+    "failures": []
+  },
+  {
+    "runId": "4ce7f5a1-7da3-42f1-8526-9b92c522d427",
+    "complete": true,
+    "count": 588,
+    "pass": 588,
+    "fail": 0,
+    "skip": 0,
+    "asserts": 16407,
+    "exitCode": 0,
+    "sha": "5e3f4c06",
+    "failures": []
+  },
+  {
+    "runId": "299620e8-4877-4188-a387-9b03bf8496ba",
+    "complete": true,
+    "count": 588,
+    "pass": 587,
+    "fail": 1,
+    "skip": 0,
+    "asserts": 16404,
+    "exitCode": 1,
+    "sha": "75f7d0d4",
+    "failures": [
+      {
+        "name": "MCPOAuth::AutomaticOAuthConcurrentRegistration",
+        "status": "ERROR",
+        "messages": [
+          "Child automatic login: Error: OAuth callback port unavailable; close the conflicting listener or clear the registration\n (got 1 but expected 0)"
+        ]
+      }
+    ]
+  }
+]
