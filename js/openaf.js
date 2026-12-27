@@ -16771,7 +16771,7 @@ const $channels = function(a) {
 		list         : function() { return ow.ch.list(); },
 		destroy      : function() { ow.ch.destroy(a); return $channels(a); },
 		size         : function() { return ow.ch.size(a); },
-		subscribe    : function(aFunction, onlyFromNow, anId) { return ow.ch.subscribe(a, aFunction, onlyFromNow, anId); },
+		subscribe    : function(aFunction, onlyFromNow, anId, options) { return ow.ch.subscribe(a, aFunction, onlyFromNow, anId, options) },
 		unsubscribe  : function(aId) { ow.ch.unsubscribe(a, aId); return $channels(a); },
 		forEach      : function(aFunction, x) { ow.ch.forEach(a, aFunction, x); return $channels(a); },
 		getAll       : function(x) { return ow.ch.getAll(a, x); },
@@ -16822,7 +16822,7 @@ const $channels = function(a) {
 		},
 		
 		stopJobs     : function() { ow.ch.stopAllJobs(a); return $channels(a); },
-		waitForJobs  : function(aTimeout) { ow.ch.waitForJobs(a, aTimeout); return $channels(a); }
+		waitForJobs  : function(aTimeout, report) { ow.ch.waitForJobs(a, aTimeout, report); return $channels(a); }
 	}
 }
 
@@ -17198,7 +17198,7 @@ oPromise.prototype.__exec = function() {
                                         thisOP.__thread = java.lang.Thread.currentThread()
 
                                         try {
-                                                while (thisOP.executors.size() > 0) {
+                                                while (!thisOP.executors.isEmpty()) {
                                                         var f = thisOP.executors.poll();
                                                         // Exec
                                                         if (thisOP.state.get() != thisOP.states.PREFAILED &&

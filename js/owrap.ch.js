@@ -4694,7 +4694,8 @@ OpenWrap.ch.prototype.getVersion = function(aName) {
  * this jobs to finish provide the channel aName and, optionally, aTimeout.
  * </odoc>
  */
-OpenWrap.ch.prototype.waitForJobs = function(aName, aTimeout) {
+OpenWrap.ch.prototype.waitForJobs = function(aName, aTimeout, report) {
+  if (report) report.timedOut = false
 	aTimeout = _$(aTimeout).isNumber("aTimeout should be a number").default(-1);
 
 	if (Object.keys(this.jobs[aName]).length == 0) return this;
@@ -4703,16 +4704,26 @@ OpenWrap.ch.prototype.waitForJobs = function(aName, aTimeout) {
 	do {
 		pending = false
 		for(var ii in this.jobs[aName]) {
-			var job = this.jobs[aName][ii], state = job.state.get()
+			var job = this.jobs[aName][ii]
+      if (job.snapshot) {
+        var stats = job.snapshot()
+        if (stats.active || stats.pending) {
+          pending = true
+          if (aTimeout < 0 || now()-tini < aTimeout) sleep(1,true)
+        }
+        continue
+      }
+      var state = job.state.get()
 			if (job.executing.get() || !job.executors.isEmpty() ||
 			    (state != job.states.FULFILLED && state != job.states.FAILED)) {
 				pending = true
 				var remaining = aTimeout >= 0 ? aTimeout - (now() - tini) : __
-				if (isDef(remaining) && remaining <= 0) return this
+				if (isDef(remaining) && remaining <= 0) { if (report) report.timedOut = true; return this }
 				$doWait(job, remaining)
 			}
 		}
 	} while(pending && (aTimeout < 0 || (now() - tini) < aTimeout))
+  if (report) report.timedOut = pending
 	return this;
 },
 	
@@ -4811,7 +4822,9 @@ OpenWrap.ch.prototype.size = function(aName) {
 };
 
 OpenWrap.ch.prototype.__errorHandle = function(id, e) {
+  if (id.chName == "__ch::errors") return
 	try {
+    if (isUnDef(this.channels["__ch::errors"])) $ch("__ch::errors").create()
 		var d = new Date();
 		$ch("__ch::errors").set({
 			id: id,
@@ -4825,6 +4838,126 @@ OpenWrap.ch.prototype.__errorHandle = function(id, e) {
 	}
 };
 
+// Serialize queue transitions only. Subscriber callbacks may publish recursively.
+OpenWrap.ch.prototype.__subscriberQueue = function(name, id, callback, options) {
+  var guard = $sync(), queue = new java.util.ArrayDeque(), active = 0, closed = false
+  var limit = _$(options.maxPending).isNumber().default(1024)
+  var workers = _$(options.concurrency).isNumber().default(1)
+  var retries = _$(options.retries).isNumber().default(0)
+  if (isDef(options.backoffMs) && (!Number.isSafeInteger(options.backoffMs) || options.backoffMs < 1)) throw "Invalid retry delay"
+  var policy = options.overflow || "dropNewest"
+  if (!["dropOldest","dropNewest","deadLetter"].includes(policy)) throw "Invalid overflow policy"
+  if (options.deadLetter == name || (policy == "deadLetter" && !options.deadLetter)) throw "Invalid dead-letter channel"
+  if (limit < 1 || workers < 1 || retries < 0 || ![limit,workers,retries].every(n => Number.isSafeInteger(n))) throw "Invalid subscriber limits"
+  if (options.ordered !== false) workers = 1
+  var stats = {pending:0,active:0,peak:0,processed:0,failed:0,retried:0,dropped:0,latencyMs:0}
+  var stopped = $atomic(false,"boolean")
+
+  // Route exhausted deliveries and configured overflow without holding the queue lock.
+  function reject(args, reason) {
+    if (!options.deadLetter) return
+    try {
+      $ch(options.deadLetter).set({id:genUUID()}, {source:name,op:args[1],key:args[2],value:args[3],reason:reason})
+    } catch(e) { ow.ch.__errorHandle({chName:name,subscriber:id}, e) }
+  }
+  function consume() {
+    while (true) {
+      var item
+      guard.run(() => {
+        item = queue.poll()
+        stats.pending = queue.size()
+        if (item == null) stats.active = --active
+      })
+      if (item == null) return
+
+      // Backoff runs on the subscriber's worker, outside channel and queue locks.
+      var started = nowNano()
+      for (var attempt = 0; !stopped.get(); attempt++) {
+        try {
+          callback.apply(ow.ch.subscribers[name], item.args)
+          guard.run(() => stats.processed++)
+          break
+        } catch(e) {
+          guard.run(() => stats.failed++)
+          if (attempt >= retries) {
+            ow.ch.__errorHandle({chName:name,subscriber:id,op:item.args[1]},e)
+            reject(item.args,"failed")
+            break
+          }
+          guard.run(() => stats.retried++)
+          sleep(Math.min(30000,(options.backoffMs || 10) * Math.pow(2,attempt)),true)
+        }
+      }
+      guard.run(() => stats.latencyMs += (nowNano()-started)/1e6)
+    }
+  }
+
+  return {
+    snapshot: function() {
+      var result
+      guard.run(() => result = clone(stats))
+      return result
+    },
+    cancel: function() {
+      stopped.set(true)
+      guard.run(() => {
+        closed = true
+        stats.dropped += queue.size()
+        queue.clear()
+        stats.pending = 0
+      })
+    },
+    enqueue: function(args) {
+      var launch = false, dropped
+      guard.run(() => {
+        if (closed) return
+        if (queue.size() >= limit) {
+          stats.dropped++
+          if (policy != "dropOldest") { dropped = args; return }
+          queue.poll()
+        }
+        queue.add({args:args})
+        stats.pending = queue.size()
+        stats.peak = Math.max(stats.peak,stats.pending)
+        if (active < workers) { stats.active = ++active; launch = true }
+      })
+      if (launch) $doV(consume)
+      if (dropped && policy == "deadLetter") reject(dropped,"overflow")
+    }
+  }
+}
+
+// Share dispatch across replay, conditional writes and all four mutation operations.
+OpenWrap.ch.prototype.__dispatch = function(name, args, onlyId) {
+  var parent = this
+  function send(id) {
+    var job = parent.jobs[name][id]
+    if (job && job.enqueue) return job.enqueue(args)
+    var call = () => {
+      var subscribers = parent.subscribers[name]
+      try {
+        if (subscribers && subscribers[id]) subscribers[id].apply(subscribers,args)
+      } catch(e) { parent.__errorHandle({chName:name,subscriber:id,op:args[1]},e) }
+      return id
+    }
+    if (job) job.then(call)
+    else parent.jobs[name][id] = $doV(call)
+  }
+  if (isDef(onlyId)) send(onlyId)
+  else Object.keys(this.subscribers[name]).forEach(send)
+}
+
+/**
+ * <odoc format="markdown">
+ * <key>ow.ch.subscriberStats(name, id) : Map</key>
+ * Returns a snapshot of a configured subscriber's queue, counts and cumulative processing time.
+ * </odoc>
+ */
+OpenWrap.ch.prototype.subscriberStats = function(name, id) {
+  var job = this.jobs[name][id]
+  if (job && job.snapshot) return job.snapshot()
+}
+
 /**
  * <odoc format="markdown">
  * <key>ow.ch.subscribe(aName, aFunction, onlyFromNowm, anId) : String</key>
@@ -4835,6 +4968,9 @@ OpenWrap.ch.prototype.__errorHandle = function(id, e) {
  * Optionally you can specify that existing
  * elements won't trigger operation = set callback calls and/or a custom subscriber `anId`.
  *
+ * Optional fifth argument `options` enables a bounded queue. Set `maxPending`, `overflow`
+ * (dropNewest, dropOldest or deadLetter), `deadLetter` channel name, `retries`, `backoffMs`
+ * and `ordered:false` for `concurrency` above one.
  * Possible operations:
  *
  * - `set`
@@ -4844,38 +4980,20 @@ OpenWrap.ch.prototype.__errorHandle = function(id, e) {
  * ]]>
  * </odoc>
  */
-OpenWrap.ch.prototype.subscribe = function(aName, aFunction, onlyFromNow, anId) {
+OpenWrap.ch.prototype.subscribe = function(aName, aFunction, onlyFromNow, anId, options) {
 	if (isUnDef(this.channels[aName])) throw "Channel " + aName + " doesn't exist.";
 	if (isUnDef(anId)) anId = genUUID();
 	
 	if (isDef(this.subscribers[aName][anId])) return anId;
 	
-	this.subscribers[aName][anId] = aFunction;
-	if (this.size(aName) > 0 && !onlyFromNow) {
-		var parent = this;
-
-		var func = function(aKey) {
-			var aValue = parent.get(aName, aKey);
-			var uuid = genUUID();
-			if (isUnDef(parent.jobs[aName][anId])) {
-				parent.jobs[aName][anId] = $doV(function() {
-					try {
-						aFunction(aName, "set", aKey, aValue, parent, uuid);
-					} catch(e) {}
-					return uuid;
-				});
-			} else {
-				parent.jobs[aName][anId].then(function() {
-					try {
-						aFunction(aName, "set", aKey, aValue, parent, uuid);
-					} catch(e) {}
-					return uuid;
-				});
-			}			
-		};
-		
-		res = parent.__types[parent.channels[aName]].forEach(aName, func);
-	}
+  if (isDef(options)) this.jobs[aName][anId] = this.__subscriberQueue(aName,anId,aFunction,options)
+  else if (this.jobs[aName][anId] && this.jobs[aName][anId].enqueue) delete this.jobs[aName][anId]
+  this.subscribers[aName][anId] = aFunction
+  if (!onlyFromNow && this.size(aName) > 0) {
+    this.__types[this.channels[aName]].forEach(aName, key => {
+      this.__dispatch(aName,[aName,"set",key,this.get(aName,key),this,genUUID()],anId)
+    })
+  }
 	return anId;
 };
 	
@@ -4889,7 +5007,9 @@ OpenWrap.ch.prototype.unsubscribe = function(aName, aId) {
 	if (isUnDef(this.channels[aName])) throw "Channel " + aName + " doesn't exist.";
 
 	var parent = this;
-	delete parent.subscribers[aName][aId];
+	delete parent.subscribers[aName][aId]
+  var job = parent.jobs[aName][aId]
+  if (job && job.enqueue) job.cancel()
 	Object.keys(parent.peers[aName]).forEach((v) => {
 		if (parent.peers[aName][v].indexOf(aId) >= 0) 
 			parent.peers[aName][v] = deleteFromArray(parent.peers[aName][v], parent.peers[aName][v].indexOf(aId));
@@ -5031,37 +5151,7 @@ OpenWrap.ch.prototype.set = function(aName, aKey, aValue, aTimestamp, aUUID, x) 
 	//}, this.channels[aName]);
 	if (isDef(error)) throw error;
 
-	if (Object.keys(this.subscribers[aName]).length > 0) {
-		for(var _i in this.subscribers[aName]) {
-			if (isUnDef(parent.jobs[aName][_i])) {
-				var f = (ii) => {
-					return () => {		
-						try {		
-					        parent.subscribers[aName][ii](aName, "set", aKey, aValue, parent, aTimestamp, aUUID, x);
-						} catch(e) {}
-						return ii;
-					};
-				};
-				parent.jobs[aName][_i] = $doV(f(_i)).catch((e) => { 
-					ow.ch.__errorHandle({ 
-						chName: aName,
-						op: "set",
-						key: aKey
-					}, e);
-				});
-			} else {				
-				var f = (ii) => {
-					return () => {
-						try {
-							parent.subscribers[aName][ii](aName, "set", aKey, aValue, parent, aTimestamp, aUUID, x);
-						} catch(e) {}
-						return ii;
-					};
-				};
-				parent.jobs[aName][_i].then(f(_i), ()=>{});
-			}
-		}
-	}
+	this.__dispatch(aName, [aName, "set", aKey, aValue, parent, aTimestamp, aUUID, x])
 
 	return res;
 };
@@ -5107,37 +5197,7 @@ OpenWrap.ch.prototype.setAll = function(aName, anArrayOfKeys, anArrayOfMapData, 
 	//}, this.channels[aName]);
 	if (isDef(error)) throw error;
 
-	if (Object.keys(this.subscribers[aName]).length > 0) {
-		for(var _i in this.subscribers[aName]) {
-			if (isUnDef(parent.jobs[aName][_i])) {
-				var f = (ii) => {
-					return () => {				
-						try {
-						  parent.subscribers[aName][ii](aName, "setall", anArrayOfKeys, anArrayOfMapData, parent, aTimestamp, aUUID, x);
-						} catch(e) {};
-						return ii;
-					};
-				};
-				parent.jobs[aName][_i] = $doV(f(_i)).catch((e) => { 
-					ow.ch.__errorHandle({ 
-						chName: aName,
-						op: "set",
-						key: aKey
-					}, e);
-				});
-			} else {				
-				var f = (ii) => {
-					return () => {
-						try {
-						  parent.subscribers[aName][ii](aName, "setall", anArrayOfKeys, anArrayOfMapData, parent, aTimestamp, aUUID, x);
-						} catch(e) {};
-						return ii;
-					};
-				};
-				parent.jobs[aName][_i].then(f(_i));
-			}
-		}		
-	}
+	this.__dispatch(aName, [aName, "setall", anArrayOfKeys, anArrayOfMapData, parent, aTimestamp, aUUID, x])
 
 	return res;
 };
@@ -5173,37 +5233,7 @@ OpenWrap.ch.prototype.unsetAll = function(aName, anArrayOfKeys, anArrayOfMapData
 	//}, this.channels[aName]);
 	if (isDef(error)) throw error;
 
-	if (Object.keys(this.subscribers[aName]).length > 0) {
-		for(var _i in this.subscribers[aName]) {
-			if (isUnDef(parent.jobs[aName][_i])) {
-				var f = (ii) => {
-					return () => {				
-						try {
-						  parent.subscribers[aName][ii](aName, "unsetall", anArrayOfKeys, anArrayOfMapData, parent, aTimestamp, aUUID, x);
-						} catch(e) {};
-						return ii;
-					};
-				};
-				parent.jobs[aName][_i] = $doV(f(_i)).catch((e) => { 
-					ow.ch.__errorHandle({ 
-						chName: aName,
-						op: "unset",
-						key: aKey
-					}, e);
-				});
-			} else {				
-				var f = (ii) => {
-					return () => {
-						try {
-						  parent.subscribers[aName][ii](aName, "unsetall", anArrayOfKeys, anArrayOfMapData, parent, aTimestamp, aUUID, x);
-						} catch(e) {};
-						return ii;
-					};
-				};
-				parent.jobs[aName][_i].then(f(_i));
-			}
-		}		
-	}
+	this.__dispatch(aName, [aName, "unsetall", anArrayOfKeys, anArrayOfMapData, parent, aTimestamp, aUUID, x])
 
 	return res;
 };
@@ -5303,37 +5333,7 @@ OpenWrap.ch.prototype.getSet = function(aName, aMatch, aKey, aValue, aTimestamp,
 	if (isDef(error)) throw error;
 	if (!outcome.changed) return res
 	
-	if (Object.keys(this.subscribers[aName]).length > 0) {
-		for(var _i in this.subscribers[aName]) {
-			if (isUnDef(parent.jobs[aName][_i])) {
-				var f = (ii) => {
-					return () => {				
-						try {
-						  parent.subscribers[aName][ii](aName, "set", aKey, aValue, parent, aTimestamp, aUUID, x);
-						} catch(e) {}
-						return ii;
-					};
-				};
-				parent.jobs[aName][_i] = $doV(f(_i)).catch((e) => { 
-					ow.ch.__errorHandle({ 
-						chName: aName,
-						op: "set",
-						key: aKey
-					}, e);
-				});
-			} else {				
-				var f = (ii) => {
-					return () => {
-						try {
-						  parent.subscribers[aName][ii](aName, "set", aKey, aValue, parent, aTimestamp, aUUID, x);
-						} catch(e) {}
-						return ii;
-					};
-				};
-				parent.jobs[aName][_i].then(f(_i));
-			}
-		}
-	}
+	this.__dispatch(aName, [aName, "set", aKey, aValue, parent, aTimestamp, aUUID, x])
 
 	return res;
 }
@@ -5401,37 +5401,7 @@ OpenWrap.ch.prototype.unset = function(aName, aKey, aTimestamp, aUUID, x) {
 	//}, this.channels[aName]);
 	if (isDef(error)) throw error;
 
-	if (Object.keys(this.subscribers[aName]).length > 0) {
-		for(var _i in this.subscribers[aName]) {
-			if (isUnDef(parent.jobs[aName][_i])) {
-				var f = (ii) => {
-					return () => {				
-						try {
-							parent.subscribers[aName][ii](aName, "unset", aKey, undefined, parent, aTimestamp, aUUID, x);
-						} catch(e) {};
-						return ii;
-					};
-				};
-				parent.jobs[aName][_i] = $doV(f(_i)).catch((e) => { 
-					ow.ch.__errorHandle({ 
-						chName: aName,
-						op: "set",
-						key: aKey
-					}, e);
-				});
-			} else {				
-				var f = (ii) => {
-					return () => {
-						try {
-							parent.subscribers[aName][ii](aName, "unset", aKey, undefined, parent, aTimestamp, aUUID, x);
-						} catch(e) {}
-						return ii;
-					};
-				};
-				parent.jobs[aName][_i].then(f(_i));
-			}
-		}
-	}	
+	this.__dispatch(aName, [aName, "unset", aKey, undefined, parent, aTimestamp, aUUID, x])
 	return res;
 };
 	
