@@ -190,9 +190,15 @@
     load("fixtures/mcp-lazy-skills.js")
     var f = lazySkillFixture()
     var mcp = ow.server.mcp
+    var toolContext
+    f.options.withSkillTool = (ctx, invoke) => {
+      toolContext = ctx
+      return invoke()
+    }
     var catalog = mcp.createSkillCatalog([f.options])
     var desc = mcp.withSkills({ serverInfo: { name: "test", version: "1" } }, catalog)
     var methods = Object.assign({ "server/discover": () => mcp.discoverResult(desc) }, catalog.methods)
+    methods["tools/call"] = () => ({ content: [{ type: "text", text: "ok" }] })
     var port = findRandomOpenPort()
     var server = ow.server.httpd.start(port, "127.0.0.1")
     var clients = []
@@ -209,7 +215,15 @@
           if (policy === rpc.params.uri || rpc.params.name === "blocked") return ow.server.httpd.reply("Forbidden", 403)
         }
       }
-      if (req.uri === "/rpc") options.workflowIdentity = identity
+      if (req.uri === "/rpc") {
+        if (identity) {
+          options.workflowIdentity = Object.assign({}, identity, {
+            method: "oauth2", claims: { sid: identity.session, tenant: identity.tenant, extra: "private" }
+          })
+          delete options.workflowIdentity.tenant
+          delete options.workflowIdentity.session
+        }
+      }
       else options.skillContext = () => identity
       var response = reply(server, req, methods, () => {}, () => {}, options)
       cacheControl = response.header && response.header["Cache-Control"]
@@ -233,6 +247,12 @@
         var url = "http://127.0.0.1:" + port + "/" + endpoint
         var owner = connect({ url: url, auth: { type: "bearer", token: "fixture" } })
         var guest = connect({ url: url })
+        check(owner.callTool("read", { session: "forged" }).content[0].text, "ok", "Ordinary tool response")
+        check(toolContext.tool, "read", "Verified tool name")
+        check(toolContext.tenant + "/" + toolContext.session, "one/a", "Bound identity")
+        check(isUnDef(toolContext.claims) && Object.isFrozen(toolContext), true, "No raw claims")
+        guest.callTool("read", { authenticated: true })
+        check(isUnDef(toolContext), true, "No authority from earlier call")
         check(owner.listSkills().skills.length, 0, "No enumeration")
         check(owner.getSkill(f.root).skill.resources.length, 2, "Authenticated HTTP lookup")
         var read = owner.readResource(f.attachment)
@@ -262,6 +282,7 @@
       })
       var stdio = connect({ cmd: [String(java.lang.System.getProperty("java.home")) + "/bin/java",
         "-jar", getOpenAFJar(), "-f", io.fileInfo("fixtures/mcp-lazy-stdio.js").canonicalPath], timeout: 20000 })
+      check(stdio.callTool("read", {}).content[0].text, "bound", "STDIO tool identity")
       check(stdio.listSkills().skills.length, 0, "Resolver-only STDIO catalog")
       check(stdio.getSkill(f.root).skill.resources.length, 2, "STDIO lookup")
       check(stdio.readResource(f.root).contents[0].text, f.files["SKILL.md"], "STDIO resource")

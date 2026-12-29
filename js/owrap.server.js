@@ -2143,6 +2143,7 @@ OpenWrap.server.prototype.mcp = {
 
 OpenWrap.server.prototype.mcp.skillsExtension = "io.modelcontextprotocol/skills"
 OpenWrap.server.prototype.mcp.supportsSkillResolver = true
+OpenWrap.server.prototype.mcp.supportsSkillToolContext = true
 OpenWrap.server.prototype.mcp.skillFileLimit = 16 * 1024 * 1024
 
 // Serialize explicit protocol errors without exposing internal exception details.
@@ -2186,9 +2187,11 @@ OpenWrap.server.prototype.mcp._isSkillResolver = function(fn) {
 }
 
 // Bind only marked catalog handlers. Never take identity from positional RPC parameters.
-OpenWrap.server.prototype.mcp._bindSkillRequest = function(fn, request, era, opts, transport, tools, headers) {
-  if (!ow.server.mcp._isSkillResolver(fn)) return fn
-  return params => fn._skillRequest(params, {
+OpenWrap.server.prototype.mcp._bindSkillRequest = function(fn, request, era, opts, transport, tools, headers, get) {
+  var tool = request.method === "tools/call" && isFunction(fn) &&
+    ow.server.mcp._isSkillResolver(get) && Object.prototype.hasOwnProperty.call(get, "_withSkillTool")
+  if (!tool && !ow.server.mcp._isSkillResolver(fn)) return fn
+  var binding = {
     transport: transport, tools: tools, headers: headers, authorize: opts.authorizeRequest,
     identity: (method, stdioContext) => {
       if (era !== "modern" || request.method !== method || !isMap(request.params) ||
@@ -2198,7 +2201,12 @@ OpenWrap.server.prototype.mcp._bindSkillRequest = function(fn, request, era, opt
       if (transport === "http") return opts.workflowIdentity
       return isFunction(stdioContext) ? stdioContext() : stdioContext
     }
-  })
+  }
+  if (!tool) return params => fn._skillRequest(params, binding)
+  return function() {
+    var args = arguments
+    return get._withSkillTool(binding, request.params, () => fn.apply(null, args))
+  }
 }
 
 // Copy only verified identity and policy fields. Never expose the transport request or credentials.
@@ -2207,11 +2215,24 @@ OpenWrap.server.prototype.mcp._skillContext = function(binding, method, uri, roo
   var text = value => isString(value) && value.trim().length > 0 && !/[\x00-\x1f\x7f]/.test(value)
   if (!isMap(identity) || identity.authenticated !== true || !text(identity.principal)) return
   var context = { authenticated: true, principal: identity.principal, transport: binding.transport,
-    method: method, uri: uri, rootUri: root }
+    method: method }
+  if (method === "tools/call") {
+    if (!text(uri)) return
+    context.tool = uri
+  } else {
+    context.uri = uri
+    context.rootUri = root
+  }
+
+  // OAuth includes only claims explicitly allowlisted by the resource server.
+  var claims = identity.method === "oauth2" && isMap(identity.claims) ? identity.claims : {}
   for (var field of ["subject", "issuer", "tenant", "session"]) {
-    if (isUnDef(identity[field])) continue
-    if (!text(identity[field])) return
-    context[field] = identity[field]
+    var value = identity[field]
+    if (isUnDef(value) && field === "session") value = claims.sid
+    if (isUnDef(value) && field === "tenant") value = claims.tenant
+    if (isUnDef(value)) continue
+    if (!text(value)) return
+    context[field] = value
   }
   if (isDef(identity.expiresAt)) {
     if (!Number.isFinite(identity.expiresAt) || identity.expiresAt <= Date.now()) return
@@ -2236,7 +2257,8 @@ OpenWrap.server.prototype.mcp._skillContext = function(binding, method, uri, roo
       return !isFunction(binding.authorize) || isUnDef(binding.authorize({ method: "tools/call", params: { name: name } }))
     }))
   }
-  if (context.resources && (!context.resources.includes(root) || !context.resources.includes(uri))) return
+  if (method === "tools/call" && (!context.tools || !context.tools.includes(uri))) return
+  if (method !== "tools/call" && context.resources && (!context.resources.includes(root) || !context.resources.includes(uri))) return
   return Object.freeze(context)
 }
 
@@ -2253,6 +2275,9 @@ OpenWrap.server.prototype.mcp._skillContext = function(binding, method, uri, roo
  * or no value to deny. The immutable context comes from the host's `skillContext`,
  * never RPC parameters. Check principal, tenant, session, tools and scopes before
  * accessing storage. The resolver may also be supplied as a dedicated source.
+ * Optional synchronous `withSkillTool(context, invoke)` can bind this same verified
+ * identity around a tool call. Always return `invoke()` once, including when
+ * context is undefined (legacy or unauthenticated). Never issue grants then.
  * `auditSkill(event)` receives redacted outcomes. See docs/mcp-lazy-skills.md.
  * </odoc>
  */
@@ -2270,6 +2295,8 @@ OpenWrap.server.prototype.mcp.createSkillCatalog = function(sources, baseDir, op
   var audit = lazy && lazy.auditSkill
   if (isDef(resolve) && !isFunction(resolve)) throw new Error("Invalid skill resolver")
   if (isDef(audit) && !isFunction(audit)) throw new Error("Invalid skill audit callback")
+  var withTool = lazy && lazy.withSkillTool
+  if (isDef(withTool) && (!isFunction(withTool) || !resolve)) throw new Error("Invalid skill tool callback")
   if (sources.length == 0 && !resolve) return
   var maxBytes = ow.server.mcp.skillFileLimit, maxFiles = 512
   var entries = Object.create(null), files = Object.create(null), dynamic = Object.create(null)
@@ -2524,6 +2551,19 @@ OpenWrap.server.prototype.mcp.createSkillCatalog = function(sources, baseDir, op
     ;["skills/get", "resources/read"].forEach(method => {
       bound[method] = params => lookup(method, params, binding)
       Object.defineProperty(bound[method], "_skillRequest", { value: (params, host) => lookup(method, params, host) })
+    })
+    // Keep tool authority outside the user-controlled arguments and the shared method map.
+    if (withTool) Object.defineProperty(bound["skills/get"], "_withSkillTool", {
+      value: (host, params, invoke) => {
+        var context
+        try {
+          context = ow.server.mcp._skillContext(host, "tools/call", isMap(params) ? params.name : __, __, lazy.stdioContext)
+        } catch (ignore) {
+          // A missing identity or policy must never break ordinary tool calls.
+        }
+        if (context && host.headers) host.headers["Cache-Control"] = "private, no-store"
+        return withTool(context, invoke)
+      }
     })
     return bound
   }
@@ -3287,6 +3327,9 @@ OpenWrap.server.prototype.mcpStdio = function(initData, fnsMeta, fns, lgF, opts)
                 _methods[selected] = params => _wrap(workflow(params), ow.server.mcp.cacheableMethods.indexOf(selected) >= 0)
             }
         }
+        if (isDef(opts.skillCatalog) && _pline.method === "tools/call")
+            _methods["tools/call"] = ow.server.mcp._bindSkillRequest(_methods["tools/call"], _pline, _era, opts,
+                "stdio", fnsMeta, __, opts.skillCatalog.methods["skills/get"])
         var _res = ow.server.jsonRPC(_pline, _methods)
 
         // JSON-RPC notifications return null by design; don't emit a stray "null" line on stdio.
@@ -5678,7 +5721,7 @@ OpenWrap.server.prototype.httpd = {
                 }
                 return ow.server.httpd.reply("", 202, "text/plain", _respHeaders)
             }
-            var fn = ow.server.mcp._bindSkillRequest(mapOfFunctions[reqObj.method], reqObj, _era, opts, "http", _tools, _respHeaders)
+            var fn = ow.server.mcp._bindSkillRequest(mapOfFunctions[reqObj.method], reqObj, _era, opts, "http", _tools, _respHeaders, mapOfFunctions["skills/get"])
             if (!isFunction(fn)) {
                 logFn("Invalid JSON-RPC request: " + request.method + " " + request.uri + " - Method not found: " + reqObj.method)
                 // Note: HTTP 404 is reserved by the Streamable HTTP transport to mean "session
@@ -5830,7 +5873,7 @@ OpenWrap.server.prototype.httpd = {
                 if (isDef(denied)) return denied
             }
             var isNotification = isUnDef(reqObj.id) || isNull(reqObj.id)
-            var fn = ow.server.mcp._bindSkillRequest(mapOfFunctions[reqObj.method], reqObj, _era, opts, "http", _tools, _respHeaders)
+            var fn = ow.server.mcp._bindSkillRequest(mapOfFunctions[reqObj.method], reqObj, _era, opts, "http", _tools, _respHeaders, mapOfFunctions["skills/get"])
             if (!isFunction(fn)) {
 				logFn("Invalid MCP request: " + request.method + " " + request.uri + " - Method not found: " + reqObj.method)
                 if (isNotification) return ow.server.httpd.reply("", 204, "text/plain", _respHeaders)

@@ -120,3 +120,19 @@ bound method map. Only expose `catalog.methods` to transports.
 Run `ojob build.yaml` and then `cd tests && java -jar ../openaf.jar --ojob -e
 autoTestAll.MCPAdvanced.yaml` with `oJobTest.yaml` available. The fixtures
 exercise the catalog, both HTTP handlers and a separate STDIO process.
+
+## Issue a URI from a tool
+
+When `mcp.supportsSkillToolContext === true`, the same resolver source can
+supply `withSkillTool(context, invoke)`. OpenAF calls this synchronous wrapper
+around dispatched tools. The frozen context includes `tool` (the wire name)
+in place of resource URIs. It uses the same identity and tool policy as lookup.
+The OAuth adapter maps explicitly allowlisted `tenant` and `sid` claims to
+`tenant` and `session` when those fields are absent. It omits all raw claims.
+
+Call `invoke()` exactly once and return its result. An absent context means
+the host could not establish authority for grants, including on legacy calls.
+Keep normal tool behavior and omit direct URIs. Use a request-local binding,
+clear it in `finally`, and never attach authority to the tool argument map.
+Do not pass the binding to asynchronous work or share it between requests.
+Recheck the audience, revision and expiry again in `resolveSkill`.
