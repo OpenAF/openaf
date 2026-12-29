@@ -46,7 +46,7 @@ global.__a2a__.registerAgent(weatherAgent.meta, weatherAgent.handler);
 
 Sources:
 
-- js/owrap.ai.js:4323
+- js/owrap.ai.js:4486
 
 <a id="api-ow-ai-cluster-13a1e7b2"></a>
 
@@ -64,7 +64,7 @@ clustering:
 
 Sources:
 
-- js/owrap.ai.js:7535
+- js/owrap.ai.js:7698
 
 <a id="api-ow-ai-decisiontree-57df3dad"></a>
 
@@ -99,7 +99,7 @@ C45:
 
 Sources:
 
-- js/owrap.ai.js:6686
+- js/owrap.ai.js:6849
 
 <a id="api-ow-ai-gpt-e6d70a57"></a>
 
@@ -147,7 +147,7 @@ Usage stats note: `getLastStats()` now includes OpenAI cached prompt tokens (`to
 
 Sources:
 
-- js/owrap.ai.js:4451
+- js/owrap.ai.js:4614
 
 <a id="api-ow-ai-network-6f71c866"></a>
 
@@ -159,7 +159,7 @@ Creates a neural network given the parameters in aMap. aMap should contain a "ty
 
 Sources:
 
-- js/owrap.ai.js:6014
+- js/owrap.ai.js:6177
 
 <a id="api-ow-ai-regression-63c957b5"></a>
 
@@ -181,6 +181,20 @@ Returns a Regression with the following functions:
 Sources:
 
 - js/owrap.ai.js:13
+
+<a id="api-ow-ai-transport-b3521db8"></a>
+
+## ow.ai.transport
+
+### ow.ai.transport(options) : Object
+
+A private connection pool and admission limits for one provider identity.
+Provider constructors accept a `transport` configuration map and expose
+`transportStats()` and `closeTransport()`. Retries default to zero.
+
+Sources:
+
+- js/owrap.ai.js:675
 
 <a id="api-ow-ai-valuesarray-62c3b1bc"></a>
 

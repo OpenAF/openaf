@@ -40,7 +40,7 @@ Deletes all data and removes references to the channel aName, including its lock
 
 Sources:
 
-- js/owrap.ch.js:4750
+- js/owrap.ch.js:4761
 
 <a id="api-ow-ch-foreach-03b4e1b1"></a>
 
@@ -52,7 +52,7 @@ Will execute the provided aFunction with each key and value for the channel iden
 
 Sources:
 
-- js/owrap.ch.js:4915
+- js/owrap.ch.js:5035
 
 <a id="api-ow-ch-get-e7f2bbb1"></a>
 
@@ -64,7 +64,7 @@ Returns the value associated with the provided aKey on the channel identified by
 
 Sources:
 
-- js/owrap.ch.js:5212
+- js/owrap.ch.js:5242
 
 <a id="api-ow-ch-getall-e4ae8da1"></a>
 
@@ -76,7 +76,7 @@ Will return all values for the channel identified by the aName provided.
 
 Sources:
 
-- js/owrap.ch.js:4929
+- js/owrap.ch.js:5049
 
 <a id="api-ow-ch-getkeys-658b6069"></a>
 
@@ -88,7 +88,7 @@ Returns all keys in the form of an array for the channel identified by the aName
 
 Sources:
 
-- js/owrap.ch.js:4972
+- js/owrap.ch.js:5092
 
 <a id="api-ow-ch-getset-37665e4d"></a>
 
@@ -100,7 +100,7 @@ Tries to update the channel identified by the provided aName with aKey and aValu
 
 Sources:
 
-- js/owrap.ch.js:5272
+- js/owrap.ch.js:5302
 
 <a id="api-ow-ch-getsortedkeys-2c50db92"></a>
 
@@ -112,7 +112,7 @@ Returns all keys in the form of an array for the channel identified by the aName
 
 Sources:
 
-- js/owrap.ch.js:4985
+- js/owrap.ch.js:5105
 
 <a id="api-ow-ch-getversion-1b3d681e"></a>
 
@@ -136,7 +136,7 @@ Returns a list the current channels available.
 
 Sources:
 
-- js/owrap.ch.js:4735
+- js/owrap.ch.js:4746
 
 <a id="api-ow-ch-pop-6afef07c"></a>
 
@@ -148,7 +148,7 @@ Mimics a LIFO queue behaviour by returning the last modified key/value entry for
 
 Sources:
 
-- js/owrap.ch.js:5243
+- js/owrap.ch.js:5273
 
 <a id="api-ow-ch-push-16bdbd71"></a>
 
@@ -160,7 +160,7 @@ Equivalent to ow.ch.set trying to set, for the channel aName, aKey and aValue tr
 
 Sources:
 
-- js/owrap.ch.js:5070
+- js/owrap.ch.js:5160
 
 <a id="api-ow-ch-set-7d84ed61"></a>
 
@@ -172,7 +172,7 @@ Tries to insert/update the channel identified by the provided aName with aKey an
 
 Sources:
 
-- js/owrap.ch.js:5003
+- js/owrap.ch.js:5123
 
 <a id="api-ow-ch-setall-f740880c"></a>
 
@@ -184,7 +184,7 @@ Given anArrayOfKeys composed of strings identifying the key fields from the anAr
 
 Sources:
 
-- js/owrap.ch.js:5081
+- js/owrap.ch.js:5171
 
 <a id="api-ow-ch-shift-d2f991f6"></a>
 
@@ -208,7 +208,7 @@ Returns the number of keys currently available for the channel aName.
 
 Sources:
 
-- js/owrap.ch.js:4785
+- js/owrap.ch.js:4796
 
 <a id="api-ow-ch-stopalljobs-1c541cd1"></a>
 
@@ -220,7 +220,7 @@ Each channel subscription (using ow.ch.subscribe) will create internal jobs (thr
 
 Sources:
 
-- js/owrap.ch.js:4720
+- js/owrap.ch.js:4731
 
 <a id="api-ow-ch-subscribe-3815acd1"></a>
 
@@ -234,6 +234,9 @@ of values (for operation = setall/unsetall) and the `ow.ch` object. Returns the 
 Optionally you can specify that existing
 elements won't trigger operation = set callback calls and/or a custom subscriber `anId`.
 
+Optional fifth argument `options` enables a bounded queue. Set `maxPending`, `overflow`
+(dropNewest, dropOldest or deadLetter), `deadLetter` channel name, `retries`, `backoffMs`
+and `ordered:false` for `concurrency` above one.
 Possible operations:
 
 - `set`
@@ -243,7 +246,19 @@ Possible operations:
 
 Sources:
 
-- js/owrap.ch.js:4829
+- js/owrap.ch.js:4962
+
+<a id="api-ow-ch-subscriberstats-50033eb1"></a>
+
+## ow.ch.subscriberStats
+
+### ow.ch.subscriberStats(name, id) : Map
+
+Returns a snapshot of a configured subscriber's queue, counts and cumulative processing time.
+
+Sources:
+
+- js/owrap.ch.js:4951
 
 <a id="api-ow-ch-unset-20706383"></a>
 
@@ -267,7 +282,7 @@ Given anArrayOfKeys composed of strings identifying the key fields from the anAr
 
 Sources:
 
-- js/owrap.ch.js:5146
+- js/owrap.ch.js:5206
 
 <a id="api-ow-ch-unsubscribe-bf5292d9"></a>
 
@@ -279,7 +294,7 @@ Tries to unsubscribe aId callback from the channel identified by the aName provi
 
 Sources:
 
-- js/owrap.ch.js:4883
+- js/owrap.ch.js:5001
 
 <a id="api-ow-ch-unsubscribeall-6561f4a8"></a>
 
@@ -291,7 +306,7 @@ Tries to unsubscribe all callback functions from the channel identified by the a
 
 Sources:
 
-- js/owrap.ch.js:4901
+- js/owrap.ch.js:5021
 
 <a id="api-ow-ch-waitforjobs-e4de1923"></a>
 

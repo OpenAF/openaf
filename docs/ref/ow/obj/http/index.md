@@ -12,6 +12,18 @@ Closes the current http connection response (if any) and releases any pooled con
 
 Sources:
 
+- js/owrap.obj.js:2366
+
+<a id="api-ow-obj-http-closeresponse-a759f965"></a>
+
+## ow.obj.http.closeResponse
+
+### ow.obj.http.closeResponse()
+
+Close the response body and retain idle connections in the client pool.
+
+Sources:
+
 - js/owrap.obj.js:2356
 
 <a id="api-ow-obj-http-exec-a0ff6b63"></a>

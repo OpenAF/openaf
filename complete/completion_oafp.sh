@@ -2044,7 +2044,7 @@ if [ $F_out__out_jwt -eq 1 ]; then
     printf '%s\t%s\n' 'jwtprivkey=' 'A private key file used to sign (might require specifying the jwtalg).'
   fi
   if [ $F_out__out_jwt_jwtalg_ -eq 1 ]; then
-    printf '%s\t%s\n' 'jwtalg=' 'Key algorithm for JWT signing (RSA by default for files). ML-DSA-44, ML-DSA-65 and ML-DSA-87 require a JCA provider and an AKP JWK or PKCS#8 private key.'
+    printf '%s\t%s\n' 'jwtalg=' 'Specifies the algorithm used to sign the JWT (HS* or RSA by default). Depends on available algorithms on the current JVM.'
   fi
 fi
 if [ $F_out__out_log -eq 1 ]; then
@@ -2406,7 +2406,7 @@ if [ $F_in__in_jwt -eq 1 ]; then
     printf '%s\t%s\n' 'injwtpubkey=' 'A public key file used to verify (might require specifying the injwtalg).'
   fi
   if [ $F_in__in_jwt_injwtalg_ -eq 1 ]; then
-    printf '%s\t%s\n' 'injwtalg=' 'Key algorithm for JWT verification (RSA by default for files). ML-DSA-44, ML-DSA-65 and ML-DSA-87 require a JCA provider and an AKP JWK or X.509 public key.'
+    printf '%s\t%s\n' 'injwtalg=' 'Specifies the algorithm used to verify the JWT (HS* or RSA by default). Depends on available algorithms on the current JVM.'
   fi
   if [ $F_in__in_jwt_injwtraw_ -eq 1 ]; then
     printf '%s\t%s\n' 'injwtraw=' 'If true it won'\''t try to convert Unix epoch timestamps to dates.'
@@ -2657,7 +2657,7 @@ if [ $_G_EXACT_CHOSEN -eq 0 ] && [ $F_pause_ -eq 1 ]; then
 fi
 # Print completion for color=
 if [ $_G_EXACT_CHOSEN -eq 0 ] && [ $F_color_ -eq 1 ]; then
-  printf '%s\t%s\n' 'color=' 'If '\''true'\'' will force colored output if available'
+  printf '%s\t%s\n' 'color=' 'true forces colored output where supported. false disables color where supported. Set OAFP_COLOR=true or OAFP_COLOR=false for a default. An explicit color= value takes precedence.'
 fi
 # Print completion for url=
 if [ $_G_EXACT_CHOSEN -eq 0 ] && [ $F_url_ -eq 1 ]; then
@@ -3175,7 +3175,7 @@ if [ $_G_EXACT_CHOSEN -eq 0 ] && [ $F_injwtpubkey_ -eq 1 ]; then
 fi
 # Print completion for injwtalg=
 if [ $_G_EXACT_CHOSEN -eq 0 ] && [ $F_injwtalg_ -eq 1 ]; then
-  printf '%s\t%s\n' 'injwtalg=' 'Key algorithm for JWT verification (RSA by default for files). ML-DSA-44, ML-DSA-65 and ML-DSA-87 require a JCA provider and an AKP JWK or X.509 public key.'
+  printf '%s\t%s\n' 'injwtalg=' 'Specifies the algorithm used to verify the JWT (HS* or RSA by default). Depends on available algorithms on the current JVM.'
 fi
 # Print completion for injwtraw=
 if [ $_G_EXACT_CHOSEN -eq 0 ] && [ $F_injwtraw_ -eq 1 ]; then
@@ -3577,7 +3577,7 @@ if [ $_G_EXACT_CHOSEN -eq 0 ] && [ $F_jwtprivkey_ -eq 1 ]; then
 fi
 # Print completion for jwtalg=
 if [ $_G_EXACT_CHOSEN -eq 0 ] && [ $F_jwtalg_ -eq 1 ]; then
-  printf '%s\t%s\n' 'jwtalg=' 'Key algorithm for JWT signing (RSA by default for files). ML-DSA-44, ML-DSA-65 and ML-DSA-87 require a JCA provider and an AKP JWK or PKCS#8 private key.'
+  printf '%s\t%s\n' 'jwtalg=' 'Specifies the algorithm used to sign the JWT (HS* or RSA by default). Depends on available algorithms on the current JVM.'
 fi
 # Print completion for grid=
 if [ $_G_EXACT_CHOSEN -eq 0 ] && [ $F_grid_ -eq 1 ]; then

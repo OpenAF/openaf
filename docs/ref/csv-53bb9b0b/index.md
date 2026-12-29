@@ -12,7 +12,7 @@ Tries to wirte anArray to aFile. If withHeadersOrStreamFormat is provided, if an
 
 Sources:
 
-- js/openaf.js:15859
+- js/openaf.js:15875
 
 <a id="api-csv-fromfile2array-b3846607"></a>
 
@@ -24,5 +24,5 @@ Tries to read a CSV file and convert it into an array. If withHeadersOrStreamFor
 
 Sources:
 
-- js/openaf.js:15894
+- js/openaf.js:15910
 

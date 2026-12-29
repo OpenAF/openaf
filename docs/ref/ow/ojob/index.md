@@ -12,7 +12,7 @@ Provided aJobsCh (a jobs channel) adds a new job with the provided aName, an arr
 
 Sources:
 
-- js/owrap.oJob.js:3419
+- js/owrap.oJob.js:3611
 
 <a id="api-ow-ojob-addtodo-3023f13c"></a>
 
@@ -24,7 +24,7 @@ Provided aOJobID (a oJob instance), aJobsCh (a jobs channel), aTodoCh (a todo ch
 
 Sources:
 
-- js/owrap.oJob.js:3891
+- js/owrap.oJob.js:4083
 
 <a id="api-ow-ojob-askonhelp-b0833ccf"></a>
 
@@ -36,7 +36,7 @@ Collects job arguments interactively. Pass an askConsole-compatible UI to borrow
 
 Sources:
 
-- js/owrap.oJob.js:2256
+- js/owrap.oJob.js:2448
 
 <a id="api-ow-ojob-getincludes-dfc79e9a"></a>
 
@@ -96,7 +96,7 @@ Retrieves the current metric identified by aMetricId
 
 Sources:
 
-- js/owrap.oJob.js:2848
+- js/owrap.oJob.js:3040
 
 <a id="api-ow-ojob-getmetrics-a13f1fb5"></a>
 
@@ -108,7 +108,7 @@ Returns a function to be used with ow.metrics.add to add functions by metric aTy
 
 Sources:
 
-- js/owrap.oJob.js:2873
+- js/owrap.oJob.js:3065
 
 <a id="api-ow-ojob-getmetricsch-bd36f588"></a>
 
@@ -144,7 +144,7 @@ Get current global state, if defined.
 
 Sources:
 
-- js/owrap.oJob.js:2819
+- js/owrap.oJob.js:3011
 
 <a id="api-ow-ojob-gettodoch-b8e25a7b"></a>
 
@@ -304,7 +304,7 @@ Tries to run the current loaded configuration jobs (on the corresponding channel
 
 Sources:
 
-- js/owrap.oJob.js:2807
+- js/owrap.oJob.js:2999
 
 <a id="api-ow-ojob-runallshutdownjobs-f695bf7f"></a>
 
@@ -317,6 +317,22 @@ Tries to run all the shutdown type jobs accumulated until now.
 Sources:
 
 - js/owrap.oJob.js:1656
+
+<a id="api-ow-ojob-rundurable-b9b2772e"></a>
+
+## ow.oJob.runDurable
+
+### ow.oJob.runDurable(definition, options) : Map
+
+Run an explicit DAG of JavaScript jobs with a dedicated MVStore checkpoint file.
+Supply `id`, `file` and optionally `workers`, `leaseMs`, `resume`, `cancel` (atomic boolean)
+and `args`. Use `typeArgs.durable` for retries, deadlines and numeric or boolean output.
+Interrupted effects require `interrupted:"retry"` and idempotent jobs. Delivery is at least
+once on replay. See docs/runtime-options.md for the supported YAML subset.
+
+Sources:
+
+- js/owrap.oJob.js:2114
 
 <a id="api-ow-ojob-runfile-9f76483c"></a>
 
@@ -340,7 +356,7 @@ With jobs defined try to execute/start aJob, with the provideArgs, directly pass
 
 Sources:
 
-- js/owrap.oJob.js:2896
+- js/owrap.oJob.js:3088
 
 <a id="api-ow-ojob-setmetric-83b023b2"></a>
 
@@ -352,7 +368,7 @@ Sets aMetricObj for the metric identified with aId
 
 Sources:
 
-- js/owrap.oJob.js:2858
+- js/owrap.oJob.js:3050
 
 <a id="api-ow-ojob-setstate-ca0b6cc3"></a>
 
@@ -364,7 +380,7 @@ Sets the current global state to be used with todo.when
 
 Sources:
 
-- js/owrap.oJob.js:2831
+- js/owrap.oJob.js:3023
 
 <a id="api-ow-ojob-showhelp-3ec8fb88"></a>
 
@@ -376,5 +392,5 @@ Given a job help map and the current arguments determines if there is a need to 
 
 Sources:
 
-- js/owrap.oJob.js:2330
+- js/owrap.oJob.js:2522
 

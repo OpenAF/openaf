@@ -80,7 +80,7 @@ Lists registered languages, prerequisites and supported process options. With pr
 
 Sources:
 
-- js/owrap.oJob.js:4643
+- js/owrap.oJob.js:4835
 
 <a id="api-ojob-load-e1234a36"></a>
 
@@ -116,7 +116,7 @@ Registers one cleanup per adapter, run after oJob workers stop. Replacing a name
 
 Sources:
 
-- js/owrap.oJob.js:4680
+- js/owrap.oJob.js:4872
 
 <a id="api-ojob-removejob-abee67f4"></a>
 
@@ -140,7 +140,7 @@ Runs an argv array locally with concurrent UTF-8 output capture. Options: pwd, e
 
 Sources:
 
-- js/owrap.oJob.js:4502
+- js/owrap.oJob.js:4694
 
 <a id="api-ojob-setjob-18a75b65"></a>
 
@@ -164,7 +164,7 @@ Starts the todo list. Optionally you can provide arguments to be used by each jo
 
 Sources:
 
-- js/owrap.oJob.js:2417
+- js/owrap.oJob.js:2609
 
 <a id="api-ojob-stop-ad284346"></a>
 

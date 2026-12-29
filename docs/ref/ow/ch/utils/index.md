@@ -16,7 +16,7 @@ Tries to close and flush a channel buffer with aName (if not provided assumes al
 
 Sources:
 
-- js/owrap.ch.js:5522
+- js/owrap.ch.js:5492
 
 <a id="api-ow-ch-utils-flushbuffer-3006d206"></a>
 
@@ -28,7 +28,7 @@ Tries to flush a channel buffer with aName (if not provided assumes all buffer t
 
 Sources:
 
-- js/owrap.ch.js:5503
+- js/owrap.ch.js:5473
 
 <a id="api-ow-ch-utils-getbuffersubscriber-0e541c62"></a>
 
@@ -47,7 +47,7 @@ NOTE: do call `ow.ch.utils.closeBuffer(aSourceCh)` when it's no longer needed.
 
 Sources:
 
-- js/owrap.ch.js:5546
+- js/owrap.ch.js:5516
 
 <a id="api-ow-ch-utils-getelasticindex-dfe9b34a"></a>
 
@@ -59,7 +59,7 @@ Returns a function to be used for generating ElasticSearch indexes with aPrefix-
 
 Sources:
 
-- js/owrap.ch.js:5994
+- js/owrap.ch.js:5964
 
 <a id="api-ow-ch-utils-getelasticquery-914cf601"></a>
 
@@ -71,7 +71,7 @@ Returns a query map using aQueryString (using lucene query string (like in Kiban
 
 Sources:
 
-- js/owrap.ch.js:6009
+- js/owrap.ch.js:5979
 
 <a id="api-ow-ch-utils-getfilehousekeepsubscriber-bb0e6c44"></a>
 
@@ -83,7 +83,7 @@ Returns a channel subscriber function to perform file housekeep (specially usefu
 
 Sources:
 
-- js/owrap.ch.js:5868
+- js/owrap.ch.js:5838
 
 <a id="api-ow-ch-utils-gethousekeepsubscriber-3ae8fda1"></a>
 
@@ -95,7 +95,7 @@ Returns a channel subscriber function that will keep the channel size to the max
 
 Sources:
 
-- js/owrap.ch.js:5833
+- js/owrap.ch.js:5803
 
 <a id="api-ow-ch-utils-getk8sremoteurlarrayfunc-0ced0fb2"></a>
 
@@ -133,7 +133,7 @@ ow.ch.server.peer("__log", 8090, "/log", peersFn);
 
 Sources:
 
-- js/owrap.ch.js:6027
+- js/owrap.ch.js:5997
 
 <a id="api-ow-ch-utils-getlogfileperdate-81663a47"></a>
 
@@ -145,7 +145,7 @@ Returns a function to be used to generate a log file in aLogFolder path. If the 
 
 Sources:
 
-- js/owrap.ch.js:5925
+- js/owrap.ch.js:5895
 
 <a id="api-ow-ch-utils-getlogstashsubscriber-34a654c0"></a>
 
@@ -157,7 +157,7 @@ Returns a channel subscriber function that will transform changes to a log chann
 
 Sources:
 
-- js/owrap.ch.js:5798
+- js/owrap.ch.js:5768
 
 <a id="api-ow-ch-utils-getmirrorsubscriber-310a2199"></a>
 
@@ -169,7 +169,7 @@ Returns a channel subscriber function that will mirror any changes to aTargetCh 
 
 Sources:
 
-- js/owrap.ch.js:5761
+- js/owrap.ch.js:5731
 
 <a id="api-ow-ch-utils-getstatsproxyfunction-163b1155"></a>
 
@@ -181,7 +181,7 @@ Returns a proxy function to be use with a proxy channel. The aStatsCh where to s
 
 Sources:
 
-- js/owrap.ch.js:5602
+- js/owrap.ch.js:5572
 
 <a id="api-ow-ch-utils-graph-edd22f51"></a>
 
@@ -210,7 +210,7 @@ ow.ch.utils.graph.traverse("g", "a.md", { depth: 2 }); // { nodes: [...], edges:
 
 Sources:
 
-- js/owrap.ch.js:6330
+- js/owrap.ch.js:6300
 
 <a id="api-ow-ch-utils-keephistory-4a7512ca"></a>
 
@@ -222,7 +222,7 @@ For a given aName channel (preferably a temporary one) will execute aFunction pe
 
 Sources:
 
-- js/owrap.ch.js:5440
+- js/owrap.ch.js:5410
 
 <a id="api-ow-ch-utils-poolchanges-3c5e337f"></a>
 
@@ -234,7 +234,7 @@ When executed pools to find all changes in aCh, using an idKeys array of key map
 
 Sources:
 
-- js/owrap.ch.js:6124
+- js/owrap.ch.js:6094
 
 <a id="api-ow-ch-utils-setlogtofile-71cc147d"></a>
 
@@ -258,7 +258,7 @@ Shortcut to set OpenAF's logging into a rotating per date set of log files. You 
 
 Sources:
 
-- js/owrap.ch.js:5965
+- js/owrap.ch.js:5935
 
 <a id="api-ow-ch-utils-syncch-2e52641d"></a>
 
@@ -280,7 +280,7 @@ Table of sync actions given the return values of a custom syncFn(source, target)
 
 Sources:
 
-- js/owrap.ch.js:5679
+- js/owrap.ch.js:5649
 
 <a id="api-ow-ch-utils-timeseries-0a475fde"></a>
 
@@ -320,5 +320,5 @@ ow.ch.utils.timeseries.range("m", { metric: "cpu", labels: { host: /^web/ } }, {
 
 Sources:
 
-- js/owrap.ch.js:6457
+- js/owrap.ch.js:6427
 
