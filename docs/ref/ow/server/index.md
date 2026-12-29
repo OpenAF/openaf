@@ -31,7 +31,7 @@ Creates an agent registry for Agent-to-Agent (A2A) messaging over MCP. Agents ca
 
 Sources:
 
-- js/owrap.server.js:3155
+- js/owrap.server.js:3305
 
 <a id="api-ow-server-authappcheck-eb0fc909"></a>
 
@@ -149,7 +149,7 @@ To provide another custom `aListImplementation` it should contain the following 
 
 Sources:
 
-- js/owrap.server.js:3507
+- js/owrap.server.js:3657
 
 <a id="api-ow-server-clusterchspeersimpl-492946a3"></a>
 
@@ -180,7 +180,7 @@ There are several implementation options:
 
 Sources:
 
-- js/owrap.server.js:3824
+- js/owrap.server.js:3974
 
 <a id="api-ow-server-daemon-dd1a6506"></a>
 
@@ -283,6 +283,8 @@ ttlMs/cacheScope on cacheable results, UnsupportedProtocolVersionError) side-by-
 initialize-handshake era used above, for any request that carries a modern _meta protocol version.
 `opts`.ttlMs (default 0) and `opts`.cacheScope (default "private") set the caching hints advertised on
 server/discover, list and resources/read results in the modern era.
+For unlisted skills set `opts.skillContext` to a host-authenticated identity or
+a zero-argument function returning the current identity. No implicit local principal is granted.
 When modern is false (the default) behavior is 100% unchanged from previous releases.
 
 Example usage:
@@ -333,7 +335,7 @@ Example usage:
 
 Sources:
 
-- js/owrap.server.js:2916
+- js/owrap.server.js:3061
 
 <a id="api-ow-server-processarguments-e580913c"></a>
 

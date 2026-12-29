@@ -6,16 +6,23 @@
 
 ## ow.server.mcp.createSkillCatalog
 
-### ow.server.mcp.createSkillCatalog(sources, baseDir) : Map
+### ow.server.mcp.createSkillCatalog(sources, baseDir, options) : Map
 
 Builds a Skills over MCP catalog from directories, inline files or providers.
 A provider supplies a catalog array or function and a read function taking
 `{ skill, path, ref }`. Catalog files supply path, size and SHA-256 digest.
 Read functions return UTF-8 text or `{ bytes, mimeType }`.
 
+Optional `options.resolveSkill(rootUri, context)` authorizes unlisted packages on
+each modern get/read. Return one provider with a fixed, revision-pinned manifest
+or no value to deny. The immutable context comes from the host's `skillContext`,
+never RPC parameters. Check principal, tenant, session, tools and scopes before
+accessing storage. The resolver may also be supplied as a dedicated source.
+`auditSkill(event)` receives redacted outcomes. See docs/mcp-lazy-skills.md.
+
 Sources:
 
-- js/owrap.server.js:2183
+- js/owrap.server.js:2244
 
 <a id="api-ow-server-mcp-decodeheadervalue-5fcff2cf"></a>
 
@@ -185,7 +192,7 @@ runtime when the endpoint stops. Use a private state file per endpoint.
 
 Sources:
 
-- js/owrap.server.js:2398
+- js/owrap.server.js:2543
 
 <a id="api-ow-server-mcp-paramheaders-86f4215b"></a>
 
