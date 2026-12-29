@@ -15,6 +15,16 @@ jobs:
     to  : OpenAF Test
     exec: args.func = args.tests.testSkillDiscovery
 
+  - name: MCPAdvanced::LazySkills
+    from: MCPAdvanced::Init
+    to  : OpenAF Test
+    exec: args.func = args.tests.testLazySkills
+
+  - name: MCPAdvanced::LazySkillTransports
+    from: MCPAdvanced::Init
+    to  : OpenAF Test
+    exec: args.func = args.tests.testLazySkillTransports
+
   - name: MCPAdvanced::BidirectionalStdio
     from: MCPAdvanced::Init
     to: OpenAF Test
@@ -73,6 +83,8 @@ jobs:
 todo:
   - MCPAdvanced::ResourcesAndApps
   - MCPAdvanced::SkillDiscovery
+  - MCPAdvanced::LazySkills
+  - MCPAdvanced::LazySkillTransports
   - MCPAdvanced::BidirectionalStdio
   - MCPAdvanced::HTTPInboundAndSession
   - MCPAdvanced::ModernContinuationAndCapabilities

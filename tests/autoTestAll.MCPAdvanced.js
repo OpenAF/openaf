@@ -72,6 +72,205 @@
     } finally { ow.server.httpd.stop(server) }
   }
 
+  // Only trusted bindings carry authority. Lazy catalogs retain no resolved entries.
+  exports.testLazySkills = function() {
+    ow.loadServer()
+    load("fixtures/mcp-lazy-skills.js")
+    var mcp = ow.server.mcp
+    var f = lazySkillFixture()
+    var listed = { name: "visible", files: { "SKILL.md": "---\nname: visible\ndescription: Hello\n---\n" } }
+    var catalog = mcp.createSkillCatalog([listed], __, f.options)
+    var methods = catalog.methodsFor(f.identity)
+    var get = uri => methods["skills/get"]({ uri: uri })
+    var read = uri => methods["resources/read"]({ uri: uri })
+    var deny = (fn, why) => {
+      var failure
+      try { fn() } catch (e) { failure = e }
+      check(failure && failure.code, -32602, why)
+    }
+
+    check(mcp.supportsSkillResolver, true, "Resolver capability")
+    check(methods["skills/list"]({}).skills.length, 1, "Only listed skills")
+    check(methods["resources/list"]({}).resources.length, 1, "Only listed resources")
+    check(get("skill://visible/SKILL.md").skill.frontmatter.name, "visible", "Listed packages take precedence")
+    deny(() => read("skill://visible/missing"), "No fallback under a listed name")
+    deny(() => catalog.methods["skills/get"]({ uri: f.root, principal: "owner" }, f.identity), "No positional principal")
+    var forged = ow.server.jsonRPC({ jsonrpc: "2.0", id: 1, method: "skills/get", params: [{ uri: f.root }, f.identity] }, catalog.methods)
+    check(forged.error.code, -32602, "Positional JSON-RPC cannot bind identity")
+    ;[{}, { authenticated: false }, { principal: "" }, { expiresAt: Date.now() - 1 },
+      { resources: [f.root] }, { scopes: "view" }].forEach(change => {
+      var id = Object.assign({}, f.identity, change)
+      if (!Object.keys(change).length) delete id.authenticated
+      deny(() => catalog.methodsFor(id)["resources/read"]({ uri: f.attachment }), "Denied before resolver")
+    })
+    ;["../SKILL.md", "%2e%2e/SKILL.md", "refs%2Fguide", "refs/%252e%252e/file", "a//b",
+      "a%5Cb", "a%00b", "SKILL.md?version=1", "%53KILL.md", "%zz"].forEach(path => {
+      deny(() => read("skill://private-v1/" + path), "Noncanonical URI " + path)
+    })
+    deny(() => get(f.attachment), "Get only accepts the root")
+    check(f.contexts.length, 0, "Discovery and malformed requests never resolve")
+
+    // A configured but missing identity must not fall through to a different authority.
+    var call = (options, era, request) => mcp._bindSkillRequest(catalog.methods["skills/get"],
+      request || { method: "skills/get", params: { uri: f.root }, id: 1 }, era, options, "http")({ uri: f.root })
+    deny(() => call({ workflowIdentity: f.identity, skillContext: () => __ }, "modern"), "No fallback after denial")
+    deny(() => call({ workflowOwner: "owner" }, "modern"), "An owner label is insufficient")
+    deny(() => call({ skillContext: f.identity }, "legacy-stateless"), "No legacy resolver")
+    deny(() => call({ skillContext: f.identity }, "modern", { method: "skills/get", params: {} }), "No notifications")
+    check(f.contexts.length, 0, "Invalid contexts never invoke provider")
+
+    var result = get(f.root)
+    check(result.skill.resources.length, 2, "Unlisted manifest")
+    check(JSON.stringify(result).includes("internal-key"), false, "Storage keys stay private")
+    check(result.ttlMs, 0, "Private metadata expires immediately")
+    check(f.reads, 0, "Metadata lookup never reads bytes")
+    check(read(f.attachment).contents[0].text, f.files["references/guide one.md"], "Verified UTF-8 bytes")
+    check(f.contexts.length, 2, "Read repeats authorization")
+    var ctx = f.contexts[1]
+    check(ctx.uri, f.attachment, "Exact authorized resource")
+    check(ctx.rootUri, f.root, "Canonical package root")
+    check(Object.isFrozen(ctx) && Object.isFrozen(ctx.scopes) && Object.isFrozen(ctx.tools), true, "Frozen snapshot")
+    check(isUnDef(ctx.token), true, "Credentials omitted")
+    check(JSON.stringify(f.events).includes("private-v1"), false, "Redacted audit")
+    check(f.events.some(e => e.allowed) && f.events.some(e => !e.allowed), true, "Success and denial audited")
+    ;[{ principal: "other" }, { tenant: "two" }, { session: "b" }, { scopes: [] }, { tools: [] }].forEach(change => {
+      var bound = catalog.methodsFor(Object.assign({}, f.identity, change))
+      deny(() => bound["resources/read"]({ uri: f.root }), "Reject changed identity or authority")
+    })
+    var partial = catalog.methodsFor(Object.assign({}, f.identity, { resources: [f.root] }))
+    deny(() => partial["skills/get"]({ uri: f.root }), "Do not disclose a partial manifest")
+    f.revoked = true
+    deny(() => read(f.attachment), "Revoked between get and read")
+    f.revoked = false
+    deny(() => read("skill://private-v1/unknown"), "Reject unregistered file")
+    check(f.reads, 1, "Denied reads never reach storage")
+
+    // Expiring during resolution must block access before reading storage.
+    var expiring = mcp.createSkillCatalog([], __, {
+      resolveSkill: (uri, ctx) => {
+        var provider = f.options.resolveSkill(uri, ctx)
+        sleep(60, true)
+        return provider
+      }
+    }).methodsFor(Object.assign({}, f.identity, { expiresAt: Date.now() + 40 }))
+    deny(() => expiring["resources/read"]({ uri: f.root }), "Expired during resolution")
+    check(f.reads, 1, "Expired lookup never reads")
+
+    // Neither provider failures nor audit failures expose backend errors.
+    var failure = mcp.createSkillCatalog([], __, {
+      resolveSkill: () => { throw new Error("sensitive provider message") }
+    }).methodsFor(f.identity)
+    deny(() => failure["skills/get"]({ uri: f.root }), "Provider failure")
+    var audit = mcp.createSkillCatalog([], __, {
+      resolveSkill: f.options.resolveSkill,
+      auditSkill: () => { throw new Error("sensitive audit message") }
+    }).methodsFor(f.identity)
+    var error
+    try { audit["skills/get"]({ uri: f.root }) } catch (e) { error = e }
+    check(error.code, -32603, "Audit failure blocks response")
+    check(error.message.includes("sensitive"), false, "Audit error redacted")
+
+    // A changed file or frontmatter must fail even when the provider supplies valid bytes.
+    f.files["references/guide one.md"] = "Break the café."
+    deny(() => read(f.attachment), "Digest mismatch")
+    f.item.frontmatter.description = "Changed"
+    deny(() => read(f.root), "Frontmatter mismatch")
+    f.item.name = "other"
+    deny(() => get(f.root), "Wrong package")
+    f.item.name = "private-v1"
+    f.item.files = "dynamic"
+    deny(() => get(f.root), "Unlisted providers require a fixed manifest")
+    check(methods["skills/list"]({}).skills.length, 1, "No promotion into discovery")
+    check(methods["resources/list"]({}).resources.length, 1, "No resource retained")
+  }
+
+  // Exercise authentication at the real HTTP and STDIO transport boundaries.
+  exports.testLazySkillTransports = function() {
+    ow.loadServer()
+    load("fixtures/mcp-lazy-skills.js")
+    var f = lazySkillFixture()
+    var mcp = ow.server.mcp
+    var catalog = mcp.createSkillCatalog([f.options])
+    var desc = mcp.withSkills({ serverInfo: { name: "test", version: "1" } }, catalog)
+    var methods = Object.assign({ "server/discover": () => mcp.discoverResult(desc) }, catalog.methods)
+    var port = findRandomOpenPort()
+    var server = ow.server.httpd.start(port, "127.0.0.1")
+    var clients = []
+    var policy = "allow"
+    var cacheControl
+
+    // A test bearer is mapped to a server-side identity, never to client claims.
+    var route = reply => req => {
+      var identity = req.header.authorization === "Bearer fixture" ? f.identity : __
+      if (req.header.authorization === "Bearer other") identity = Object.assign({}, f.identity, { session: "other" })
+      var options = {
+        modern: true, tools: [{ name: "read" }, { name: "blocked" }], ttlMs: 2000, cacheScope: "public",
+        authorizeRequest: rpc => {
+          if (policy === rpc.params.uri || rpc.params.name === "blocked") return ow.server.httpd.reply("Forbidden", 403)
+        }
+      }
+      if (req.uri === "/rpc") options.workflowIdentity = identity
+      else options.skillContext = () => identity
+      var response = reply(server, req, methods, () => {}, () => {}, options)
+      cacheControl = response.header && response.header["Cache-Control"]
+      return response
+    }
+    var denied = fn => {
+      var reply = fn()
+      check(reply.error.code, -32602, "Request denied")
+      check(reply.error.message, "Unknown skill or resource", "No disclosure")
+    }
+    var connect = config => {
+      config.protocolVersion = "auto"
+      var client = $mcp(config)
+      clients.push(client)
+      client.initialize()
+      return client
+    }
+    try {
+      ow.server.httpd.route(server, { "/rpc": route(ow.server.httpd.replyJSONRPC), "/mcp": route(ow.server.httpd.replyMCP) })
+      ;["rpc", "mcp"].forEach(endpoint => {
+        var url = "http://127.0.0.1:" + port + "/" + endpoint
+        var owner = connect({ url: url, auth: { type: "bearer", token: "fixture" } })
+        var guest = connect({ url: url })
+        check(owner.listSkills().skills.length, 0, "No enumeration")
+        check(owner.getSkill(f.root).skill.resources.length, 2, "Authenticated HTTP lookup")
+        var read = owner.readResource(f.attachment)
+        check(read.contents[0].text, f.files["references/guide one.md"], "HTTP resource")
+        check(cacheControl, "private, no-store", "HTTP intermediary cache disabled")
+        check(read.ttlMs, 0, "TTL overrides public endpoint")
+        check(read.cacheScope, "private", "Result is private")
+        var ctx = f.contexts[f.contexts.length - 1]
+        check(ctx.transport, "http", "HTTP identity")
+        check(ctx.tools.join(), "read", "Tool filter intersected with policy")
+        denied(() => guest.getSkill(f.root))
+        denied(() => guest.readResource(f.attachment))
+        // Interleave two authenticated sessions on the same method map.
+        var other = connect({ url: url, auth: { type: "bearer", token: "other" } })
+        var replies = {}
+        parallel4Array(["owner", "other"], key => {
+          replies[key] = (key === "owner" ? owner : other).readResource(f.attachment)
+        })
+        check(replies.owner.contents[0].text, f.files["references/guide one.md"], "Owner still authorized")
+        check(replies.other.error.code, -32602, "Session replay denied")
+        policy = f.root
+        denied(() => owner.readResource(f.attachment))
+        policy = f.attachment
+        denied(() => owner.getSkill(f.root))
+        policy = "allow"
+        check(owner.listResources().resources.length, 0, "No promoted files")
+      })
+      var stdio = connect({ cmd: [String(java.lang.System.getProperty("java.home")) + "/bin/java",
+        "-jar", getOpenAFJar(), "-f", io.fileInfo("fixtures/mcp-lazy-stdio.js").canonicalPath], timeout: 20000 })
+      check(stdio.listSkills().skills.length, 0, "Resolver-only STDIO catalog")
+      check(stdio.getSkill(f.root).skill.resources.length, 2, "STDIO lookup")
+      check(stdio.readResource(f.root).contents[0].text, f.files["SKILL.md"], "STDIO resource")
+    } finally {
+      clients.forEach(c => c.destroy())
+      ow.server.httpd.stop(server)
+    }
+  }
+
   exports.testBidirectionalStdio = function() {
     var c = peer(), updates = $atomic(0)
     c.onSamplingRequest(p => ({ role: "assistant", model: "fixture", content: { type: "text", text: c.exec("nested", {}).value } }))

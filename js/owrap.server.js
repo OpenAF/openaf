@@ -2142,6 +2142,7 @@ OpenWrap.server.prototype.mcp = {
 }
 
 OpenWrap.server.prototype.mcp.skillsExtension = "io.modelcontextprotocol/skills"
+OpenWrap.server.prototype.mcp.supportsSkillResolver = true
 OpenWrap.server.prototype.mcp.skillFileLimit = 16 * 1024 * 1024
 
 // Serialize explicit protocol errors without exposing internal exception details.
@@ -2179,18 +2180,97 @@ OpenWrap.server.prototype.mcp.parseSkillFrontmatter = function(bytes, name) {
   return jsyaml.load(header[1], { schema: jsyaml.JSON_SCHEMA })
 }
 
+// Recognize a resolver without treating an RPC argument as a host binding.
+OpenWrap.server.prototype.mcp._isSkillResolver = function(fn) {
+  return isFunction(fn) && Object.prototype.hasOwnProperty.call(fn, "_skillRequest")
+}
+
+// Bind only marked catalog handlers. Never take identity from positional RPC parameters.
+OpenWrap.server.prototype.mcp._bindSkillRequest = function(fn, request, era, opts, transport, tools, headers) {
+  if (!ow.server.mcp._isSkillResolver(fn)) return fn
+  return params => fn._skillRequest(params, {
+    transport: transport, tools: tools, headers: headers, authorize: opts.authorizeRequest,
+    identity: (method, stdioContext) => {
+      if (era !== "modern" || request.method !== method || !isMap(request.params) ||
+          isUnDef(request.id) || isNull(request.id)) return
+      if (Object.prototype.hasOwnProperty.call(opts, "skillContext"))
+        return isFunction(opts.skillContext) ? opts.skillContext() : opts.skillContext
+      if (transport === "http") return opts.workflowIdentity
+      return isFunction(stdioContext) ? stdioContext() : stdioContext
+    }
+  })
+}
+
+// Copy only verified identity and policy fields. Never expose the transport request or credentials.
+OpenWrap.server.prototype.mcp._skillContext = function(binding, method, uri, root, stdioContext) {
+  var identity = binding.identity(method, stdioContext)
+  var text = value => isString(value) && value.trim().length > 0 && !/[\x00-\x1f\x7f]/.test(value)
+  if (!isMap(identity) || identity.authenticated !== true || !text(identity.principal)) return
+  var context = { authenticated: true, principal: identity.principal, transport: binding.transport,
+    method: method, uri: uri, rootUri: root }
+  for (var field of ["subject", "issuer", "tenant", "session"]) {
+    if (isUnDef(identity[field])) continue
+    if (!text(identity[field])) return
+    context[field] = identity[field]
+  }
+  if (isDef(identity.expiresAt)) {
+    if (!Number.isFinite(identity.expiresAt) || identity.expiresAt <= Date.now()) return
+    context.expiresAt = identity.expiresAt
+  }
+
+  // A host tool filter can narrow the identity's policy, never widen it.
+  for (var key of ["scopes", "tools", "resources"]) {
+    var values = identity[key]
+    if (isUnDef(values)) continue
+    if (!isArray(values) || !values.every(text)) return
+    context[key] = Object.freeze(values.slice())
+  }
+  if (isDef(binding.tools) || isDef(context.tools)) {
+    var tools = isDef(binding.tools) ? binding.tools : context.tools
+    if (isFunction(tools)) tools = tools()
+    if (!isArray(tools)) return
+    var names = tools.map(tool => isMap(tool) ? tool.name : tool)
+    if (!names.every(text)) return
+    context.tools = Object.freeze(names.filter(name => {
+      if (context.tools && !context.tools.includes(name)) return false
+      return !isFunction(binding.authorize) || isUnDef(binding.authorize({ method: "tools/call", params: { name: name } }))
+    }))
+  }
+  if (context.resources && (!context.resources.includes(root) || !context.resources.includes(uri))) return
+  return Object.freeze(context)
+}
+
 /**
  * <odoc format="markdown">
- * <key>ow.server.mcp.createSkillCatalog(sources, baseDir) : Map</key>
+ * <key>ow.server.mcp.createSkillCatalog(sources, baseDir, options) : Map</key>
  * Builds a Skills over MCP catalog from directories, inline files or providers.
  * A provider supplies a catalog array or function and a read function taking
  * `{ skill, path, ref }`. Catalog files supply path, size and SHA-256 digest.
  * Read functions return UTF-8 text or `{ bytes, mimeType }`.
+ *
+ * Optional `options.resolveSkill(rootUri, context)` authorizes unlisted packages on
+ * each modern get/read. Return one provider with a fixed, revision-pinned manifest
+ * or no value to deny. The immutable context comes from the host's `skillContext`,
+ * never RPC parameters. Check principal, tenant, session, tools and scopes before
+ * accessing storage. The resolver may also be supplied as a dedicated source.
+ * `auditSkill(event)` receives redacted outcomes. See docs/mcp-lazy-skills.md.
  * </odoc>
  */
-OpenWrap.server.prototype.mcp.createSkillCatalog = function(sources, baseDir) {
+OpenWrap.server.prototype.mcp.createSkillCatalog = function(sources, baseDir, options) {
   _$(sources, "skills").isArray().$_()
-  if (sources.length == 0) return
+  // Accept a dedicated source for hosts that already forward an array of providers.
+  var lazy = options
+  sources = sources.filter(source => {
+    if (!isMap(source) || isUnDef(source.resolveSkill)) return true
+    if (isDef(lazy) || isDef(source.catalog) || isDef(source.files)) throw new Error("Ambiguous skill resolver")
+    lazy = source
+    return false
+  })
+  var resolve = lazy && lazy.resolveSkill
+  var audit = lazy && lazy.auditSkill
+  if (isDef(resolve) && !isFunction(resolve)) throw new Error("Invalid skill resolver")
+  if (isDef(audit) && !isFunction(audit)) throw new Error("Invalid skill audit callback")
+  if (sources.length == 0 && !resolve) return
   var maxBytes = ow.server.mcp.skillFileLimit, maxFiles = 512
   var entries = Object.create(null), files = Object.create(null), dynamic = Object.create(null)
   var Files = java.nio.file.Files, Paths = java.nio.file.Paths
@@ -2371,19 +2451,84 @@ OpenWrap.server.prototype.mcp.createSkillCatalog = function(sources, baseDir) {
     }
   }
 
-  return {
-    methods: {
-      "skills/list": params => list(skillList, "skills", params, 20),
-      "skills/get": params => {
-        var skill = isMap(params) && isString(params.uri) ? entries[params.uri] : __
-        if (isUnDef(skill)) throw invalid("Unknown skill")
-        return complete({ skill: skill })
-      },
-      "resources/list": params => list(resourceList, "resources", params, 100),
-      "resources/templates/list": () => complete({ resourceTemplates: [] }),
-      "resources/read": readFile
-    }
+  var methods = {
+    "skills/list": params => list(skillList, "skills", params, 20),
+    "skills/get": params => {
+      var skill = isMap(params) && isString(params.uri) ? entries[params.uri] : __
+      if (isUnDef(skill)) throw invalid("Unknown skill")
+      return complete({ skill: skill })
+    },
+    "resources/list": params => list(resourceList, "resources", params, 100),
+    "resources/templates/list": () => complete({ resourceTemplates: [] }),
+    "resources/read": readFile
   }
+  if (!resolve) return { methods: methods }
+
+  // Named packages, including dynamic providers, exclusively own their entire namespace.
+  var lookup = (method, params, binding) => {
+    var uri = isMap(params) ? params.uri : __
+    var match = isString(uri) && uri.match(/^skill:\/\/([a-z0-9-]+)\/(.+)$/)
+    var root = match && "skill://" + match[1] + "/SKILL.md"
+    if (root && isDef(entries[root])) return methods[method](params)
+    if (binding && binding.headers) binding.headers["Cache-Control"] = "private, no-store"
+    var context, result
+    var denied = invalid("Unknown skill or resource")
+    try {
+      // Check canonical encoding before any storage callback, including on attachment reads.
+      if (!match || !validName(match[1]) || (method === "skills/get" && uri !== root)) throw denied
+      var path = match[2].split("/").map(decodeURIComponent).join("/")
+      if (uriFor(match[1], path) !== uri || /%[0-9a-f]{2}/i.test(path)) throw denied
+      context = ow.server.mcp._skillContext(binding, method, uri, root, lazy.stdioContext)
+      if (!context) throw denied
+      // HTTP has already authorized the exact request. Protect the package root on direct reads too.
+      var blocked = (operation, target) => isFunction(binding.authorize) &&
+        isDef(binding.authorize({ method: operation, params: { uri: target } }))
+      if (binding.transport === "stdio" && blocked(method, uri)) throw denied
+      if (method === "resources/read" && blocked("skills/get", root)) throw denied
+
+      // Build an isolated single-entry catalog, reusing normal manifest and byte validation.
+      var provider = resolve(root, context)
+      if (!isMap(provider) || !isArray(provider.catalog) || provider.catalog.length !== 1 ||
+          !isFunction(provider.read)) throw denied
+      var item = provider.catalog[0]
+      if (!isMap(item) || item.name !== match[1] || !isArray(item.files)) throw denied
+      var local = ow.server.mcp.createSkillCatalog([{ catalog: [item], read: provider.read }])
+      var manifest = local.methods["skills/get"]({ uri: root })
+      if (manifest.skill.resources.some(file => {
+        if (context.resources && !context.resources.includes(file.uri)) return true
+        return method === "skills/get" && blocked("resources/read", file.uri)
+      })) throw denied
+      if (isDef(context.expiresAt) && context.expiresAt <= Date.now()) throw denied
+      var response = method === "skills/get" ? manifest : local.methods[method]({ uri: uri })
+      if (isDef(context.expiresAt) && context.expiresAt <= Date.now()) throw denied
+      result = response
+    } catch (error) {
+      // Do not distinguish denied, missing, changed or invalid packages on the wire.
+      throw denied
+    } finally {
+      if (audit) {
+        try {
+          audit(Object.freeze({ method: method, transport: binding.transport, allowed: isDef(result),
+            uriHash: isString(uri) ? sha256(uri) : __, principalHash: context ? sha256(context.principal) : __ }))
+        } catch (error) {
+          throw internal()
+        }
+      }
+    }
+    return result
+  }
+
+  // Plain method maps cannot acquire authority from a caller's extra arguments.
+  var bind = binding => {
+    var bound = Object.assign({}, methods)
+    ;["skills/get", "resources/read"].forEach(method => {
+      bound[method] = params => lookup(method, params, binding)
+      Object.defineProperty(bound[method], "_skillRequest", { value: (params, host) => lookup(method, params, host) })
+    })
+    return bound
+  }
+  var local = identity => bind({ transport: "local", identity: () => identity })
+  return { methods: local(), methodsFor: local }
 }
 
 // Advertise the extension only for an endpoint with a configured catalog.
@@ -2928,6 +3073,8 @@ OpenWrap.server.prototype.mcp.openWorkflows = function(definitions, options) {
  * initialize-handshake era used above, for any request that carries a modern _meta protocol version.
  * `opts`.ttlMs (default 0) and `opts`.cacheScope (default "private") set the caching hints advertised on
  * server/discover, list and resources/read results in the modern era.
+ * For unlisted skills set `opts.skillContext` to a host-authenticated identity or
+ * a zero-argument function returning the current identity. No implicit local principal is granted.
  * When modern is false (the default) behavior is 100% unchanged from previous releases.
  *
  * Example usage:
@@ -3020,7 +3167,9 @@ OpenWrap.server.prototype.mcpStdio = function(initData, fnsMeta, fns, lgF, opts)
             lgF("err", "Invalid JSON: " + String(e))
             return
         }
-        lgF("rcv", _pline)
+        // Keep private URIs and content out of the transport transcript.
+        var skillRequest = isDef(opts.skillCatalog) && ow.server.mcp._isSkillResolver(opts.skillCatalog.methods[_pline.method])
+        if (!skillRequest) lgF("rcv", _pline)
 
         // Era is only ever "modern" when this server opted in; otherwise every request is handled
         // exactly as before (legacy-stateless), regardless of what shape the request happens to have.
@@ -3126,7 +3275,8 @@ OpenWrap.server.prototype.mcpStdio = function(initData, fnsMeta, fns, lgF, opts)
             "server/discover": () => ow.server.mcp.discoverResult(isDef(opts.workflows) ? opts.workflows.describe(initData) : initData, { ttlMs: opts.ttlMs, cacheScope: opts.cacheScope })
         } : {})
         if (isDef(opts.skillCatalog)) Object.keys(opts.skillCatalog.methods).forEach(method => {
-            _methods[method] = params => _wrap(opts.skillCatalog.methods[method](params), ow.server.mcp.cacheableMethods.indexOf(method) >= 0)
+            var handler = ow.server.mcp._bindSkillRequest(opts.skillCatalog.methods[method], _pline, _era, opts, "stdio", fnsMeta)
+            _methods[method] = params => _wrap(handler(params), ow.server.mcp.cacheableMethods.indexOf(method) >= 0)
         })
         if (opts.modern && isDef(opts.workflows)) {
             var selected = _pline.method
@@ -3141,7 +3291,7 @@ OpenWrap.server.prototype.mcpStdio = function(initData, fnsMeta, fns, lgF, opts)
 
         // JSON-RPC notifications return null by design; don't emit a stray "null" line on stdio.
         if (isDef(_res) && !isNull(_res)) {
-            lgF("snd", _res)
+            if (!skillRequest) lgF("snd", _res)
             sprint(_res, "")
         }
     })
@@ -5486,6 +5636,7 @@ OpenWrap.server.prototype.httpd = {
             }
             // Era is only ever "modern" when this server opted in; otherwise every request is handled
             // exactly as before (legacy-stateless), regardless of what shape the request happens to have.
+            var skillRequest = ow.server.mcp._isSkillResolver(mapOfFunctions[reqObj.method])
             var _era = opts.modern ? ow.server.mcp.eraOf(reqObj) : "legacy-stateless"
             var _respHeaders = {}
             if (_era == "modern") {
@@ -5503,7 +5654,8 @@ OpenWrap.server.prototype.httpd = {
                     return ow.server.httpd.reply(ow.server.mcp.invalidParamsError(reqObj.id, "Missing required params._meta[\"io.modelcontextprotocol/clientCapabilities\"]"), 400, "application/json", {})
                 }
                 // Request metadata headers must mirror the body (Streamable HTTP, 2026-07-28)
-                var _hdrError = ow.server.mcp.validateHeaders(request.header, reqObj, _reqVersion, ow.server.mcp.toolsOf(mapOfFunctions, opts))
+                var _tools = ow.server.mcp.toolsOf(mapOfFunctions, opts)
+                var _hdrError = ow.server.mcp.validateHeaders(request.header, reqObj, _reqVersion, _tools)
                 if (isDef(_hdrError)) {
                     logFn("Invalid JSON-RPC request: " + request.method + " " + request.uri + " - " + _hdrError.error.message)
                     return ow.server.httpd.reply(_hdrError, 400, "application/json", {})
@@ -5526,7 +5678,7 @@ OpenWrap.server.prototype.httpd = {
                 }
                 return ow.server.httpd.reply("", 202, "text/plain", _respHeaders)
             }
-            var fn = mapOfFunctions[reqObj.method]
+            var fn = ow.server.mcp._bindSkillRequest(mapOfFunctions[reqObj.method], reqObj, _era, opts, "http", _tools, _respHeaders)
             if (!isFunction(fn)) {
                 logFn("Invalid JSON-RPC request: " + request.method + " " + request.uri + " - Method not found: " + reqObj.method)
                 // Note: HTTP 404 is reserved by the Streamable HTTP transport to mean "session
@@ -5541,7 +5693,7 @@ OpenWrap.server.prototype.httpd = {
             try {
                 var result = isArray(reqObj.params) ? fn.apply(null, reqObj.params) : fn(reqObj.params)
                 result = ow.server.mcp.wrapResult(result, _era, { isList: opts.listMethods.indexOf(reqObj.method) >= 0, serverInfo: opts.serverInfo, ttlMs: opts.ttlMs, cacheScope: opts.cacheScope })
-                debugFn("JSON-RPC request result: " + stringify(result));
+                if (!skillRequest) debugFn("JSON-RPC request result: " + stringify(result))
                 return ow.server.httpd.reply({
                     jsonrpc: "2.0",
                     result: result,
@@ -5607,7 +5759,7 @@ OpenWrap.server.prototype.httpd = {
 		opts.ttlMs = _$(opts.ttlMs, "opts.ttlMs").isNumber().default(0)
 		opts.cacheScope = _$(opts.cacheScope, "opts.cacheScope").isString().default("private")
         try {
-			debugFn("Processing MCP request: " + stringify(request))
+			if (!ow.server.mcp._isSkillResolver(mapOfFunctions["skills/get"])) debugFn("Processing MCP request: " + stringify(request))
             if (request.method !== "POST") {
 				logFn("Invalid MCP request: " + request.method + " " + request.uri + " - Only POST allowed")
                 return ow.server.httpd.reply({
@@ -5647,6 +5799,7 @@ OpenWrap.server.prototype.httpd = {
             }
             // Era is only ever "modern" when this server opted in; otherwise every request is handled
             // exactly as before (legacy-stateless), regardless of what shape the request happens to have.
+            var skillRequest = ow.server.mcp._isSkillResolver(mapOfFunctions[reqObj.method])
             var _era = opts.modern ? ow.server.mcp.eraOf(reqObj) : "legacy-stateless"
             var _respHeaders = {}
             if (_era == "modern") {
@@ -5664,15 +5817,20 @@ OpenWrap.server.prototype.httpd = {
                     return ow.server.httpd.reply(ow.server.mcp.invalidParamsError(reqObj.id, "Missing required params._meta[\"io.modelcontextprotocol/clientCapabilities\"]"), 400, "application/json", {})
                 }
                 // Request metadata headers must mirror the body (Streamable HTTP, 2026-07-28)
-                var _hdrError = ow.server.mcp.validateHeaders(request.header, reqObj, _reqVersion, ow.server.mcp.toolsOf(mapOfFunctions, opts))
+                var _tools = ow.server.mcp.toolsOf(mapOfFunctions, opts)
+                var _hdrError = ow.server.mcp.validateHeaders(request.header, reqObj, _reqVersion, _tools)
                 if (isDef(_hdrError)) {
                     logFn("Invalid MCP request: " + request.method + " " + request.uri + " - " + _hdrError.error.message)
                     return ow.server.httpd.reply(_hdrError, 400, "application/json", {})
                 }
                 _respHeaders["MCP-Protocol-Version"] = _reqVersion
             }
+            if (skillRequest && isFunction(opts.authorizeRequest)) {
+                var denied = opts.authorizeRequest(reqObj)
+                if (isDef(denied)) return denied
+            }
             var isNotification = isUnDef(reqObj.id) || isNull(reqObj.id)
-            var fn = mapOfFunctions[reqObj.method]
+            var fn = ow.server.mcp._bindSkillRequest(mapOfFunctions[reqObj.method], reqObj, _era, opts, "http", _tools, _respHeaders)
             if (!isFunction(fn)) {
 				logFn("Invalid MCP request: " + request.method + " " + request.uri + " - Method not found: " + reqObj.method)
                 if (isNotification) return ow.server.httpd.reply("", 204, "text/plain", _respHeaders)
@@ -5685,7 +5843,7 @@ OpenWrap.server.prototype.httpd = {
             try {
                 var result = isArray(reqObj.params) ? fn.apply(null, reqObj.params) : fn(reqObj.params)
                 result = ow.server.mcp.wrapResult(result, _era, { isList: opts.listMethods.indexOf(reqObj.method) >= 0, serverInfo: opts.serverInfo, ttlMs: opts.ttlMs, cacheScope: opts.cacheScope })
-				debugFn("MCP request result: " + stringify(result))
+				if (!skillRequest) debugFn("MCP request result: " + stringify(result))
                 if (isNotification) return ow.server.httpd.reply("", 204, "text/plain", _respHeaders)
                 return ow.server.httpd.reply({
                     jsonrpc: "2.0",
@@ -5693,6 +5851,10 @@ OpenWrap.server.prototype.httpd = {
                     id: reqObj.id
                 }, 200, "application/json", _respHeaders)
             } catch(e) {
+                var rpcError = ow.server.mcp.rpcError(e, reqObj.id)
+                if (skillRequest && isDef(rpcError) && !isNotification) {
+                    return ow.server.httpd.reply(rpcError, 200, "application/json", _respHeaders)
+                }
 				logFn("Invalid MCP request: " + request.method + " " + request.uri + " - Internal error: " + String(e))
                 if (isNotification) return ow.server.httpd.reply("", 204, "text/plain", _respHeaders)
                 return ow.server.httpd.reply({
