@@ -18,11 +18,14 @@ each modern get/read. Return one provider with a fixed, revision-pinned manifest
 or no value to deny. The immutable context comes from the host's `skillContext`,
 never RPC parameters. Check principal, tenant, session, tools and scopes before
 accessing storage. The resolver may also be supplied as a dedicated source.
+Optional synchronous `withSkillTool(context, invoke)` can bind this same verified
+identity around a tool call. Always return `invoke()` once, including when
+context is undefined (legacy or unauthenticated). Never issue grants then.
 `auditSkill(event)` receives redacted outcomes. See docs/mcp-lazy-skills.md.
 
 Sources:
 
-- js/owrap.server.js:2244
+- js/owrap.server.js:2266
 
 <a id="api-ow-server-mcp-decodeheadervalue-5fcff2cf"></a>
 
@@ -192,7 +195,7 @@ runtime when the endpoint stops. Use a private state file per endpoint.
 
 Sources:
 
-- js/owrap.server.js:2543
+- js/owrap.server.js:2583
 
 <a id="api-ow-server-mcp-paramheaders-86f4215b"></a>
 
